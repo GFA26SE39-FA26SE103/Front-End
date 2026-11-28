@@ -4,13 +4,15 @@ import type { AnalyticsQuery } from './analytics';
 export type RecommendationWorkspace = 'manager' | 'operator';
 export type RecommendationStatus = 'AVAILABLE' | 'DEFERRED' | 'ACCEPTED' | 'DISMISSED' | 'EXPIRED';
 export type RecommendationDecision = 'ACCEPTED' | 'DEFERRED' | 'DISMISSED';
+export type HistoricalRecommendationSource = 'EVENTS' | 'INCIDENTS';
 export type HistoricalRecommendationEvidence = {
   from: string;
   to: string;
   timeZone: string;
   zoneName: string;
   eventTypeName: string;
-  localHour: number;
+  localHour: number | null;
+  source?: HistoricalRecommendationSource;
   eventCount: number;
   daysWithEvents: number;
   periodDays: number;
@@ -71,7 +73,7 @@ export const generateRecommendation = (eventId: string, signal: AbortSignal) =>
     method: 'POST', body: JSON.stringify({ eventId }), timeoutMs: 125000, signal,
   });
 
-export const generateHistoricalRecommendations = (query: AnalyticsQuery, signal: AbortSignal) =>
+export const generateHistoricalRecommendations = (query: AnalyticsQuery & { source: HistoricalRecommendationSource }, signal: AbortSignal) =>
   apiFetch<HistoricalGenerationResult>(`${base('manager')}/generate-historical`, {
     method: 'POST', body: JSON.stringify(query), timeoutMs: 125000, signal,
   });

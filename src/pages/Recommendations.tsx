@@ -40,7 +40,9 @@ export function HistoricalEvidenceSummary({ evidence }: { evidence: HistoricalRe
   const hour = (value: number) => `${String(value).padStart(2, '0')}:00`;
   return <>
     <p><strong>{evidence.zoneName} · {evidence.eventTypeName}</strong></p>
-    <p>{evidence.eventCount} cleared events from {hour(evidence.localHour)} to {hour(evidence.localHour + 1)} on {evidence.daysWithEvents} of {evidence.periodDays} selected days.</p>
+    <p>{evidence.source === 'INCIDENTS'
+      ? `${evidence.eventCount} recorded incidents on ${evidence.daysWithEvents} of ${evidence.periodDays} selected days, excluding dismissed incidents.`
+      : `${evidence.eventCount} cleared events${evidence.localHour === null ? '' : ` from ${hour(evidence.localHour)} to ${hour(evidence.localHour + 1)}`} on ${evidence.daysWithEvents} of ${evidence.periodDays} selected days.`}</p>
     <p className={s.muted}>{evidence.from} — {evidence.to} · {evidence.timeZone} · Evidence {evidence.evidenceVersion}</p>
   </>;
 }

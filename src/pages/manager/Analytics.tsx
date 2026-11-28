@@ -7,7 +7,7 @@ import {
   type AnalyticsDuration, type AnalyticsOverview, type AnalyticsQuery, type AnalyticsSla,
   type AnalyticsPeriod, type AnalyticsTrends, type AnalyticsZones,
 } from '../../api/analytics';
-import { generateHistoricalRecommendations, type HistoricalGenerationResult } from '../../api/recommendations';
+import { generateHistoricalRecommendations, type HistoricalGenerationResult, type HistoricalRecommendationSource } from '../../api/recommendations';
 import { ManagerLayout } from '../../components/ManagerLayout';
 import { Button, Card } from '../../components/ui';
 import { HistoricalEvidenceSummary } from '../Recommendations';
@@ -50,7 +50,11 @@ function SlaCard({ title, value }: { title: string; value: AnalyticsSla }) {
   </section>;
 }
 
-function HistoricalRecommendations({ period }: { period: AnalyticsPeriod }) {
+function HistoricalRecommendations({ period, source, onSourceChange }: {
+  period: AnalyticsPeriod;
+  source: HistoricalRecommendationSource;
+  onSourceChange: (source: HistoricalRecommendationSource) => void;
+}) {
   const [result, setResult] = useState<HistoricalGenerationResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -66,7 +70,7 @@ function HistoricalRecommendations({ period }: { period: AnalyticsPeriod }) {
     setResult(null);
     try {
       const generated = await generateHistoricalRecommendations({
-        from: period.from, to: period.to, ...(period.zoneId ? { zoneId: period.zoneId } : {}),
+        from: period.from, to: period.to, source, ...(period.zoneId ? { zoneId: period.zoneId } : {}),
       }, controller.signal);
       if (!controller.signal.aborted) setResult(generated);
     } catch (reason) {
@@ -80,10 +84,20 @@ function HistoricalRecommendations({ period }: { period: AnalyticsPeriod }) {
   return <section aria-labelledby="historical-recommendations"><Card>
     <div className={s.recommendationHeader}>
       <div><h2 id="historical-recommendations">Historical recommendations</h2>
-        <p className={s.muted}>Get AI suggestions for recurring checkout or congestion events in the selected period and zone.</p></div>
-      <Button type="button" disabled={busy} onClick={() => void generate()}>
-        {busy ? 'Generating recommendations…' : 'Generate recommendations'}
-      </Button>
+        <p className={s.muted}>Get AI suggestions from recurring events or incidents in the selected period and zone.</p></div>
+      <div className={s.recommendationControls}>
+        <label>Recommendation source<select value={source} disabled={busy} onChange={event => {
+          onSourceChange(event.target.value === 'INCIDENTS' ? 'INCIDENTS' : 'EVENTS');
+          setResult(null);
+          setError('');
+        }}>
+          <option value="EVENTS">Events</option>
+          <option value="INCIDENTS">Incidents</option>
+        </select></label>
+        <Button type="button" disabled={busy} onClick={() => void generate()}>
+          {busy ? 'Generating recommendations…' : 'Generate recommendations'}
+        </Button>
+      </div>
     </div>
     {error && <p role="alert" className={s.error}>{error}</p>}
     {result && !result.recommendations.length && <p role="status" className={s.muted}>
@@ -93,7 +107,9 @@ function HistoricalRecommendations({ period }: { period: AnalyticsPeriod }) {
           ? 'The AI model did not produce supported advice for this evidence.'
           : result.reason === 'EVIDENCE_CHANGED'
             ? 'The historical evidence changed during generation. Try again.'
-            : 'No matching event type occurred in the same active zone and hour on at least 2 separate days.'}
+            : source === 'INCIDENTS'
+              ? 'No non-dismissed incidents of the same type were recorded in the same active zone on at least 2 separate days.'
+              : 'No matching event type occurred in the same active zone and hour on at least 2 separate days.'}
     </p>}
     {!!result?.recommendations.length && <ul className={s.recommendations}>
       {result.recommendations.map(item => <li key={item.recommendationId}>
@@ -116,6 +132,7 @@ export default function Analytics() {
   const [result, setResult] = useState<Result | null>(null);
   const [validation, setValidation] = useState('');
   const [metric, setMetric] = useState<Metric>('events');
+  const [recommendationSource, setRecommendationSource] = useState<HistoricalRecommendationSource>('EVENTS');
   const [exportFormat, setExportFormat] = useState<AnalyticsExportFormat>('xlsx');
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
@@ -242,7 +259,7 @@ export default function Analytics() {
           <Card><h2>Task progress</h2><div className={s.statuses}>{entries.map(([status, count]) => <div key={status}><div className={s.statusLabel}><span>{statusLabels[status] ?? status}</span><strong>{number(count)}</strong></div><div className={s.statusTrack}><div className={status === 'VERIFIED' ? s.verifiedBar : s.statusBar} style={{ width: `${summary.tasks.total ? count / summary.tasks.total * 100 : 0}%` }} /></div></div>)}</div></Card>
         </div>
 
-        <HistoricalRecommendations key={key} period={period} />
+        <HistoricalRecommendations key={key} period={period} source={recommendationSource} onSourceChange={setRecommendationSource} />
 
         <Card><div className={s.sectionHeading}><div><h2>Service levels</h2></div></div>
           <div className={s.slaGrid}><SlaCard title="Response SLA" value={summary.tasks.responseSla} /><SlaCard title="Resolution SLA" value={summary.tasks.resolutionSla} /></div>
