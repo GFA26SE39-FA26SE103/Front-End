@@ -1,32 +1,113 @@
 import { useEffect, useState } from 'react';
+import type { Tone } from '../../components/ui';
 import { getCameraIncidents, getCameraMonitoringRuntime, type CameraMonitoringRuntime, type IncidentFeed } from '../../api/monitoringRuntime';
+import { getOperationalEvent, listOperationalEvents, type EventDetail, type OperationalEvent } from '../../api/operationalEvents';
+import { listTasks } from '../../api/tasks';
 
-export type CameraMonitoringState = { runtime: CameraMonitoringRuntime | null; feed: IncidentFeed | null; runtimeError: string; feedError: string; loading: boolean };
-const empty = (): CameraMonitoringState => ({ runtime: null, feed: null, runtimeError: '', feedError: '', loading: true });
-export function useCameraMonitoring(cameraId: string, enabled = true, pollInterval = 1000): CameraMonitoringState {
+/** What the Operator needs to know about the Task(s) raised for one Event. */
+export type EventTaskSummary = { label: string; tone: Tone; taskId?: string; needsAssignment?: boolean };
+export type CameraMonitoringState = { runtime: CameraMonitoringRuntime | null; feed: IncidentFeed | null; runtimeError: string; feedError: string; loading: boolean;
+  events?: OperationalEvent[] | null; eventsError?: string; eventTasks?: Record<string, EventTaskSummary>;
+  /** Zones whose checkout counters still have no reading after the start-up grace period. */
+  stuckZoneIds?: string[] };
+/** A checkout counter without a reading is normal for the first seconds after start; a fault only if it lasts. */
+export const WARMUP_ISSUE = 'CHECKOUT_COVERAGE_UNAVAILABLE';
+const WARMUP_GRACE_MS = 30_000;
+const empty = (): CameraMonitoringState => ({ runtime: null, feed: null, events: null, runtimeError: '', feedError: '', eventsError: '', loading: true });
+
+/** One status for the camera header: is AI actually watching this camera right now? */
+export function monitoringStatus(runtime: CameraMonitoringRuntime | null): { label: string; tone: Tone } | null {
+  if (!runtime) return null;
+  if (runtime.state === 'RUNNING' && !runtime.isStale) return { label: 'Monitoring', tone: 'success' };
+  if (runtime.state === 'STARTING' || runtime.state === 'STOPPING') return { label: runtime.state === 'STARTING' ? 'Starting…' : 'Stopping…', tone: 'neutral' };
+  // A finished demo video is not a fault; the camera's own health chip says enough.
+  if (runtime.state === 'COMPLETED') return null;
+  return { label: 'Not monitoring', tone: 'danger' };
+}
+
+export function summarizeEventTasks(tasks: EventDetail['tasks'], needsAssignment: Set<string>): EventTaskSummary {
+  if (!tasks.length) return { label: 'No task yet', tone: 'neutral' };
+  const newest = [...tasks].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const open = newest.filter(task => task.status !== 'VERIFIED' && task.status !== 'CANCELLED');
+  const waiting = open.find(task => needsAssignment.has(task.taskId));
+  if (waiting) return { label: 'Needs manual assignment', tone: 'danger', taskId: waiting.taskId, needsAssignment: true };
+  const task = open[0];
+  if (!task) return newest.some(item => item.status === 'VERIFIED') ? { label: 'Task verified', tone: 'success' } : { label: 'Task cancelled', tone: 'neutral' };
+  const who = task.assigneeName;
+  switch (task.status) {
+    case 'OFFERED': return { label: who ? `Waiting for ${who} to accept` : 'Offering to Staff…', tone: 'warning', taskId: task.taskId };
+    case 'ACCEPTED': return { label: who ? `Accepted by ${who}` : 'Accepted', tone: 'primary', taskId: task.taskId };
+    case 'IN_PROGRESS': return { label: who ? `In progress · ${who}` : 'In progress', tone: 'primary', taskId: task.taskId };
+    case 'SUBMITTED': return { label: 'Awaiting verification', tone: 'warning', taskId: task.taskId };
+    default: return { label: task.status.replaceAll('_', ' ').toLowerCase(), tone: 'neutral', taskId: task.taskId };
+  }
+}
+
+export function useCameraMonitoring(cameraId: string, enabled = true, pollInterval = 1000, withTasks = false, taskInterval = 5000): CameraMonitoringState {
   const [state, setState] = useState<CameraMonitoringState & { cameraId: string }>({ ...empty(), cameraId });
+  const [eventTasks, setEventTasks] = useState<{ key: string; value: Record<string, EventTaskSummary> }>({ key: '', value: {} });
   useEffect(() => {
     if (!enabled || !cameraId) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
     const message = (e: unknown) => e instanceof Error ? e.message : 'Monitoring request failed.';
+    const warmupSince = new Map<string, number>();
     const poll = async () => {
-      const [runtime, feed] = await Promise.allSettled([
+      const [runtime, feed, events] = await Promise.allSettled([
         getCameraMonitoringRuntime(cameraId, controller.signal),
-        getCameraIncidents(cameraId, { limit: 20, includeEnded: true }, controller.signal),
+        getCameraIncidents(cameraId, { limit: 20 }, controller.signal),
+        // Events have no camera filter on the API; active ones are few, so filter here.
+        listOperationalEvents({ status: 'ACTIVE', pageSize: 100 }, controller.signal)
+          .then(page => page.items.filter(event => event.cameraId === cameraId)),
       ]);
       if (!active || controller.signal.aborted) return;
-      setState(previous => ({ cameraId, loading: false,
+      const now = Date.now();
+      const warming = runtime.status === 'fulfilled' ? runtime.value.zones.filter(zone => zone.issueCode === WARMUP_ISSUE).map(zone => zone.zoneId) : [];
+      for (const id of [...warmupSince.keys()]) if (!warming.includes(id)) warmupSince.delete(id);
+      for (const id of warming) if (!warmupSince.has(id)) warmupSince.set(id, now);
+      const stuckZoneIds = warming.filter(id => now - warmupSince.get(id)! > WARMUP_GRACE_MS);
+      setState(previous => ({ cameraId, loading: false, stuckZoneIds,
         runtime: runtime.status === 'fulfilled' ? runtime.value : previous.cameraId === cameraId ? previous.runtime : null,
         runtimeError: runtime.status === 'fulfilled' ? '' : message(runtime.reason),
         feed: feed.status === 'fulfilled' ? feed.value : previous.cameraId === cameraId ? previous.feed : null,
         feedError: feed.status === 'fulfilled' ? '' : message(feed.reason),
+        events: events.status === 'fulfilled' ? events.value : previous.cameraId === cameraId ? previous.events : null,
+        eventsError: events.status === 'fulfilled' ? '' : message(events.reason),
       }));
       timer = setTimeout(() => void poll(), Math.max(20, pollInterval));
     };
     void poll();
     return () => { active = false; controller.abort(); if (timer !== undefined) clearTimeout(timer); };
   }, [cameraId, enabled, pollInterval]);
-  return enabled && state.cameraId === cameraId ? state : empty();
+
+  // Task status changes slowly, so it is refreshed on its own, slower timer and only while events are active.
+  const eventKey = state.cameraId === cameraId ? (state.events ?? []).map(event => event.eventId).join(',') : '';
+  useEffect(() => {
+    if (!enabled || !withTasks || !eventKey) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const controller = new AbortController();
+    const load = async () => {
+      const ids = eventKey.split(',');
+      const [waiting, ...details] = await Promise.allSettled([
+        listTasks({ needsAssignment: true }, controller.signal),
+        ...ids.map(id => getOperationalEvent(id, controller.signal)),
+      ]);
+      if (!active || controller.signal.aborted) return;
+      const needs = new Set(waiting.status === 'fulfilled' ? (waiting.value as { taskId: string }[]).map(task => task.taskId) : []);
+      const value: Record<string, EventTaskSummary> = {};
+      ids.forEach((id, index) => {
+        const detail = details[index];
+        if (detail.status === 'fulfilled') value[id] = summarizeEventTasks((detail.value as EventDetail).tasks, needs);
+      });
+      setEventTasks(previous => ({ key: eventKey, value: { ...(previous.key === eventKey ? previous.value : {}), ...value } }));
+      timer = setTimeout(() => void load(), Math.max(20, taskInterval));
+    };
+    void load();
+    return () => { active = false; controller.abort(); if (timer !== undefined) clearTimeout(timer); };
+  }, [enabled, withTasks, eventKey, taskInterval]);
+
+  if (!enabled || state.cameraId !== cameraId) return empty();
+  return withTasks ? { ...state, eventTasks: eventTasks.key === eventKey ? eventTasks.value : {} } : state;
 }

@@ -24,7 +24,7 @@ import {
   type FloorDetails,
 } from './operatorData';
 import s from './OperatorCameraLive.module.css';
-import { useCameraMonitoring } from './useCameraMonitoring';
+import { monitoringStatus, useCameraMonitoring } from './useCameraMonitoring';
 import { CameraMonitoringPanel } from './CameraMonitoringPanel';
 
 // Same fallback colour as the Admin ROI editor, so a zone looks the same in both places.
@@ -50,19 +50,21 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
   const [replayedSessionId, setReplayedSessionId] = useState<string | null>(null);
   const [replayError, setReplayError] = useState('');
   const map = useFloorMap(floor);
-  const monitoring = useCameraMonitoring(cameraId, Boolean(camera));
+  const monitoring = useCameraMonitoring(cameraId, Boolean(camera), 1000, workspace === 'operator');
+  const watching = monitoringStatus(monitoring.runtime);
   const canReplay = workspace === 'operator' && monitoring.runtime?.videoSourceType === 'RECORDED';
   const showReplay = canReplay && replayId !== null;
-  const completedSessionId = canReplay && !monitoring.runtimeError && monitoring.runtime?.state === 'COMPLETED'
+  // The recorded video can be restarted mid-way, not only after it finished playing.
+  const replaySessionId = canReplay && !monitoring.runtimeError && (monitoring.runtime?.state === 'RUNNING' || monitoring.runtime?.state === 'COMPLETED')
     ? monitoring.runtime.sessionId : null;
 
   async function replayWithAi() {
-    if (!completedSessionId || completedSessionId === replayedSessionId || restartingAi) return;
+    if (!replaySessionId || replaySessionId === replayedSessionId || restartingAi) return;
     setRestartingAi(true);
     setReplayError('');
     try {
-      await replayRecordedMonitoring(cameraId, completedSessionId);
-      setReplayedSessionId(completedSessionId);
+      await replayRecordedMonitoring(cameraId, replaySessionId);
+      setReplayedSessionId(replaySessionId);
       setReplayId(null);
       setLive(true);
       setAiRestartKey((key) => key + 1);
@@ -177,7 +179,7 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
             </Button>
           )}
           {canReplay && <>
-            <Button disabled={!completedSessionId || completedSessionId === replayedSessionId || restartingAi} onClick={() => void replayWithAi()}>
+            <Button disabled={!replaySessionId || replaySessionId === replayedSessionId || restartingAi} onClick={() => void replayWithAi()}>
               {restartingAi ? 'Restarting AI…' : 'Replay with AI'}
             </Button>
             <Button variant="secondary" disabled={restartingAi} onClick={() => setReplayId((id) => (id ?? 0) + 1)}>Watch recording</Button>
@@ -194,32 +196,25 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
           <>
             <div className={s.cameraHead}>
               <strong>{camera.code}</strong>
-              <Chip tone={healthTone(camera)} pill>{healthLabel(camera)}</Chip>
+              <span className={s.chips}>
+                {watching ? <Chip tone={watching.tone} pill>{watching.label}</Chip> : <Chip tone={healthTone(camera)} pill>{healthLabel(camera)}</Chip>}
+              </span>
             </div>
             <dl className={s.facts}>
-              <dt>Zones</dt><dd>{zones.length ? zones.map((zone) => zone.name).join(', ') : emptyCoverage}</dd>
               <dt>Floor</dt><dd>{floor?.name ?? '—'}</dd>
-              <dt>Last seen</dt><dd>{formatSeen(camera.lastSeenAt)}</dd>
+              {camera.healthStatus !== 'ONLINE' && <><dt>Last signal</dt><dd>{formatSeen(camera.lastSeenAt)}</dd></>}
             </dl>
           </>
         ) : <p className={s.muted}>Loading camera…</p>}
 
-        <Overline>COVERED ZONES</Overline>
-        <div className={s.zoneList}>
-          {zones.map((zone) => {
-            const meta = details ? COVERAGE[zoneCoverage(zone, details).status] : COVERAGE.uncovered;
-            return (
-              <div key={zone.zoneId} className={s.zoneRow}>
-                <span>{zone.name}</span>
-                <Chip tone={meta.tone} pill>{meta.label}</Chip>
-              </div>
-            );
-          })}
-          {details?.checkoutCoverageUnavailable && <p className={s.muted} role="status">Checkout camera coverage could not be loaded.</p>}
-          {camera && zones.length === 0 && !details?.checkoutCoverageUnavailable && <p className={s.muted}>An Admin has not mapped this camera to any zone yet.</p>}
-        </div>
-
-        <CameraMonitoringPanel state={monitoring} canDismiss={workspace === 'operator'} />
+        <CameraMonitoringPanel
+          state={monitoring}
+          canDismiss={workspace === 'operator'}
+          eventsBase={workspace === 'operator' ? '/operator/events' : undefined}
+          tasksBase={workspace === 'operator' ? '/operator/tasks' : undefined}
+          zones={zones.map((zone) => ({ zoneId: zone.zoneId, name: zone.name, coverage: details ? COVERAGE[zoneCoverage(zone, details).status] : undefined }))}
+          zonesNote={details?.checkoutCoverageUnavailable ? 'Checkout camera coverage could not be loaded.' : camera && zones.length === 0 ? 'Not mapped to any zone.' : undefined}
+        />
 
         <Overline>CAMERAS ON THIS FLOOR</Overline>
         <nav className={s.switcher} aria-label="Cameras on this floor">

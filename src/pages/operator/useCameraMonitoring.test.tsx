@@ -1,12 +1,14 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCameraIncidents, getCameraMonitoringRuntime } from '../../api/monitoringRuntime';
-import { useCameraMonitoring } from './useCameraMonitoring';
+import { listOperationalEvents } from '../../api/operationalEvents';
+import { monitoringStatus, summarizeEventTasks, useCameraMonitoring } from './useCameraMonitoring';
 vi.mock('../../api/monitoringRuntime', () => ({ getCameraIncidents: vi.fn(), getCameraMonitoringRuntime: vi.fn() }));
+vi.mock('../../api/operationalEvents', () => ({ listOperationalEvents: vi.fn() }));
 const runtime = { cameraId: 'a', state: 'STOPPED', reason: 'NO_ACTIVE_CONFIGURATION', zones: [], errorCode: null, videoSourceType: null, sessionId: null, sourceElapsedMs: null, observedAt: null, isStale: false, annotationContext: null };
 const feed = { items: [], hasMore: false, nextCreatedAt: null, nextIncidentId: null };
 describe('camera monitoring polling', () => {
-  beforeEach(() => { vi.mocked(getCameraMonitoringRuntime).mockResolvedValue(runtime as Awaited<ReturnType<typeof getCameraMonitoringRuntime>>); vi.mocked(getCameraIncidents).mockResolvedValue(feed); });
+  beforeEach(() => { vi.mocked(getCameraMonitoringRuntime).mockResolvedValue(runtime as Awaited<ReturnType<typeof getCameraMonitoringRuntime>>); vi.mocked(getCameraIncidents).mockResolvedValue(feed); vi.mocked(listOperationalEvents).mockResolvedValue({ items: [{ eventId: 'e', cameraId: 'a' }, { eventId: 'x', cameraId: 'b' }], totalCount: 2, page: 1, pageSize: 100, generatedAt: '', timeZone: '' } as unknown as Awaited<ReturnType<typeof listOperationalEvents>>); });
   afterEach(() => vi.useRealTimers());
   it('waits for both requests before scheduling another cycle and aborts on unmount', async () => {
     vi.useFakeTimers();
@@ -31,6 +33,8 @@ describe('camera monitoring polling', () => {
     expect(result.current.runtime?.cameraId).toBe('a');
     expect(result.current.feed).toEqual(feed);
     expect(result.current.feedError).toBe('');
+    expect(result.current.events?.map(event => event.eventId)).toEqual(['e']);
+    expect(listOperationalEvents).toHaveBeenCalledWith({ status: 'ACTIVE', pageSize: 100 }, expect.anything());
     unmount();
   });
   it('does not treat a failed feed as genuinely empty', async () => {
@@ -47,5 +51,22 @@ describe('camera monitoring polling', () => {
     rerender({ id: 'b' }); await waitFor(() => expect(result.current.runtime?.cameraId).toBe('b'));
     await act(async () => resolve(runtime));
     expect(result.current.runtime?.cameraId).toBe('b'); unmount();
+  });
+  it('summarizes what the Operator must do about an event task', () => {
+    const task = (status: string, assigneeName: string | null = null) => ({ taskId: 't1', title: 'Open checkout', status, priority: 'HIGH', assigneeName, createdAt: '2026-11-28T16:00:00Z' });
+    expect(summarizeEventTasks([], new Set())).toEqual({ label: 'No task yet', tone: 'neutral' });
+    expect(summarizeEventTasks([task('OFFERED')], new Set(['t1']))).toMatchObject({ label: 'Needs manual assignment', needsAssignment: true, taskId: 't1' });
+    expect(summarizeEventTasks([task('OFFERED')], new Set()).label).toBe('Offering to Staff…');
+    expect(summarizeEventTasks([task('ACCEPTED', 'Lan')], new Set()).label).toBe('Accepted by Lan');
+    expect(summarizeEventTasks([task('SUBMITTED', 'Lan')], new Set()).label).toBe('Awaiting verification');
+    expect(summarizeEventTasks([task('VERIFIED', 'Lan')], new Set()).label).toBe('Task verified');
+  });
+  it('gives the camera header one monitoring status', () => {
+    const base = runtime as unknown as Parameters<typeof monitoringStatus>[0];
+    expect(monitoringStatus(null)).toBeNull();
+    expect(monitoringStatus({ ...base!, state: 'RUNNING' })?.label).toBe('Monitoring');
+    expect(monitoringStatus({ ...base!, state: 'RUNNING', isStale: true })?.label).toBe('Not monitoring');
+    expect(monitoringStatus({ ...base!, state: 'ERROR' })?.label).toBe('Not monitoring');
+    expect(monitoringStatus({ ...base!, state: 'COMPLETED' })).toBeNull();
   });
 });

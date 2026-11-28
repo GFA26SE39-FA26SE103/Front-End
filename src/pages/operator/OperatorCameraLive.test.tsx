@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import { listCheckoutCounters, listCounterCheckoutMappings } from '../../api/che
 import { getFloorMap, listFloors, listSupermarkets, listZones } from '../../api/floors';
 import { getCameraMonitoringRuntime, replayRecordedMonitoring } from '../../api/monitoringRuntime';
 import OperatorCameraLive from './OperatorCameraLive';
+vi.mock('../../api/operationalEvents', () => ({ listOperationalEvents: vi.fn().mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 100, generatedAt: '', timeZone: '' }) }));
 vi.mock('../../api/monitoringRuntime', () => ({
   getCameraMonitoringRuntime: vi.fn(),
   replayRecordedMonitoring: vi.fn(),
@@ -130,6 +131,21 @@ describe('OperatorCameraLive', () => {
 
     const regions = await screen.findAllByTestId('roi-region');
     expect(regions.map((region) => region.textContent)).toEqual(['Checkout #F97316', 'Aisles #3B82F6']);
+  });
+
+  it('lets the Operator restart a recorded video with AI while it is still playing', async () => {
+    vi.mocked(getCameraMonitoringRuntime).mockImplementation(async (cameraId) => ({
+      cameraId, state: 'RUNNING', reason: 'MEASUREMENTS_ACTIVE', errorCode: null, videoSourceType: 'RECORDED',
+      sessionId: 'playing-session', sourceElapsedMs: 40000, observedAt: '2026-11-24T08:00:00Z', isStale: false, annotationContext: null, zones: [],
+    }));
+    vi.mocked(replayRecordedMonitoring).mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderPage();
+
+    const replay = await screen.findByRole('button', { name: 'Replay with AI' });
+    await waitFor(() => expect(replay).toBeEnabled());
+    await user.click(replay);
+    expect(replayRecordedMonitoring).toHaveBeenCalledExactlyOnceWith('cam-3', 'playing-session');
   });
 
   it('shows a checkout-only mapping and overlays its three ROIs on the uploaded video replay', async () => {
