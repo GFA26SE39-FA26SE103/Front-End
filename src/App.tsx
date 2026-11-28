@@ -13,6 +13,7 @@ import OperatorCameraLive from './pages/operator/OperatorCameraLive';
 import OperatorFloorMap from './pages/operator/OperatorFloorMap';
 import OperatorTasks, { OperatorTaskDetail } from './pages/operator/OperatorTasks';
 import OperatorIncidents from './pages/operator/OperatorIncidents';
+import ManagerIncidents from './pages/manager/ManagerIncidents';
 import Login from './pages/auth/Login';
 import { ForgotPassword, PasswordUpdated, ResetLinkExpired, ResetLinkSent, SetNewPassword } from './pages/auth/Recovery';
 import { ProtectedRoute } from './auth/ProtectedRoute';
@@ -73,6 +74,7 @@ export default function App() {
         <Route path="/manager/analytics" element={<Analytics />} />
         <Route path="/manager/events" element={<OperationalEvents workspace="manager" />} />
         <Route path="/manager/events/:eventId" element={<OperationalEventDetail workspace="manager" />} />
+        <Route path="/manager/incidents" element={<ManagerIncidents />} />
         <Route path="/manager/schedule" element={<Schedule />} />
         <Route path="/manager/floor-map" element={<OperatorFloorMap workspace="manager" />} />
         <Route path="/manager/staffing" element={<ZoneStaffing />} />

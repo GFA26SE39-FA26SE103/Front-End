@@ -24,7 +24,7 @@ export type IncidentRow = {
   incidentId: string; title: string; description: string | null; sourceType: string; incidentTypeCode: string | null; incidentTypeName: string | null;
   zoneId: string; zoneName: string; status: string; statusReason: string | null; createdAt: string; updatedAt: string; closedAt: string | null;
   mitigatedAt: string | null; resolutionDeadlineAt: string | null; slaPriorityCode: string | null; isOpen: boolean;
-  mandatoryTasks: number; verifiedMandatoryTasks: number; tasks: IncidentTask[];
+  mandatoryTasks: number; verifiedMandatoryTasks: number; tasks: IncidentTask[]; staffReportId?: string | null;
 };
 export type IncidentState = 'open' | 'ended' | 'all';
 export const listIncidents = (state: IncidentState, signal?: AbortSignal) => apiFetch<IncidentRow[]>(`/api/incidents?state=${state}`, { signal });

@@ -9,6 +9,7 @@ import s from './AdminLayout.module.css';
 const NAV = [
   { to: '/manager/analytics', label: 'Analytics', icon: 'nav-grid', activeIcon: 'nav-grid-active' },
   { to: '/manager/events', label: 'Events', icon: 'nav-file' },
+  { to: '/manager/incidents', label: 'Incidents', icon: 'nav-file' },
   { to: '/manager/recommendations', label: 'Recommendations', icon: 'nav-file' },
   { to: '/manager/schedule', label: 'Schedule', icon: 'nav-grid', activeIcon: 'nav-grid-active' },
   { to: '/manager/floor-map', label: 'Floor map', icon: 'layers' },
