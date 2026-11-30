@@ -296,6 +296,7 @@ function stateLabel(state: ViewState, errorCode: string | null): string {
     return 'AI preview stopped after a camera error';
   }
   if (state === 'unavailable') {
+    if (errorCode === 'AI_SERVICE_UNAVAILABLE') return 'AI service is unavailable. You can switch to Live feed to view the camera.';
     if (errorCode === 'ZONE_NOT_MAPPED') return 'Save an enabled ROI mapping for this camera and zone, then retry.';
     if (errorCode === 'ROI_INVALID' || errorCode === 'INVALID_POLYGON') return 'Save a valid camera ROI, then retry.';
     if (errorCode === 'AI_PREVIEW_CONFIGURATION_CONFLICT') return 'Close the other preview for this camera, then retry.';

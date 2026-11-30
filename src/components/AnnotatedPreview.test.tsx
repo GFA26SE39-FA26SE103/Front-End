@@ -53,6 +53,13 @@ describe('AnnotatedPreview', () => {
     URL.revokeObjectURL = vi.fn();
   });
 
+  it('explains that live viewing is still available when the AI service is offline', async () => {
+    start.mockRejectedValue(new ApiError(503, 'AI_SERVICE_UNAVAILABLE', 'AI preview service is unavailable.'));
+    render(<AnnotatedPreview cameraId="camera-a" enabled />);
+    expect(await screen.findByText('AI service is unavailable. You can switch to Live feed to view the camera.')).toBeInTheDocument();
+    expect(frame).not.toHaveBeenCalled();
+  });
+
   it('polls status and frames only while active', async () => {
     const view = render(<AnnotatedPreview cameraId="camera-a" enabled={false} pollInterval={5} />);
     expect(start).not.toHaveBeenCalled();

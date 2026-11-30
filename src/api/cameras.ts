@@ -175,7 +175,7 @@ export const enableCameraConnection = (cameraId: string, signal?: AbortSignal) =
   apiFetch<CameraConnection>(`/api/cameras/${cameraId}/connection/enable`, { method: 'POST', signal });
 
 export const startAiPreview = async (cameraId: string, signal?: AbortSignal, zoneId?: string) => {
-  const status = await apiFetch<AiPreviewStatus>(`/api/cameras/${cameraId}/ai-preview/start${zoneId ? '?zoneId=' + encodeURIComponent(zoneId) : ''}`, { method: 'POST', signal });
+  const status = await apiFetch<AiPreviewStatus>(`/api/cameras/${cameraId}/ai-preview/start${zoneId ? '?zoneId=' + encodeURIComponent(zoneId) : ''}`, { method: 'POST', signal, timeoutMs: 30000 });
   if (!status.viewerLeaseId) throw new ApiError(503, 'AI_SERVICE_INVALID_RESPONSE', 'AI preview did not return a viewer lease.');
   return status;
 };
