@@ -397,7 +397,7 @@ describe('Manager console', () => {
     });
   });
 
-  it('uses weekly Work Shift language and only accepts 4, 6 or 8 hour shifts', async () => {
+  it('uses weekly Work Shift language and only accepts four-hour shifts', async () => {
     routes['GET /api/shifts'] = () => json([morning]);
     routes['POST /api/shifts'] = (call) => json(template('t-new', String(call.body!.name), String(call.body!.startTime), String(call.body!.endTime)));
     show('/manager/shifts', <WorkShifts />);
@@ -416,13 +416,13 @@ describe('Manager console', () => {
     await userEvent.type(end, '03:00');
     expect(within(dialog).getByText(/5 hours, ends the next day/)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create Work Shift' }));
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('A shift must last 4, 6 or 8 hours.');
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('A shift must last exactly 4 hours.');
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
 
     await userEvent.clear(end);
-    await userEvent.type(end, '06:00');
+    await userEvent.type(end, '02:00');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create Work Shift' }));
-    await waitFor(() => expect(calls.find((call) => call.method === 'POST')).toMatchObject({ method: 'POST', body: { weekStart: monday, name: 'Night', startTime: '22:00:00', endTime: '06:00:00' } }));
+    await waitFor(() => expect(calls.find((call) => call.method === 'POST')).toMatchObject({ method: 'POST', body: { weekStart: monday, name: 'Night', startTime: '22:00:00', endTime: '02:00:00' } }));
     expect(await screen.findByRole('status')).toHaveTextContent('Night created');
   });
 

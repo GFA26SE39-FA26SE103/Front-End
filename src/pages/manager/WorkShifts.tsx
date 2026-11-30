@@ -102,7 +102,7 @@ export default function WorkShifts() {
 function WorkShiftDialog({ workShift, week, onClose, onDone }: { workShift: WorkShift | null; week: string; onClose: () => void; onDone: (message: string) => void }) {
   const [name, setName] = useState(workShift?.name ?? '');
   const [start, setStart] = useState(clock(workShift?.startTime ?? '06:00'));
-  const [end, setEnd] = useState(clock(workShift?.endTime ?? '14:00'));
+  const [end, setEnd] = useState(clock(workShift?.endTime ?? '10:00'));
   const [active, setActive] = useState((workShift?.status ?? 'ACTIVE') === 'ACTIVE');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -113,7 +113,7 @@ function WorkShiftDialog({ workShift, week, onClose, onDone }: { workShift: Work
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!name.trim()) return setError('Give the shift a name, e.g. Morning.');
-    if (!lengthOk) return setError('A shift must last 4, 6 or 8 hours.');
+    if (active && !lengthOk) return setError('A shift must last exactly 4 hours.');
     setBusy(true);
     setError('');
     try {
@@ -144,7 +144,7 @@ function WorkShiftDialog({ workShift, week, onClose, onDone }: { workShift: Work
           <label className={s.grow}>End<input type="time" value={end} onChange={(e) => setEnd(e.target.value)} disabled={busy || timesLocked} /></label>
         </div>
         <p className={lengthOk ? s.note : s.error}>
-          {hours} hours{end <= start ? ', ends the next day' : ''}. {lengthOk ? '' : 'Choose 4, 6 or 8 hours.'}
+          {hours} hours{end <= start ? ', ends the next day' : ''}. {lengthOk ? '' : 'Active shifts must last exactly 4 hours.'}
           {timesLocked ? ' Times are locked because Staff are already assigned to this Work Shift for this week.' : ''}
         </p>
         {workShift && (

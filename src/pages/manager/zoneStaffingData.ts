@@ -1,6 +1,8 @@
 import { listFloors, listSupermarkets, listZones } from '../../api/floors';
 import type { ScheduleView, ScheduledShift } from '../../api/planning';
 
+const MINIMUM_ZONE_STAFF = 2;
+
 export type StaffingZone = { zoneId: string; code: string; zoneName: string; minimum: number; updatedAt: string };
 export type StaffingFloor = { floorId: string; floorNumber: number; floorName: string; zones: StaffingZone[] };
 export type StaffingState = 'Checked in' | 'Draft' | 'Published';
@@ -41,7 +43,7 @@ export async function loadStaffingFloors(signal?: AbortSignal): Promise<Staffing
     zones: (await listZones(floor.floorId, signal))
       .filter((zone) => zone.status === 'ACTIVE')
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((zone) => ({ zoneId: zone.zoneId, code: zone.code, zoneName: zone.name, minimum: zone.minStaff, updatedAt: zone.updatedAt })),
+      .map((zone) => ({ zoneId: zone.zoneId, code: zone.code, zoneName: zone.name, minimum: MINIMUM_ZONE_STAFF, updatedAt: zone.updatedAt })),
   })));
 }
 
@@ -82,11 +84,11 @@ export function buildStaffingOverview(
         floorStaff.add(person.userId);
         allStaff.add(person.userId);
       });
-      const minimum = zone.minimum;
+      const minimum = MINIMUM_ZONE_STAFF;
       const gap = staff.length < minimum;
       zoneCount += 1;
       if (gap) gapCount += 1;
-      return { ...zone, assigned: staff.length, gap, staff };
+      return { ...zone, minimum, assigned: staff.length, gap, staff };
     });
 
     return { ...floor, zoneCount: zones.length, assignedStaff: floorStaff.size, zones };

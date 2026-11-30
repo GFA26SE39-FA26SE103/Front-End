@@ -95,13 +95,13 @@ describe('Manager Zone staffing overview', () => {
 
     expect(overview).toMatchObject({ floorCount: 2, zoneCount: 3, assignedStaff: 3, gapCount: 2 });
     expect(overview.floors[0]).toMatchObject({ floorName: 'Ground floor', zoneCount: 2, assignedStaff: 2 });
-    expect(overview.floors[0].zones[0]).toMatchObject({ zoneName: 'Checkout', assigned: 2, minimum: 3, gap: true });
+    expect(overview.floors[0].zones[0]).toMatchObject({ zoneName: 'Checkout', assigned: 2, minimum: 2, gap: false });
     expect(overview.floors[0].zones[0].staff).toEqual([
       { userId: 'u-lan', fullName: 'Hoàng Lan', state: 'Draft' },
       { userId: 'u-an', fullName: 'Nguyễn An', state: 'Checked in' },
     ]);
-    expect(overview.floors[0].zones[1]).toMatchObject({ zoneName: 'Produce', assigned: 0, minimum: 1, gap: true, staff: [] });
-    expect(overview.floors[1].zones[0]).toMatchObject({ zoneName: 'Frozen', assigned: 1, minimum: 1, gap: false });
+    expect(overview.floors[0].zones[1]).toMatchObject({ zoneName: 'Produce', assigned: 0, minimum: 2, gap: true, staff: [] });
+    expect(overview.floors[1].zones[0]).toMatchObject({ zoneName: 'Frozen', assigned: 1, minimum: 2, gap: true });
   });
 
   it('shows the hierarchy and refetches only when the selected date changes', async () => {
@@ -119,20 +119,12 @@ describe('Manager Zone staffing overview', () => {
     expect(screen.getByRole('combobox', { name: 'Shift' })).toHaveValue(shift.shiftId);
     expect(await screen.findByRole('heading', { name: 'Floor 1 · Ground floor' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Floor 2 · Upper floor' })).toBeInTheDocument();
-    expect(within(screen.getByTestId('zone-z-checkout')).getByText('2 / 3')).toBeInTheDocument();
+    expect(within(screen.getByTestId('zone-z-checkout')).getByText('2 / 2')).toBeInTheDocument();
     expect(within(screen.getByTestId('zone-z-produce')).getByText('No Staff assigned')).toBeInTheDocument();
     expect(screen.queryByText('Admin only creates and maps Zones.')).not.toBeInTheDocument();
 
-    const checkout = within(screen.getByTestId('zone-z-checkout'));
-    await userEvent.click(checkout.getByRole('button', { name: 'Set minimum' }));
-    const minimum = checkout.getByRole('spinbutton', { name: 'Minimum Staff for Checkout' });
-    await userEvent.clear(minimum);
-    await userEvent.type(minimum, '4');
-    await userEvent.click(checkout.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({
-      path: '/api/zones/z-checkout/minimum-staff', method: 'PATCH',
-      body: { minStaff: 4, expectedUpdatedAt: '2026-10-25T00:00:00Z' },
-    })));
+    expect(screen.queryByRole('button', { name: 'Set minimum' })).not.toBeInTheDocument();
+    expect(calls.some((call) => call.method === 'PATCH')).toBe(false);
 
     const scheduleCalls = calls.filter((call) => call.path === '/api/schedule').length;
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Floor' }), 'f-2');

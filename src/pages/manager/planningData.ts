@@ -24,8 +24,8 @@ export async function listStaff(signal?: AbortSignal): Promise<Person[]> {
   return options.map(({ userId, fullName }) => ({ userId, fullName })).sort((a, b) => a.fullName.localeCompare(b.fullName));
 }
 
-/** BR-33: Work Shifts last 4, 6 or 8 hours. */
-export const ALLOWED_HOURS = [4, 6, 8];
+/** Work Shifts last exactly four hours. */
+export const ALLOWED_HOURS = [4];
 
 /** BR-35: Managers cannot add or change an assignment after the shift starts in the store timezone. */
 export function shiftHasStarted(workDate: string, startTime: string, now = new Date()): boolean {
