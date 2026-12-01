@@ -125,8 +125,7 @@ describe('D14 recommendation screens', () => {
       return json({ ...row, status: 'ACCEPTED' });
     });
     view('/operator/notifications');
-    await userEvent.click(await screen.findByRole('button', { name: /Recommendation accepted:/ }));
-    await userEvent.click(screen.getByRole('link', { name: 'Open related page' }));
+    await userEvent.click(await screen.findByRole('link', { name: /Recommendation accepted:/ }));
     expect(await screen.findByRole('heading', { name: row.title })).toBeInTheDocument();
     expect(await screen.findByText('2 (QUEUE_LENGTH)')).toBeInTheDocument();
     expect(screen.getByText('7 PEOPLE')).toBeInTheDocument();

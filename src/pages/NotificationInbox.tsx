@@ -4,15 +4,16 @@ import { listNotifications, markAllNotificationsRead, markNotificationRead, type
 import { ManagerLayout } from '../components/ManagerLayout';
 import { OperatorLayout } from '../components/OperatorLayout';
 import { Button } from '../components/ui';
+import { Icon } from '../components/Icon';
 import { refreshNotificationFeed } from '../components/notificationFeed';
 import s from './NotificationCenter.module.css';
 
 export function OperatorNotifications() {
-  return <OperatorLayout title="Notifications"><Inbox role="operator" /></OperatorLayout>;
+  return <OperatorLayout title="Notifications"><div className={`${s.inboxPage} ${s.operatorPage}`}><Inbox role="operator" /></div></OperatorLayout>;
 }
 
 export function ManagerNotifications() {
-  return <ManagerLayout title="Notifications"><Inbox role="manager" /></ManagerLayout>;
+  return <ManagerLayout title="Notifications"><div className={s.inboxPage}><Inbox role="manager" /></div></ManagerLayout>;
 }
 
 type InboxRole = 'operator' | 'manager';
@@ -20,17 +21,41 @@ function category(item: NotificationItem) {
   if (/^(SWAP_|SHIFT_)/.test(item.type)) return 'Scheduling';
   if (item.type.startsWith('RECOMMENDATION_')) return 'Recommendations';
   if (item.type.startsWith('TASK_')) return 'Tasks';
-  if (item.type.startsWith('EVENT_')) return 'Events';
+  if (item.type.startsWith('INCIDENT_')) return 'Incidents';
+  if (/^(EVENT_|OPERATIONAL_)/.test(item.type)) return 'Events';
   return 'General';
 }
 function destination(item: NotificationItem, role: InboxRole) {
   const recommendationId = item.type === 'RECOMMENDATION_ACCEPTED'
     ? /^Review recommendation ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}):/i.exec(item.message)?.[1] : undefined;
-  if (role === 'operator') {
-    if (item.type === 'RECOMMENDATION_ACCEPTED') return `/operator/recommendations${recommendationId ? `/${recommendationId}?from=notifications` : ''}`;
-    return item.taskId ? `/operator/tasks/${item.taskId}` : '/operator/tasks';
+  if (item.type.startsWith('RECOMMENDATION_'))
+    return `/${role}/recommendations${recommendationId ? `/${encodeURIComponent(recommendationId)}?from=notifications` : ''}`;
+  if (role === 'manager' && item.type.startsWith('SWAP_')) return '/manager/swaps';
+  if (role === 'manager' && item.type.startsWith('SHIFT_')) return '/manager/schedule';
+  if (role === 'operator' && item.taskId) return `/operator/tasks/${encodeURIComponent(item.taskId)}`;
+  if (item.type.startsWith('INCIDENT_')) return `/${role}/incidents`;
+  if (item.eventId) return `/${role}/events/${encodeURIComponent(item.eventId)}`;
+  if (category(item) === 'Events') return `/${role}/events`;
+  return role === 'manager' ? '/manager/schedule' : '/operator/tasks';
+}
+function actionLabel(item: NotificationItem, role: InboxRole) {
+  const target = destination(item, role);
+  if (target.includes('/recommendations')) return 'View recommendation';
+  if (target.includes('/swaps')) return 'Review requests';
+  if (target.includes('/schedule')) return 'View schedule';
+  if (target.includes('/incidents')) return 'View incidents';
+  if (target.includes('/events')) return item.eventId ? 'View event' : 'View events';
+  return item.taskId ? 'View task' : 'View tasks';
+}
+function categoryIcon(item: NotificationItem) {
+  switch (category(item)) {
+    case 'Tasks': return 'nav-file';
+    case 'Events': return 'nav-activity';
+    case 'Incidents': return 'nav-incident';
+    case 'Scheduling': return 'rule-clock';
+    case 'Recommendations': return 'nav-recommendation';
+    default: return 'nav-bell';
   }
-  return item.type.startsWith('SWAP_') ? '/manager/swaps' : '/manager/schedule';
 }
 function timestamp(value: string) {
   const date = new Date(value);
@@ -47,7 +72,6 @@ function Inbox({ role }: { role: InboxRole }) {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reading, setReading] = useState<Set<string>>(new Set());
   const pending = useRef(new Map<string, Promise<boolean>>());
   const loaded = useRef(0);
@@ -94,19 +118,18 @@ function Inbox({ role }: { role: InboxRole }) {
       if (state.current !== generation) return;
       setItems(value.map((item) => ({ ...item, readAt: item.readAt ?? acknowledged.current.get(item.notificationId) ?? null })));
       const requested = value.find((item) => item.notificationId === requestedId);
-      if (requested) { setSelectedId(requested.notificationId); void read(requested); }
+      if (requested) void read(requested).then((saved) => {
+        if (saved && state.current === generation) navigate(destination(requested, role));
+      });
     }).catch((reason: unknown) => {
       if (state.current === generation) setError(reason instanceof Error ? reason.message : 'Notifications could not be loaded.');
     }).finally(() => { if (state.current === generation) setLoading(false); });
     return () => { state.current++; };
-  }, [read, requestedId]);
-  const select = (item: NotificationItem) => {
-    setSelectedId(item.notificationId); setError('');
-    void read(item);
-  };
+  }, [read, requestedId, navigate, role]);
   const open = async (event: MouseEvent<HTMLAnchorElement>, item: NotificationItem) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) { void read(item); return; }
     event.preventDefault();
+    setError('');
     if (await read(item)) navigate(destination(item, role));
   };
   const readAll = async () => {
@@ -126,7 +149,6 @@ function Inbox({ role }: { role: InboxRole }) {
   const term = query.trim().toLocaleLowerCase();
   const visible = items.filter((item) => (filter === 'all' || !item.readAt) && (!term || `${item.title} ${item.message} ${category(item)}`.toLocaleLowerCase().includes(term)))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const selected = items.find((item) => item.notificationId === selectedId);
 
   return <section className={s.inbox} aria-labelledby="notification-feed-title">
     <div className={s.inboxHeader}>
@@ -144,32 +166,27 @@ function Inbox({ role }: { role: InboxRole }) {
       <input type="search" aria-label="Search notifications" placeholder="Search notifications" value={query} onChange={(event) => setQuery(event.target.value)} />
     </div>
     {error && <p className={s.error} role="alert">{error}</p>}
-    <div className={s.inboxWorkspace}>
-      <div className={s.inboxListPane}>
-        <div className={s.listHeading}><span>Notification</span><span>{visible.length} shown</span></div>
-        {loading ? <p className={s.state} role="status">Loading notifications…</p> : !visible.length ? <p className={s.state}>{term ? 'No notifications match your search.' : filter === 'unread' ? 'No unread notifications.' : 'No notifications yet.'}</p> : (
-          <ul className={s.list}>{visible.map((item) => <li key={item.notificationId} className={`${s.notification} ${item.readAt ? '' : s.unread}`}>
-            <button type="button" className={`${s.notificationRow} ${selectedId === item.notificationId ? s.selected : ''}`} aria-pressed={selectedId === item.notificationId} aria-label={`${item.title}: ${item.message}`} onClick={() => select(item)}>
+    <div className={s.inboxListPane}>
+      <table className={s.notificationTable} aria-label="Notifications">
+        <colgroup><col className={s.notificationColumn} /><col className={s.categoryColumn} /><col className={s.receivedColumn} /><col className={s.openColumn} /></colgroup>
+        <thead><tr><th scope="col">Notification</th><th scope="col">Category</th><th scope="col">Received</th><th scope="col">Open</th></tr></thead>
+        <tbody>{loading || !visible.length ? <tr><td colSpan={4}>
+          <p className={s.state} role={loading ? 'status' : undefined}>{loading ? 'Loading notifications…' : term ? 'No notifications match your search.' : filter === 'unread' ? 'No unread notifications.' : 'No notifications yet.'}</p>
+        </td></tr> : visible.map((item) => <tr key={item.notificationId} className={item.readAt ? '' : s.unread}>
+          <td className={s.notificationCell}>
+            <Link to={destination(item, role)} className={s.notificationLink} aria-label={`${item.title}: ${item.message}`} aria-busy={reading.has(item.notificationId)} onClick={(event) => void open(event, item)}>
               <span className={s.indicator} aria-label={item.readAt ? 'Read' : 'Unread'} />
-              <span className={s.notificationContent}><span className={s.rowMeta}>{category(item)}<time dateTime={item.createdAt}>{timestamp(item.createdAt)}</time></span><strong>{item.title}</strong><span className={s.preview}>{item.message}</span></span>
-              <span className={s.rowArrow} aria-hidden="true">›</span>
-            </button>
-          </li>)}</ul>
-        )}
-      </div>
-      <article className={s.detail} aria-label="Notification details">
-        {selected ? <>
-          <div className={s.detailMeta}><span>{category(selected)}</span><span>{reading.has(selected.notificationId) ? 'Marking as read…' : selected.readAt ? 'Read' : 'Unread'}</span></div>
-          <h3>{selected.title}</h3>
-          <time dateTime={selected.createdAt}>{timestamp(selected.createdAt)}</time>
-          {selected.severity && <span className={s.severity}>{selected.severity.replaceAll('_', ' ')}</span>}
-          <p className={s.message}>{selected.message}</p>
-          <div className={s.detailActions}>
-            <Link to={destination(selected, role)} onClick={(event) => void open(event, selected)} className={s.destination}>Open related page <span aria-hidden="true">↗</span></Link>
-            {!selected.readAt && <Button variant="secondary" disabled={reading.has(selected.notificationId)} onClick={() => void read(selected)}>Mark as read</Button>}
-          </div>
-        </> : <div className={s.detailEmpty}><span className={s.envelope} aria-hidden="true">✉</span><h3>Select a notification</h3><p>Read its full message and open the related page here.</p></div>}
-      </article>
+              <span className={s.categoryIcon}><Icon name={categoryIcon(item)} size={20} /></span>
+              <span className={s.notificationContent}><strong>{item.title}</strong><span className={s.message}>{item.message}</span></span>
+            </Link>
+          </td>
+          <td className={s.categoryCell}>{category(item)}</td>
+          <td className={s.receivedCell}><time dateTime={item.createdAt}>{timestamp(item.createdAt)}</time></td>
+          <td><Link to={destination(item, role)} className={s.rowAction} aria-label={`${actionLabel(item, role)}: ${item.title}`} aria-busy={reading.has(item.notificationId)} onClick={(event) => void open(event, item)}>
+            {reading.has(item.notificationId) ? 'Opening…' : actionLabel(item, role)}<Icon name="arrow-right-white" size={13} />
+          </Link></td>
+        </tr>)}</tbody>
+      </table>
     </div>
   </section>;
 }

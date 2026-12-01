@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,6 +19,7 @@ function show(role: 'MANAGER' | 'OPERATOR', query = '') {
     <Route path="/manager/notifications" element={<ManagerNotifications />} />
     <Route path="/operator/notifications" element={<OperatorNotifications />} />
     <Route path="/manager/swaps" element={<p>Swap queue destination</p>} />
+    <Route path="/manager/schedule" element={<p>Schedule destination</p>} />
     <Route path="/operator/tasks/:taskId" element={<p>Task detail destination</p>} />
   </Routes></MemoryRouter>);
 }
@@ -42,23 +43,20 @@ describe('desktop notification inbox', () => {
   it.each(['MANAGER', 'OPERATOR'] as const)('marks only the opened notification read for %s and preserves other unread items', async (role) => {
     if (role === 'MANAGER') items[0] = { ...items[0], type: 'SWAP_PENDING_APPROVAL', taskId: null };
     show(role);
-    await userEvent.click(await screen.findByRole('button', { name: 'Task needs assignment: Task needs assignment message' }));
-    const detail = within(screen.getByRole('article', { name: 'Notification details' }));
-    await waitFor(() => expect(detail.getByText('Read', { exact: true })).toBeVisible());
-    expect(posts).toEqual(['/api/me/notifications/n-1/read']);
-    expect(screen.getByText('1 unread notification')).toBeVisible();
-    expect(items[1].readAt).toBeNull();
-    await userEvent.click(detail.getByRole('link', { name: 'Open related page' }));
+    await userEvent.click(await screen.findByRole('link', { name: 'Task needs assignment: Task needs assignment message' }));
     expect(await screen.findByText(role === 'MANAGER' ? 'Swap queue destination' : 'Task detail destination')).toBeVisible();
+    expect(posts).toEqual(['/api/me/notifications/n-1/read']);
+    expect(items[1].readAt).toBeNull();
     expect(posts).toHaveLength(1);
   });
 
   it('filters unread, searches messages and marks all loaded notifications read', async () => {
+    items[0].readAt = '2026-12-01T00:00:00Z';
     show('OPERATOR');
-    await userEvent.click(await screen.findByRole('button', { name: /Task needs assignment:/ }));
-    await waitFor(() => expect(screen.getByText('1 unread notification')).toBeVisible());
+    expect(await screen.findByText('1 unread notification')).toBeVisible();
+    expect(screen.queryByRole('article', { name: 'Notification details' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Unread 1' }));
-    expect(screen.queryByRole('button', { name: /Task needs assignment:/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Task needs assignment:/ })).not.toBeInTheDocument();
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search notifications' }), 'nonexistent');
     expect(screen.getByText('No notifications match your search.')).toBeVisible();
     await userEvent.clear(screen.getByRole('searchbox', { name: 'Search notifications' }));
@@ -69,9 +67,7 @@ describe('desktop notification inbox', () => {
 
   it('opens and acknowledges the specific notification linked from a live toast', async () => {
     show('MANAGER', '?notification=n-2');
-    const detail = within(screen.getByRole('article', { name: 'Notification details' }));
-    expect(await detail.findByRole('heading', { name: 'Shift published' })).toBeVisible();
-    await waitFor(() => expect(detail.getByText('Read', { exact: true })).toBeVisible());
+    expect(await screen.findByText('Schedule destination')).toBeVisible();
     expect(posts).toEqual(['/api/me/notifications/n-2/read']);
     expect(items[0].readAt).toBeNull();
   });
@@ -79,13 +75,30 @@ describe('desktop notification inbox', () => {
   it('keeps a failed read unread and retries before navigating', async () => {
     failRead = true;
     show('OPERATOR');
-    await userEvent.click(await screen.findByRole('button', { name: /Task needs assignment:/ }));
+    await userEvent.click(await screen.findByRole('link', { name: /Task needs assignment:/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not save read status.');
     expect(screen.getByText('2 unread notifications')).toBeVisible();
     failRead = false;
-    await userEvent.click(screen.getByRole('link', { name: 'Open related page' }));
+    await userEvent.click(screen.getByRole('link', { name: /Task needs assignment:/ }));
     expect(await screen.findByText('Task detail destination')).toBeVisible();
     expect(items[0].readAt).not.toBeNull();
     expect(items[1].readAt).toBeNull();
+  });
+
+  it('shows the chosen table with categories and no severity labels', async () => {
+    items = [
+      { ...note('n-1', 'Incident closed', 'INCIDENT_CLOSED'), severity: 'HIGH', taskId: null },
+      { ...note('n-2', 'Operational warning', 'OPERATIONAL_WARNING'), severity: 'WARNING', taskId: null },
+    ];
+    show('OPERATOR');
+    const table = await screen.findByRole('table', { name: 'Notifications' });
+    expect(await within(table).findByRole('link', { name: /Incident closed:/ })).toBeVisible();
+    expect(within(table).getAllByRole('columnheader').map((heading) => heading.textContent)).toEqual(['Notification', 'Category', 'Received', 'Open']);
+    expect(within(table).getByRole('cell', { name: 'Incidents' })).toBeVisible();
+    expect(within(table).getByRole('cell', { name: 'Events' })).toBeVisible();
+    expect(within(table).queryByText('HIGH', { exact: true })).not.toBeInTheDocument();
+    expect(within(table).queryByText('WARNING', { exact: true })).not.toBeInTheDocument();
+    expect(within(table).getByRole('link', { name: 'View event: Operational warning' })).toHaveAttribute('href', '/operator/events/event-1');
+    expect(within(table).getByRole('link', { name: 'View incidents: Incident closed' })).toHaveAttribute('href', '/operator/incidents');
   });
 });
