@@ -6,7 +6,7 @@ import s from './NotificationToasts.module.css';
 export function NotificationToasts({ inboxPath }: { inboxPath: string }) {
   const { toasts } = useNotificationFeed();
   return <div className={s.stack} role="region" aria-label="New notifications" aria-live="polite">
-    {toasts.map((toast) => <Link key={toast.id} to={inboxPath} className={s.toast} onClick={() => dismissNotificationToast(toast.id)}>
+    {toasts.map((toast) => <Link key={toast.id} to={`${inboxPath}?notification=${encodeURIComponent(toast.id)}`} className={s.toast} onClick={() => dismissNotificationToast(toast.id)}>
       <strong>{toast.title}</strong>
       <span>{toast.message}</span>
     </Link>)}

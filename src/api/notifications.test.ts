@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveSession } from '../auth/session';
-import { getNotificationSettings, listNotifications, markAllNotificationsRead, updateNotificationSettings } from './notifications';
+import { getNotificationSettings, listNotifications, markAllNotificationsRead, markNotificationRead, updateNotificationSettings } from './notifications';
 
 const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { 'Content-Type': 'application/json' } });
 
@@ -26,5 +26,12 @@ describe('notification APIs', () => {
 
     expect(fetch.mock.calls.map(([input]) => new URL(String(input)).pathname)).toEqual(['/api/me/notifications', '/api/me/notifications/read-all']);
     expect(fetch.mock.calls[1][1]).toMatchObject({ method: 'POST' });
+  });
+
+  it('marks only the selected notification through the recipient-scoped endpoint', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    await markNotificationRead('n-1');
+    expect(new URL(String(fetch.mock.calls[0][0])).pathname).toBe('/api/me/notifications/n-1/read');
+    expect(fetch.mock.calls[0][1]).toMatchObject({ method: 'POST' });
   });
 });

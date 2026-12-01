@@ -118,13 +118,15 @@ describe('D14 recommendation screens', () => {
   it('opens the accepted recommendation from the Operator inbox without Manager actions', async () => {
     signIn('OPERATOR');
     vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
+      if (String(url).endsWith('/api/me/notifications/n-1/read')) return new Response(null, { status: 204 });
       if (String(url).endsWith('/api/me/notifications')) return json([{ notificationId: 'n-1', type: 'RECOMMENDATION_ACCEPTED', title: 'Recommendation accepted',
         message: `Review recommendation ${id}: ${row.title}`, createdAt: now, readAt: null, taskId: null, eventId: event.eventId }]);
       if (String(url).endsWith(`/api/operational-events/${event.eventId}`)) return json({ event: { ...event, status: 'CLEARED', metricValue: 2 }, tasks: [], hasMoreTasks: false });
       return json({ ...row, status: 'ACCEPTED' });
     });
     view('/operator/notifications');
-    await userEvent.click(await screen.findByRole('link', { name: /Recommendation accepted/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Recommendation accepted:/ }));
+    await userEvent.click(screen.getByRole('link', { name: 'Open related page' }));
     expect(await screen.findByRole('heading', { name: row.title })).toBeInTheDocument();
     expect(await screen.findByText('2 (QUEUE_LENGTH)')).toBeInTheDocument();
     expect(screen.getByText('7 PEOPLE')).toBeInTheDocument();

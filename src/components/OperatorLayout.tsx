@@ -10,9 +10,9 @@ import s from './OperatorLayout.module.css';
 const NAV = [
   { to: '/operator/floor-map', label: 'Floor map', icon: 'layers' },
   { to: '/operator/tasks', label: 'Tasks', icon: 'nav-file' },
-  { to: '/operator/events', label: 'Events', icon: 'nav-activity' },
-  { to: '/operator/recommendations', label: 'Recommendations', icon: 'nav-sliders', activeIcon: 'nav-sliders-active' },
-  { to: '/operator/incidents', label: 'Incidents', icon: 'nav-tag', activeIcon: 'nav-tag-active' },
+  { to: '/operator/events', label: 'Events', icon: 'nav-activity', activeIcon: 'nav-activity-active' },
+  { to: '/operator/recommendations', label: 'Recommendations', icon: 'nav-recommendation', activeIcon: 'nav-recommendation-active' },
+  { to: '/operator/incidents', label: 'Incidents', icon: 'nav-incident', activeIcon: 'nav-incident-active' },
   { to: '/operator/notifications', label: 'Notifications', icon: 'nav-bell', activeIcon: 'nav-bell-active' },
 ];
 

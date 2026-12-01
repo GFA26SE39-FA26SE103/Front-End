@@ -1,35 +1,91 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveSession } from '../auth/session';
+import type { NotificationItem } from '../api/notifications';
 import { ManagerNotifications, OperatorNotifications } from './NotificationInbox';
 
-const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { 'Content-Type': 'application/json' } });
-const notifications = [{ notificationId: 'n-1', type: 'TASK_NEEDS_ASSIGNMENT', title: 'Task needs assignment', message: 'Checkout queue requires an assignee.', severity: 'WARNING', taskId: 'task-1', eventId: 'event-1', createdAt: '2026-10-28T08:00:00Z', readAt: null }];
+const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
+const note = (id: string, title: string, type = 'TASK_NEEDS_ASSIGNMENT'): NotificationItem => ({ notificationId: id, type, title, message: `${title} message`, severity: 'WARNING', taskId: 'task-1', eventId: 'event-1', createdAt: '2026-10-28T08:00:00Z', readAt: null });
+let items: NotificationItem[];
+let posts: string[];
+let failRead: boolean;
 
-describe('role notification inboxes', () => {
+function show(role: 'MANAGER' | 'OPERATOR', query = '') {
+  saveSession({ accessToken: 'test-token', expiresAt: '2099-01-01T00:00:00Z', user: { userId: role, email: `${role}@test`, fullName: role, roleId: role, role, status: 'ACTIVE' } }, false);
+  const root = role.toLowerCase();
+  render(<MemoryRouter initialEntries={[`/${root}/notifications${query}`]}><Routes>
+    <Route path="/manager/notifications" element={<ManagerNotifications />} />
+    <Route path="/operator/notifications" element={<OperatorNotifications />} />
+    <Route path="/manager/swaps" element={<p>Swap queue destination</p>} />
+    <Route path="/operator/tasks/:taskId" element={<p>Task detail destination</p>} />
+  </Routes></MemoryRouter>);
+}
+
+describe('desktop notification inbox', () => {
   beforeEach(() => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(notifications));
+    posts = []; failRead = false;
+    items = [note('n-1', 'Task needs assignment'), note('n-2', 'Shift published', 'SHIFT_PUBLISHED')];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (init?.method === 'POST') {
+        posts.push(path);
+        if (failRead) return json({ detail: 'Could not save read status.' }, 503);
+        items = items.map((item) => path.endsWith('/read-all') || path.endsWith(`/${item.notificationId}/read`) ? { ...item, readAt: '2026-12-01T00:00:00Z' } : item);
+        return new Response(null, { status: 204 });
+      }
+      return json(items);
+    });
   });
 
-  it('shows the Operator recipient feed, marks it read, and opens current task state', async () => {
-    saveSession({ accessToken: 'operator-token', expiresAt: '2099-01-01T00:00:00Z', user: { userId: 'op', email: 'op@test', fullName: 'Operator', roleId: 'r-op', role: 'OPERATOR', status: 'ACTIVE' } }, false);
-    render(<MemoryRouter initialEntries={['/operator/notifications']}><Routes><Route path="/operator/notifications" element={<OperatorNotifications />} /><Route path="/operator/tasks/:taskId" element={<p>Task detail destination</p>} /></Routes></MemoryRouter>);
+  it.each(['MANAGER', 'OPERATOR'] as const)('marks only the opened notification read for %s and preserves other unread items', async (role) => {
+    if (role === 'MANAGER') items[0] = { ...items[0], type: 'SWAP_PENDING_APPROVAL', taskId: null };
+    show(role);
+    await userEvent.click(await screen.findByRole('button', { name: 'Task needs assignment: Task needs assignment message' }));
+    const detail = within(screen.getByRole('article', { name: 'Notification details' }));
+    await waitFor(() => expect(detail.getByText('Read', { exact: true })).toBeVisible());
+    expect(posts).toEqual(['/api/me/notifications/n-1/read']);
+    expect(screen.getByText('1 unread notification')).toBeVisible();
+    expect(items[1].readAt).toBeNull();
+    await userEvent.click(detail.getByRole('link', { name: 'Open related page' }));
+    expect(await screen.findByText(role === 'MANAGER' ? 'Swap queue destination' : 'Task detail destination')).toBeVisible();
+    expect(posts).toHaveLength(1);
+  });
 
-    expect(await screen.findByText('Task needs assignment')).toBeInTheDocument();
+  it('filters unread, searches messages and marks all loaded notifications read', async () => {
+    show('OPERATOR');
+    await userEvent.click(await screen.findByRole('button', { name: /Task needs assignment:/ }));
+    await waitFor(() => expect(screen.getByText('1 unread notification')).toBeVisible());
+    await userEvent.click(screen.getByRole('button', { name: 'Unread 1' }));
+    expect(screen.queryByRole('button', { name: /Task needs assignment:/ })).not.toBeInTheDocument();
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search notifications' }), 'nonexistent');
+    expect(screen.getByText('No notifications match your search.')).toBeVisible();
+    await userEvent.clear(screen.getByRole('searchbox', { name: 'Search notifications' }));
     await userEvent.click(screen.getByRole('button', { name: 'Mark all as read' }));
-    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
-    await userEvent.click(screen.getByRole('link', { name: /Task needs assignment/ }));
-    expect(await screen.findByText('Task detail destination')).toBeInTheDocument();
+    expect(await screen.findByText('No unread notifications.')).toBeVisible();
+    expect(posts.at(-1)).toBe('/api/me/notifications/read-all');
   });
 
-  it('routes Manager swap notifications to the current swap queue', async () => {
-    saveSession({ accessToken: 'manager-token', expiresAt: '2099-01-01T00:00:00Z', user: { userId: 'mgr', email: 'mgr@test', fullName: 'Manager', roleId: 'r-mgr', role: 'MANAGER', status: 'ACTIVE' } }, false);
-    vi.mocked(globalThis.fetch).mockResolvedValue(json([{ ...notifications[0], type: 'SWAP_PENDING_APPROVAL', title: 'Swap pending approval', taskId: null }]));
-    render(<MemoryRouter initialEntries={['/manager/notifications']}><Routes><Route path="/manager/notifications" element={<ManagerNotifications />} /><Route path="/manager/swaps" element={<p>Swap queue destination</p>} /></Routes></MemoryRouter>);
+  it('opens and acknowledges the specific notification linked from a live toast', async () => {
+    show('MANAGER', '?notification=n-2');
+    const detail = within(screen.getByRole('article', { name: 'Notification details' }));
+    expect(await detail.findByRole('heading', { name: 'Shift published' })).toBeVisible();
+    await waitFor(() => expect(detail.getByText('Read', { exact: true })).toBeVisible());
+    expect(posts).toEqual(['/api/me/notifications/n-2/read']);
+    expect(items[0].readAt).toBeNull();
+  });
 
-    await userEvent.click(await screen.findByRole('link', { name: /Swap pending approval/ }));
-    expect(await screen.findByText('Swap queue destination')).toBeInTheDocument();
+  it('keeps a failed read unread and retries before navigating', async () => {
+    failRead = true;
+    show('OPERATOR');
+    await userEvent.click(await screen.findByRole('button', { name: /Task needs assignment:/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save read status.');
+    expect(screen.getByText('2 unread notifications')).toBeVisible();
+    failRead = false;
+    await userEvent.click(screen.getByRole('link', { name: 'Open related page' }));
+    expect(await screen.findByText('Task detail destination')).toBeVisible();
+    expect(items[0].readAt).not.toBeNull();
+    expect(items[1].readAt).toBeNull();
   });
 });

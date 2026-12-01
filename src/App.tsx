@@ -18,7 +18,6 @@ import Login from './pages/auth/Login';
 import { ForgotPassword, PasswordUpdated, ResetLinkExpired, ResetLinkSent, SetNewPassword } from './pages/auth/Recovery';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import RoleWorkspace, { RoleRedirect } from './pages/RoleWorkspace';
-import Leave from './pages/manager/Leave';
 import Schedule from './pages/manager/Schedule';
 import WorkShifts from './pages/manager/WorkShifts';
 import { SwapRequestDetail, SwapRequests } from './pages/manager/SwapRequests';
@@ -80,7 +79,7 @@ export default function App() {
         <Route path="/manager/staffing" element={<ZoneStaffing />} />
         <Route path="/manager/swaps" element={<SwapRequests />} />
         <Route path="/manager/swaps/:swapRequestId" element={<SwapRequestDetail />} />
-        <Route path="/manager/leave" element={<Leave />} />
+        <Route path="/manager/leave" element={<Navigate to="/manager/schedule" replace />} />
         <Route path="/manager/shifts" element={<WorkShifts />} />
         <Route path="/manager/notifications" element={<ManagerNotifications />} />
         <Route path="/manager/recommendations" element={<Recommendations workspace="manager" />} />

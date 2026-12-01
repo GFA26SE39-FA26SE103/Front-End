@@ -6,6 +6,11 @@
 .side { width: 340px; flex-shrink: 0; display: flex; flex-direction: column; gap: 20px; }
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .weekHeading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.weekPlan { min-height: clamp(480px, calc(100dvh - 150px), 760px); display: flex; flex-direction: column; }
+.weekGridWrap { flex: 1; display: flex; margin-top: 10px; }
+.weekGridWrap .grid { height: 100%; }
+.weekPlan .grid td { padding-top: 14px; padding-bottom: 14px; vertical-align: middle; }
+.weekPlan .slotSummary { min-height: 108px; justify-content: center; gap: 9px; padding: 12px 10px; }
 .staffingNotice { display: inline-flex; align-items: center; gap: 16px; margin: 0 0 14px; padding: 5px 0; font-size: 13px; font-weight: 600; color: var(--color-warning-text); text-align: left; }
 .staffingNotice span { font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 .staffingNotice:hover span { text-decoration-thickness: 2px; }

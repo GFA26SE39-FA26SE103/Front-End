@@ -23,6 +23,7 @@ export function createNotificationFeed(
   let timer: ReturnType<typeof setInterval> | undefined;
   let subscribers = 0;
   let loading = false;
+  let queued = false;
   const listeners = new Set<() => void>();
 
   const emit = (next: NotificationFeedSnapshot) => {
@@ -41,7 +42,7 @@ export function createNotificationFeed(
       seen = null;
       emit({ unread: 0, toasts: [] });
     }
-    if (loading) return;
+    if (loading) { queued = true; return; }
     loading = true;
     try {
       const items = await fetchItems();
@@ -56,6 +57,7 @@ export function createNotificationFeed(
       // Keep the last count; the next poll retries.
     } finally {
       loading = false;
+      if (queued) { queued = false; void refresh(); }
     }
   };
   const subscribe = (listener: () => void) => {

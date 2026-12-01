@@ -138,7 +138,7 @@ export default function Schedule() {
                 {' '}They remain visible as schedule history, but cannot be selected for new assignments. Update or remove future assignments that still use them.
               </p>
             )}
-            <Card className={completed ? s.completedWeek : undefined}>
+            <Card className={`${s.weekPlan} ${completed ? s.completedWeek : ''}`}>
               <div className={s.weekHeading}>
                 <CardHeader title="Week plan" />
                 {completed && <Badge tone="neutral">Week ended</Badge>}
@@ -152,7 +152,7 @@ export default function Schedule() {
               {rows.length === 0 ? (
                 <p className={s.note}>No Work Shifts are configured for this week. <Link className={s.back} to="/manager/shifts">Configure or copy Work Shifts</Link> first.</p>
               ) : (
-                <div className={s.gridWrap}>
+                <div className={`${s.gridWrap} ${s.weekGridWrap}`}>
                   <table className={s.grid}>
                     <thead>
                       <tr>

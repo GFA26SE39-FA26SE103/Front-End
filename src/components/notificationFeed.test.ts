@@ -37,4 +37,18 @@ describe('notification feed', () => {
     await feed.refresh();
     expect(feed.getSnapshot()).toEqual({ unread: 2, toasts: [] });
   });
+
+  it('refreshes again when a read completes while the previous poll is in flight', async () => {
+    let finish: (items: NotificationItem[]) => void = () => {};
+    const fetchItems = vi.fn().mockImplementationOnce(() => new Promise<NotificationItem[]>((resolve) => { finish = resolve; }))
+      .mockResolvedValue([item('a', '2026-12-01T00:00:00Z')]);
+    const feed = createNotificationFeed(fetchItems, () => 'user-1');
+    const first = feed.refresh();
+    await feed.refresh();
+    finish([item('a')]);
+    await first;
+    await Promise.resolve();
+    expect(fetchItems).toHaveBeenCalledTimes(2);
+    expect(feed.getSnapshot().unread).toBe(0);
+  });
 });
