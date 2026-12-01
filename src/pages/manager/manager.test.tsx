@@ -17,7 +17,7 @@ const problemJson = (status: number, code: string, detail: string) => json({ cod
 
 type Call = { path: string; query: string; method: string; body: Record<string, unknown> | null };
 let calls: Call[];
-let routes: Record<string, (call: Call) => Response>;
+let routes: Record<string, (call: Call) => Response | Promise<Response>>;
 
 function serve() {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -108,6 +108,91 @@ describe('Manager console', () => {
     expect(calls.at(-1)).toMatchObject({ method: 'POST', path: '/api/schedule/publish', body: { from: monday, to: addDays(monday, 6) } });
   });
 
+  it('opens missing staffing from the weekly summary and retains roster filters after assignment', async () => {
+    storeRoutes();
+    let schedule = { ...scheduleWith(), coverage: [
+      ...scheduleWith().coverage,
+      { workDate: day, shiftId: morning.shiftId, shiftName: morning.name, zoneId: 'z-c', zoneName: 'Produce', minStaff: 1, planned: 0, published: 0, belowMinimum: true },
+    ] };
+    let refreshing = false;
+    let finishRefresh: (response: Response) => void = () => {};
+    routes['GET /api/schedule'] = () => refreshing ? new Promise<Response>((resolve) => { finishRefresh = resolve; }) : json(schedule);
+    routes['GET /api/shifts'] = () => json([morning]);
+    routes['GET /api/schedule/staff-options'] = () => json([{ userId: 'u-lan', fullName: 'Hoàng Lan', eligible: true, weeklyHoursAfter: 4, problems: [] }]);
+    routes['POST /api/schedule/assignments'] = () => {
+      const added = { ...schedule.assignments[0], shiftAssignmentId: 'a-2', userId: 'u-lan', fullName: 'Hoàng Lan', zones: [{ zoneId: 'z-c', zoneName: 'Produce' }] };
+      schedule = { ...schedule, assignments: [...schedule.assignments, added], draftCount: 2,
+        coverage: schedule.coverage.map((zone) => zone.zoneId === 'z-c' ? { ...zone, planned: 1, belowMinimum: false } : zone) };
+      refreshing = true;
+      return json(added);
+    };
+    show(`/manager/schedule?date=${day}`, <Schedule />, '/manager/schedule');
+    expect(await screen.findByRole('heading', { name: 'Week plan' })).toBeVisible();
+    expect(screen.queryByText('Pending shift changes')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Zone staffing' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Assigned shifts')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Coverage' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /1 shift needs staff/ }));
+    expect(screen.getByRole('dialog', { name: /Roster · Morning/ })).toBeVisible();
+    expect(screen.getByRole('checkbox', { name: 'Needs staff only' })).toBeChecked();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Floor' }), 'f-1');
+    await userEvent.click(screen.getByRole('button', { name: 'Assign staff to Produce' }));
+    const form = within(screen.getByRole('dialog'));
+    expect(form.getByRole('combobox', { name: 'Zone' })).toHaveValue('z-c');
+    expect(form.getByRole('option', { name: /Produce — 0\/1 · Needs staff/ })).toBeVisible();
+    await userEvent.click(await form.findByRole('radio', { name: /Hoàng Lan/ }));
+    await userEvent.click(form.getByRole('button', { name: 'Add as draft' }));
+    expect(calls.find((call) => call.method === 'POST' && call.path === '/api/schedule/assignments')?.body).toMatchObject({ zoneIds: ['z-c'], userId: 'u-lan' });
+    expect(screen.getByRole('dialog', { name: /Roster · Morning/ })).toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'Floor' })).toHaveValue('f-1');
+    expect(screen.getByRole('checkbox', { name: 'Needs staff only' })).toBeChecked();
+    finishRefresh(json(schedule));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Assign staff to Produce' })).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Needs staff only' }));
+    expect(screen.getByRole('button', { name: /Hoàng Lan Draft/ })).toBeVisible();
+  });
+
+  it('marks a completed week as history and keeps its roster readable without planning actions', async () => {
+    storeRoutes();
+    const previous = addDays(monday, -7);
+    const oldDay = addDays(previous, 6);
+    const original = scheduleWith();
+    routes['GET /api/schedule'] = () => json({ ...original, from: previous, to: oldDay,
+      assignments: original.assignments.map((person) => ({ ...person, workDate: oldDay, editable: false })),
+      coverage: original.coverage.map((zone) => ({ ...zone, workDate: oldDay })),
+    });
+    routes['GET /api/shifts'] = () => json([morning, evening]);
+    show(`/manager/schedule?date=${previous}`, <Schedule />, '/manager/schedule');
+    expect(await screen.findByText('Week ended')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Publish week/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /shifts? needs? staff/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /View roster for Morning/ }));
+    expect(screen.getByRole('button', { name: 'Nguyễn An Draft' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Assign staff to/ })).not.toBeInTheDocument();
+  });
+
+  it('can assign to a missing Zone directly from the roster', async () => {
+    storeRoutes();
+    routes['GET /api/schedule'] = () => json(scheduleWith());
+    routes['GET /api/shifts'] = () => json([morning, evening]);
+    routes['GET /api/schedule/staff-options'] = () => json([]);
+    show('/manager/schedule', <Schedule />);
+    await userEvent.click(await screen.findByRole('button', { name: /View roster for Evening/ }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Assign staff to Checkout' }));
+    expect(within(screen.getByRole('dialog')).getByRole('combobox', { name: 'Zone' })).toHaveValue('z-b');
+    expect(screen.getByRole('option', { name: /Checkout — 0\/1 · Needs staff/ })).toBeVisible();
+  });
+
+  it('keeps the copy success message concise', async () => {
+    routes['GET /api/shifts'] = () => json([]);
+    routes['POST /api/shifts/copy-week'] = () => json([]);
+    show('/manager/shifts', <WorkShifts />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Copy from previous week' }));
+    const notice = await screen.findByRole('status');
+    expect(notice).toHaveTextContent(/^Work Shifts copied to .*\.$/);
+    expect(notice).not.toHaveTextContent('Staff assignments');
+  });
+
   it('shows the actual check-in time and marks only late arrivals in the roster and details', async () => {
     storeRoutes();
     const schedule = scheduleWith();
@@ -158,6 +243,7 @@ describe('Manager console', () => {
     const details = within(await screen.findByRole('dialog'));
     expect(details.getByText('Published')).toBeVisible();
     expect(details.getByText('Not checked in')).toBeVisible();
+    expect(details.queryByText(/This shift has started/)).not.toBeInTheDocument();
   });
 
   it('keeps an inactive shift visible only when the viewed week already uses it', async () => {
@@ -215,20 +301,20 @@ describe('Manager console', () => {
     show('/manager/schedule', <Schedule />);
 
     const dayName = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric' }).format(new Date(`${day}T12:00:00`));
-    await userEvent.click(await screen.findByRole('button', { name: `Assign staff to Morning on ${dayName}` }));
+    await userEvent.click(await screen.findByRole('button', { name: new RegExp(`View roster for Morning on ${dayName}`) }));
+    expect(screen.queryByRole('button', { name: `Assign staff to Morning on ${dayName}` })).not.toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Assign staff to Checkout' }));
     const blocked = await screen.findByRole('radio', { name: /Minh Đức/ });
     expect(blocked).toBeDisabled();
     expect(blocked).toHaveAccessibleName(/No specialty assigned/);
     expect(screen.getByText('Would work 52 h that week (limit 48 h).')).toBeInTheDocument();
     const zone = screen.getByRole('combobox', { name: 'Zone' });
-    expect(zone).toHaveValue('');
+    expect(zone).toHaveValue('z-b');
     expect(screen.getByRole('option', { name: 'Choose a zone' })).toBeDisabled();
     expect(screen.queryByRole('checkbox', { name: 'Checkout' })).not.toBeInTheDocument();
     expect(screen.queryByText('Old storage')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('radio', { name: /Hoàng Lan.*Floor Staff \(SPC-02\)/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Add as draft' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Choose a Zone.');
     await userEvent.selectOptions(zone, 'z-c');
     await userEvent.click(screen.getByRole('button', { name: 'Add as draft' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Hoàng Lan added as a draft');

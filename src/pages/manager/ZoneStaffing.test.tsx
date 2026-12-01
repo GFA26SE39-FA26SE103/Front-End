@@ -1,11 +1,13 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScheduleView, WorkShift } from '../../api/planning';
 import { saveSession } from '../../auth/session';
-import { addDays, isoDate } from './dates';
+import { mockNativeDialogs } from '../../test/dialog';
+import { addDays, isoDate, parseDate, weekStart } from './dates';
 import ZoneStaffing from './ZoneStaffing';
+import Schedule from './Schedule';
 import { buildStaffingOverview, type StaffingFloor } from './zoneStaffingData';
 
 const manager = { userId: 'mgr', email: 'mgr@store.test', fullName: 'Trần Minh', roleId: 'role-MANAGER', role: 'MANAGER', status: 'ACTIVE' };
@@ -77,7 +79,8 @@ function serve(today: string) {
     if (url.pathname === '/api/zones/z-checkout/minimum-staff' && init?.method === 'PATCH') return json({ zoneId: 'z-checkout', minStaff: 4, updatedAt: '2026-10-25T00:01:00Z' });
     if (url.pathname === '/api/shifts') return json([shift]);
     if (url.pathname === '/api/schedule') {
-      const selected = url.searchParams.get('from') ?? today;
+      const from = url.searchParams.get('from') ?? today;
+      const selected = weekStart(parseDate(from)) === weekStart(parseDate(today)) ? today : from;
       return json(schedule(selected));
     }
     return json({ detail: 'Not found' }, 404);
@@ -85,6 +88,7 @@ function serve(today: string) {
 }
 
 describe('Manager Zone staffing overview', () => {
+  mockNativeDialogs();
   beforeEach(() => {
     calls = [];
     saveSession({ accessToken: 'manager-token', expiresAt: '2099-01-01T00:00:00Z', user: manager }, true);
@@ -93,46 +97,46 @@ describe('Manager Zone staffing overview', () => {
   it('aggregates every active Zone, distinct Staff and coverage state', () => {
     const overview = buildStaffingOverview(floors, schedule('2026-10-26'), shift.shiftId, '');
 
-    expect(overview).toMatchObject({ floorCount: 2, zoneCount: 3, assignedStaff: 3, gapCount: 2 });
+    expect(overview).toMatchObject({ floorCount: 2, zoneCount: 3, assignedStaff: 3, gapCount: 1 });
     expect(overview.floors[0]).toMatchObject({ floorName: 'Ground floor', zoneCount: 2, assignedStaff: 2 });
-    expect(overview.floors[0].zones[0]).toMatchObject({ zoneName: 'Checkout', assigned: 2, minimum: 2, gap: false });
+    expect(overview.floors[0].zones[0]).toMatchObject({ zoneName: 'Checkout', assigned: 2, minimum: 1, gap: false });
     expect(overview.floors[0].zones[0].staff).toEqual([
       { userId: 'u-lan', fullName: 'Hoàng Lan', state: 'Draft' },
       { userId: 'u-an', fullName: 'Nguyễn An', state: 'Checked in' },
     ]);
-    expect(overview.floors[0].zones[1]).toMatchObject({ zoneName: 'Produce', assigned: 0, minimum: 2, gap: true, staff: [] });
-    expect(overview.floors[1].zones[0]).toMatchObject({ zoneName: 'Frozen', assigned: 1, minimum: 2, gap: true });
+    expect(overview.floors[0].zones[1]).toMatchObject({ zoneName: 'Produce', assigned: 0, minimum: 1, gap: true, staff: [] });
+    expect(overview.floors[1].zones[0]).toMatchObject({ zoneName: 'Frozen', assigned: 1, minimum: 1, gap: false });
   });
 
-  it('shows the hierarchy and refetches only when the selected date changes', async () => {
+  it('redirects old staffing links to the weekly roster and filters its Zones by floor', async () => {
     const today = isoDate(new Date());
-    const future = addDays(today, 1);
+    const nextWeek = addDays(weekStart(new Date()), 7);
     serve(today);
     render(
-      <MemoryRouter initialEntries={['/manager/staffing']}>
-        <Routes><Route path="/manager/staffing" element={<ZoneStaffing />} /></Routes>
+      <MemoryRouter initialEntries={[`/manager/staffing?date=${today}`]}>
+        <Routes>
+          <Route path="/manager/staffing" element={<ZoneStaffing />} />
+          <Route path="/manager/schedule" element={<Schedule />} />
+        </Routes>
       </MemoryRouter>,
     );
-
-    expect(await screen.findByRole('heading', { name: 'Zone staffing', level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Zone staffing' })).toHaveAttribute('href', '/manager/staffing');
-    expect(screen.getByRole('combobox', { name: 'Shift' })).toHaveValue(shift.shiftId);
-    expect(await screen.findByRole('heading', { name: 'Floor 1 · Ground floor' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Floor 2 · Upper floor' })).toBeInTheDocument();
-    expect(within(screen.getByTestId('zone-z-checkout')).getByText('2 / 2')).toBeInTheDocument();
-    expect(within(screen.getByTestId('zone-z-produce')).getByText('No Staff assigned')).toBeInTheDocument();
-    expect(screen.queryByText('Admin only creates and maps Zones.')).not.toBeInTheDocument();
-
-    expect(screen.queryByRole('button', { name: 'Set minimum' })).not.toBeInTheDocument();
-    expect(calls.some((call) => call.method === 'PATCH')).toBe(false);
-
-    const scheduleCalls = calls.filter((call) => call.path === '/api/schedule').length;
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Floor' }), 'f-2');
-    expect(screen.queryByRole('heading', { name: 'Floor 1 · Ground floor' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Floor 2 · Upper floor' })).toBeInTheDocument();
-    expect(calls.filter((call) => call.path === '/api/schedule')).toHaveLength(scheduleCalls);
-
-    fireEvent.change(screen.getByLabelText('Date'), { target: { value: future } });
-    await waitFor(() => expect(calls.some((call) => call.path === '/api/schedule' && call.query === `?from=${future}&to=${future}`)).toBe(true));
+    expect(await screen.findByRole('heading', { name: 'Week plan' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Coverage' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Zone staffing' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /View roster for Morning.*2 zones below minimum/ }));
+    const roster = within(screen.getByRole('dialog'));
+    expect(roster.getByText('2 of 3 staff · Below minimum')).toBeVisible();
+    expect(roster.getByText('No staff assigned')).toBeVisible();
+    expect(roster.queryByRole('button', { name: 'Open Coverage' })).not.toBeInTheDocument();
+    const requests = calls.filter((call) => call.path === '/api/schedule').length;
+    await userEvent.selectOptions(roster.getByRole('combobox', { name: 'Floor' }), 'f-2');
+    expect(roster.queryByRole('heading', { name: 'Checkout' })).not.toBeInTheDocument();
+    expect(roster.getByRole('heading', { name: 'Frozen' })).toBeVisible();
+    expect(calls.filter((call) => call.path === '/api/schedule')).toHaveLength(requests);
+    await userEvent.click(roster.getByRole('checkbox', { name: 'Needs staff only' }));
+    expect(roster.getByText(/No Zones need staff/)).toBeVisible();
+    await userEvent.click(roster.getByRole('button', { name: 'Close' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Next week' }));
+    await waitFor(() => expect(calls.some((call) => call.path === '/api/schedule' && call.query === `?from=${nextWeek}&to=${addDays(nextWeek, 6)}`)).toBe(true));
   });
 });

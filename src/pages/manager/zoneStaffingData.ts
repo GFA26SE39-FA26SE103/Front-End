@@ -1,7 +1,7 @@
 import { listFloors, listSupermarkets, listZones } from '../../api/floors';
 import type { ScheduleView, ScheduledShift } from '../../api/planning';
 
-const MINIMUM_ZONE_STAFF = 2;
+const MINIMUM_ZONE_STAFF = 1;
 
 export type StaffingZone = { zoneId: string; code: string; zoneName: string; minimum: number; updatedAt: string };
 export type StaffingFloor = { floorId: string; floorNumber: number; floorName: string; zones: StaffingZone[] };

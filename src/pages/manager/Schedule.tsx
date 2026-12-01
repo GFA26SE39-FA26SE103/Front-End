@@ -1,22 +1,23 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
-  assignShift, cancelAssignment, directShiftChange, getSchedule, getStaffOptions, listWorkShifts, listSwapRequests, publishSchedule, updateAssignment,
+  assignShift, cancelAssignment, directShiftChange, getSchedule, getStaffOptions, listWorkShifts, publishSchedule, updateAssignment,
   type ScheduleView, type ScheduledShift, type WorkShift, type StaffOption, type ZoneCoverage,
 } from '../../api/planning';
 import { Dialog } from '../../components/Dialog';
 import { ManagerLayout } from '../../components/ManagerLayout';
-import { Badge, Button, Card, CardHeader, StatCard } from '../../components/ui';
-import { addDays, clock, dateTime, dayLabel, isoDate, longDayLabel, problem, range, time, weekStart } from './dates';
+import { Badge, Button, Card, CardHeader } from '../../components/ui';
+import { addDays, clock, dateTime, dayLabel, isoDate, longDayLabel, parseDate, problem, range, time, weekStart } from './dates';
 import { DirectSwapDialog } from './DirectSwapDialog';
 import { listStoreZones, shiftHasStarted, type StoreZone } from './planningData';
 import { useLoad } from './useLoad';
 import s from './manager.module.css';
 
-type Loaded = { schedule: ScheduleView; workShifts: WorkShift[]; zones: StoreZone[]; pendingSwaps: number };
+type Loaded = { schedule: ScheduleView; workShifts: WorkShift[]; zones: StoreZone[] };
 type ShiftSlot = { shift: WorkShift; workDate: string };
+type RosterFilters = { floor: string; onlyGaps: boolean };
 type Editing =
-  | (ShiftSlot & { kind: 'assign' | 'roster' })
+  | (ShiftSlot & { kind: 'assign' | 'roster'; initialZoneId?: string })
   | (ShiftSlot & { kind: 'edit' | 'swap'; assignment: ScheduledShift })
   | { kind: 'publish' };
 
@@ -47,25 +48,30 @@ function coverageForSlot(coverage: ZoneCoverage[], shiftId: string, workDate: st
 }
 
 export default function Schedule() {
-  const [week, setWeek] = useState(() => weekStart(new Date()));
+  const [search, setSearch] = useSearchParams();
+  const requestedDate = search.get('date') ?? '';
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) && !Number.isNaN(parseDate(requestedDate).getTime());
+  const [fallbackWeek, setWeek] = useState(() => weekStart(new Date()));
+  const week = validDate ? weekStart(parseDate(requestedDate)) : fallbackWeek;
   const [today] = useState(() => isoDate(new Date()));
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [rosterFilters, setRosterFilters] = useState<RosterFilters>({ floor: '', onlyGaps: false });
   const [reload, setReload] = useState(0);
   const to = addDays(week, 6);
+  const completed = to < today;
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(week, i)), [week]);
   const { data, error: loadError } = useLoad<Loaded>(`${week}|${reload}`, async (signal) => {
-    const [schedule, workShifts, zones, pendingSwaps] = await Promise.all([
+    const [schedule, workShifts, zones] = await Promise.all([
       getSchedule(week, to, signal),
       listWorkShifts(week, signal),
       listStoreZones(signal),
-      listSwapRequests(undefined, signal).then((r) => r.length, () => 0),
     ]);
-    return { schedule, workShifts, zones, pendingSwaps };
-  });
+    return { schedule, workShifts, zones };
+  }, week);
 
-  const refresh = (message = '') => {
-    setEditing(null);
+  const refresh = (message = '', next: Editing | null = null) => {
+    setEditing(next);
     setNotice(message);
     setReload((n) => n + 1);
   };
@@ -80,16 +86,39 @@ export default function Schedule() {
   const rows = (data?.workShifts ?? [])
     .filter((t) => t.status === 'ACTIVE' || assignments.some((a) => a.shiftId === t.shiftId))
     .sort((a, b) => a.startTime.localeCompare(b.startTime));
+  const openRoster = (shift: WorkShift, workDate: string, onlyGaps = false) => {
+    setRosterFilters({ floor: '', onlyGaps });
+    setEditing({ kind: 'roster', shift, workDate });
+  };
+  const coverageForEditing = editing && 'shift' in editing && data
+    ? coverageForSlot(data.schedule.coverage, editing.shift.shiftId, editing.workDate) : [];
+  const upcomingGaps = data?.schedule.coverage.filter((zone) => {
+    const shift = rows.find((item) => item.shiftId === zone.shiftId);
+    return zone.belowMinimum && shift?.status === 'ACTIVE' && !shiftHasStarted(zone.workDate, shift.startTime);
+  }) ?? [];
+  const shortSlots = [...new Map(upcomingGaps.map((zone) => [`${zone.workDate}|${zone.shiftId}`, zone])).values()]
+    .sort((a, b) => a.workDate.localeCompare(b.workDate) ||
+      (rows.find((shift) => shift.shiftId === a.shiftId)?.startTime ?? '').localeCompare(rows.find((shift) => shift.shiftId === b.shiftId)?.startTime ?? ''));
+  const firstGap = shortSlots[0];
+  const changeWeek = (nextWeek: string) => {
+    setWeek(nextWeek);
+    setNotice(''); setEditing(null);
+    if (search.has('date')) {
+      const next = new URLSearchParams(search);
+      next.set('date', nextWeek);
+      setSearch(next);
+    }
+  };
 
   const actions = (
     <div className={s.actions}>
-      <Button variant="secondary" aria-label="Previous week" onClick={() => setWeek(addDays(week, -7))}>‹</Button>
+      <Button variant="secondary" aria-label="Previous week" onClick={() => changeWeek(addDays(week, -7))}>‹</Button>
       <span className={s.weekLabel}>{longDayLabel(week)} – {longDayLabel(to)}</span>
-      <Button variant="secondary" aria-label="Next week" onClick={() => setWeek(addDays(week, 7))}>›</Button>
-      <Button variant="secondary" onClick={() => setWeek(weekStart(new Date()))}>This week</Button>
-      <Button disabled={!data || data.schedule.draftCount === 0} onClick={() => setEditing({ kind: 'publish' })}>
+      <Button variant="secondary" aria-label="Next week" onClick={() => changeWeek(addDays(week, 7))}>›</Button>
+      <Button variant="secondary" onClick={() => changeWeek(weekStart(new Date()))}>This week</Button>
+      {!completed && <Button disabled={!data || data.schedule.draftCount === 0} onClick={() => setEditing({ kind: 'publish' })}>
         Publish week{data?.schedule.draftCount ? ` (${data.schedule.draftCount})` : ''}
-      </Button>
+      </Button>}
     </div>
   );
 
@@ -103,23 +132,23 @@ export default function Schedule() {
           <p className={s.note} role="status">Loading the schedule…</p>
         ) : (
           <>
-            <div className={s.stats}>
-              <StatCard label="Assigned shifts" value={String(assignments.length)} note={`${assignments.length - data.schedule.draftCount} published`} tone="primary" />
-              <StatCard label="Drafts" value={String(data.schedule.draftCount)} note="Staff cannot see drafts yet" tone={data.schedule.draftCount ? 'warning' : 'success'} />
-              <StatCard label="Coverage gaps" value={String(data.schedule.gapCount)} note="Zones below minimum staff" tone={data.schedule.gapCount ? 'danger' : 'success'} />
-              <StatCard label="Pending shift changes" value={String(data.pendingSwaps)} note="Need Manager action" tone={data.pendingSwaps ? 'warning' : 'success'} />
-            </div>
-            {data.pendingSwaps > 0 && (
-              <p className={s.info}>{data.pendingSwaps === 1 ? '1 shift change request needs your attention.' : `${data.pendingSwaps} shift change requests need your attention.`} <Link className={s.back} to="/manager/swaps">Review requests</Link></p>
-            )}
             {inactiveZones.length > 0 && (
               <p className={s.warning} role="status">
                 Published assignments in this week still reference inactive {inactiveZones.length === 1 ? 'Zone' : 'Zones'}: {inactiveZones.map((zone) => zone.zoneName).join(', ')}.
                 {' '}They remain visible as schedule history, but cannot be selected for new assignments. Update or remove future assignments that still use them.
               </p>
             )}
-            <Card>
-              <CardHeader title="Week plan" />
+            <Card className={completed ? s.completedWeek : undefined}>
+              <div className={s.weekHeading}>
+                <CardHeader title="Week plan" />
+                {completed && <Badge tone="neutral">Week ended</Badge>}
+              </div>
+              {completed ? <p className={s.weekHistory}>This week has ended. Open a roster to review its assignments.</p> : firstGap && (
+                <button type="button" className={s.staffingNotice} onClick={() => {
+                  const shift = rows.find((item) => item.shiftId === firstGap.shiftId);
+                  if (shift) openRoster(shift, firstGap.workDate, true);
+                }}>{shortSlots.length} {shortSlots.length === 1 ? 'shift needs' : 'shifts need'} staff <span>View first →</span></button>
+              )}
               {rows.length === 0 ? (
                 <p className={s.note}>No Work Shifts are configured for this week. <Link className={s.back} to="/manager/shifts">Configure or copy Work Shifts</Link> first.</p>
               ) : (
@@ -159,19 +188,15 @@ export default function Schedule() {
                                 <div className={s.cell}>
                                   {(people.length > 0 || zoneCount > 0) && (
                                     <button type="button" className={s.slotSummary}
-                                      onClick={() => setEditing({ kind: 'roster', shift, workDate: day })}
+                                      onClick={() => openRoster(shift, day)}
                                       aria-haspopup="dialog"
                                       aria-label={[`View roster for ${shift.name} on ${dayLabel(day)}`, summary, gapCount > 0 && gapLabel, draftCount > 0 && draftLabel].filter(Boolean).join(', ')}>
                                       <span className={s.slotSummaryLine}>
                                         <strong>{summary}</strong><span aria-hidden="true">›</span>
                                       </span>
-                                      {gapCount > 0 && <span className={s.coverageGap}>{gapLabel}</span>}
+                                      {zoneCount > 0 && <span className={gapCount > 0 && !completed ? s.coveragePending : s.rosterCount}>{zoneCount - gapCount}/{zoneCount} zones covered</span>}
                                       {draftCount > 0 && <span className={s.draftCount}>{draftLabel}</span>}
                                     </button>
-                                  )}
-                                  {!shiftHasStarted(day, shift.startTime) && shift.status === 'ACTIVE' && (
-                                    <button type="button" className={s.add} onClick={() => setEditing({ kind: 'assign', shift, workDate: day })}
-                                      aria-label={`Assign staff to ${shift.name} on ${dayLabel(day)}`}>+ Assign</button>
                                   )}
                                 </div>
                               </td>
@@ -188,29 +213,31 @@ export default function Schedule() {
         )}
       </div>
       {editing?.kind === 'publish' && data && (
-        <PublishDialog from={week} to={to} drafts={data.schedule.draftCount} gaps={data.schedule.gapCount}
+        <PublishDialog from={week} to={to} drafts={data.schedule.draftCount} gaps={upcomingGaps.length}
           onClose={() => setEditing(null)}
           onDone={(published, notified) => refresh(`Published ${published} shift${published === 1 ? '' : 's'}; ${notified} staff member${notified === 1 ? ' was' : 's were'} notified.`)} />
       )}
       {editing?.kind === 'assign' && data && (
         <AssignmentDialog shiftId={editing.shift.shiftId} title={`Assign · ${editing.shift.name} · ${longDayLabel(editing.workDate)}`}
-          workDate={editing.workDate} zones={data.zones} onClose={() => setEditing(null)}
-          onDone={(name) => refresh(`${name} added as a draft. Publish the week so they can see it.`)} />
+          workDate={editing.workDate} zones={data.zones} coverage={coverageForEditing} initialZoneId={editing.initialZoneId}
+          onClose={() => setEditing({ ...editing, kind: 'roster' })}
+          onDone={(name) => refresh(`${name} added as a draft. Publish the week so they can see it.`, { ...editing, kind: 'roster' })} />
       )}
       {editing?.kind === 'roster' && data && (
         <ShiftRosterDialog slot={editing}
           people={assignments.filter((person) => person.shiftId === editing.shift.shiftId && person.workDate === editing.workDate)}
           coverage={coverageForSlot(data.schedule.coverage, editing.shift.shiftId, editing.workDate)}
-          activeZoneIds={activeZoneIds} onClose={() => setEditing(null)}
+          activeZoneIds={activeZoneIds} zones={data.zones} filters={rosterFilters} onFilters={setRosterFilters} onClose={() => setEditing(null)}
+          onAssign={(zoneId) => setEditing({ ...editing, kind: 'assign', initialZoneId: zoneId })}
           onSelect={(assignment) => setEditing({ ...editing, kind: 'edit', assignment })} />
       )}
       {editing?.kind === 'edit' && data && (
         <AssignmentDialog shiftId={editing.assignment.shiftId} assignment={editing.assignment}
           title={`${editing.assignment.shiftName} · ${longDayLabel(editing.assignment.workDate)}`}
-          workDate={editing.assignment.workDate} zones={data.zones}
+          workDate={editing.assignment.workDate} zones={data.zones} coverage={coverageForEditing}
           onSwap={() => setEditing({ ...editing, kind: 'swap' })}
           onClose={() => setEditing({ kind: 'roster', shift: editing.shift, workDate: editing.workDate })}
-          onDone={(name) => refresh(`${name}'s shift was updated.`)} />
+          onDone={(name) => refresh(`${name}'s shift was updated.`, { kind: 'roster', shift: editing.shift, workDate: editing.workDate })} />
       )}
       {editing?.kind === 'swap' && (
         <DirectSwapDialog initialWeek={week} initialAssignmentId={editing.assignment.shiftAssignmentId}
@@ -222,9 +249,10 @@ export default function Schedule() {
 
 type RosterGroup = { name: string; coverage?: ZoneCoverage; people: ScheduledShift[] };
 
-function ShiftRosterDialog({ slot, people, coverage, activeZoneIds, onClose, onSelect }: {
+function ShiftRosterDialog({ slot, people, coverage, activeZoneIds, zones, filters, onFilters, onClose, onSelect, onAssign }: {
   slot: ShiftSlot; people: ScheduledShift[]; coverage: ZoneCoverage[]; activeZoneIds: Set<string>;
   onClose: () => void; onSelect: (assignment: ScheduledShift) => void;
+  onAssign: (zoneId: string) => void; zones: StoreZone[]; filters: RosterFilters; onFilters: (filters: RosterFilters) => void;
 }) {
   const groups = new Map<string | null, RosterGroup>();
   for (const zone of coverage) {
@@ -242,12 +270,22 @@ function ShiftRosterDialog({ slot, people, coverage, activeZoneIds, onClose, onS
     Number(!!right.coverage?.belowMinimum) - Number(!!left.coverage?.belowMinimum)
     || Number(leftId === null) - Number(rightId === null)
     || left.name.localeCompare(right.name));
+  const zoneFloors = new Map(zones.map((zone) => [zone.zoneId, zone.floorId]));
+  const floors = [...new Map(zones.filter((zone) => zone.floorId).map((zone) => [zone.floorId!, zone.floorName ?? 'Floor'])).entries()];
+  const visible = orderedGroups.filter(([zoneId, group]) =>
+    (!filters.floor || (zoneId !== null && zoneFloors.get(zoneId) === filters.floor)) && (!filters.onlyGaps || group.coverage?.belowMinimum));
 
   return (
     <Dialog title={`Roster · ${slot.shift.name} · ${longDayLabel(slot.workDate)}`}
       className={s.rosterDialog} busy={false} onClose={onClose}>
+      <div className={s.rosterFilters}>
+        <label>Floor<select value={filters.floor} onChange={(event) => onFilters({ ...filters, floor: event.target.value })}>
+          <option value="">All floors</option>{floors.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select></label>
+        <label className={s.checkRow}><input type="checkbox" checked={filters.onlyGaps} onChange={(event) => onFilters({ ...filters, onlyGaps: event.target.checked })} />Needs staff only</label>
+      </div>
       <div className={s.rosterList}>
-        {orderedGroups.map(([zoneId, group]) => {
+        {visible.map(([zoneId, group]) => {
           const minStaff = group.coverage?.minStaff ?? 0;
           const planned = group.coverage?.planned ?? group.people.length;
           const inactive = zoneId !== null && !activeZoneIds.has(zoneId);
@@ -261,6 +299,9 @@ function ShiftRosterDialog({ slot, people, coverage, activeZoneIds, onClose, onS
                   {group.coverage?.belowMinimum && ' · Below minimum'}
                 </span>
               </div>
+              {zoneId !== null && !inactive && slot.shift.status === 'ACTIVE' && !shiftHasStarted(slot.workDate, slot.shift.startTime) && (
+                <Button variant="secondary" className={s.rosterAssign} aria-label={`Assign staff to ${group.name}`} onClick={() => onAssign(zoneId)}>Assign</Button>
+              )}
               {group.people.length > 0 ? (
                 <ul className={s.rosterPeople}>
                   {group.people.map((person) => (
@@ -283,6 +324,7 @@ function ShiftRosterDialog({ slot, people, coverage, activeZoneIds, onClose, onS
             </section>
           );
         })}
+        {!visible.length && <p className={s.note}>{filters.onlyGaps ? 'No Zones need staff in this view. Clear the filter to see all Zones.' : 'No Zones in this view.'}</p>}
       </div>
       <div className={s.formActions}><Button variant="secondary" onClick={onClose}>Close</Button></div>
     </Dialog>
@@ -322,13 +364,14 @@ function PublishDialog({ from, to, drafts, gaps, onClose, onDone }: {
 }
 
 /** Adds a Staff member to a shift, or changes the person or Zone of an existing one. */
-function AssignmentDialog({ shiftId, workDate, title, zones, assignment, onSwap, onClose, onDone }: {
+function AssignmentDialog({ shiftId, workDate, title, zones, coverage = [], initialZoneId, assignment, backLabel = 'Back to roster', onSwap, onClose, onDone }: {
   shiftId: string; workDate: string; title: string; zones: StoreZone[];
   assignment?: ScheduledShift; onSwap?: () => void; onClose: () => void; onDone: (name: string) => void;
+  coverage?: ZoneCoverage[]; initialZoneId?: string; backLabel?: string;
 }) {
   const [options, setOptions] = useState<StaffOption[] | null>(null);
   const [userId, setUserId] = useState(assignment?.userId ?? '');
-  const [zoneId, setZoneId] = useState(assignment?.zones[0]?.zoneId ?? (zones.length === 1 ? zones[0].zoneId : ''));
+  const [zoneId, setZoneId] = useState(assignment?.zones[0]?.zoneId ?? initialZoneId ?? (zones.length === 1 ? zones[0].zoneId : ''));
   const [reason, setReason] = useState('');
   const [showReplacement, setShowReplacement] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -352,6 +395,19 @@ function AssignmentDialog({ shiftId, workDate, title, zones, assignment, onSwap,
   const chosen = sorted.find((o) => o.userId === userId);
   const canSave = replacing ? chosen?.eligible && userId !== assignment.userId && reason.trim().length > 0
     : !showStaff || chosen?.eligible;
+  const coverageByZone = new Map(coverage.map((zone) => [zone.zoneId, zone]));
+  const orderedZones = [...zones].sort((a, b) => Number(!!coverageByZone.get(b.zoneId)?.belowMinimum) - Number(!!coverageByZone.get(a.zoneId)?.belowMinimum) || a.name.localeCompare(b.name));
+  const zonePicker = !replacing && <label>
+    Zone
+    <select value={zoneId} onChange={(event) => setZoneId(event.target.value)} disabled={busy || zones.length === 0}>
+      <option value="" disabled>Choose a zone</option>
+      {orderedZones.map((zone) => {
+        const current = coverageByZone.get(zone.zoneId);
+        return <option key={zone.zoneId} value={zone.zoneId}>{zone.name}{current ? ` — ${current.planned}/${current.minStaff} · ${current.belowMinimum ? 'Needs staff' : 'Covered'}` : ''}{zone.floorName ? ` · ${zone.floorName}` : ''}</option>;
+      })}
+    </select>
+    {zones.length === 0 && <span className={s.note}>No active zones. The Administrator sets them up in Store layout.</span>}
+  </label>;
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -408,13 +464,9 @@ function AssignmentDialog({ shiftId, workDate, title, zones, assignment, onSwap,
             </>
           )}
         </dl>
-        <p className={s.info}>
-          {assignment.pendingSwapRequestId
-            ? 'A shift change request is pending for this assignment. Resolve it before editing.'
-            : 'This shift has started or the Staff member checked in, so it can no longer be changed (BR-35).'}
-        </p>
+        {assignment.pendingSwapRequestId && <p className={s.info}>A shift change request is pending for this assignment. Resolve it before editing.</p>}
         {assignment.pendingSwapRequestId && <Link className={s.back} to={`/manager/swaps/${assignment.pendingSwapRequestId}`}>Open request</Link>}
-        <div className={s.formActions}><Button variant="secondary" onClick={onClose}>Back to roster</Button></div>
+        <div className={s.formActions}><Button variant="secondary" onClick={onClose}>{backLabel}</Button></div>
       </Dialog>
     );
   }
@@ -439,6 +491,7 @@ function AssignmentDialog({ shiftId, workDate, title, zones, assignment, onSwap,
             </div>
           </>
         )}
+        {zonePicker}
         {showStaff && (
         <fieldset className={s.fieldset}>
           <legend>{replacing ? 'Replacement staff member' : 'Staff member'}</legend>
@@ -462,14 +515,6 @@ function AssignmentDialog({ shiftId, workDate, title, zones, assignment, onSwap,
           </div>
         </fieldset>
         )}
-        {!replacing && <label>
-          Zone
-          <select value={zoneId} onChange={(e) => setZoneId(e.target.value)} disabled={busy || zones.length === 0}>
-            <option value="" disabled>Choose a zone</option>
-            {zones.map((z) => <option key={z.zoneId} value={z.zoneId}>{z.name}</option>)}
-          </select>
-          {zones.length === 0 && <span className={s.note}>No active zones. The Administrator sets them up in Store layout.</span>}
-        </label>}
         {assignment && (
           <label>
             {replacing ? 'Manager assignment reason (required)' : 'Reason if you remove this shift (optional)'}
@@ -480,7 +525,7 @@ function AssignmentDialog({ shiftId, workDate, title, zones, assignment, onSwap,
         <div className={assignment ? s.split : s.formActions}>
           {assignment && <Button variant="dangerGhost" disabled={busy} onClick={() => void cancel()}>Remove from shift</Button>}
           <div className={s.actions}>
-            <Button variant="secondary" disabled={busy} onClick={onClose}>{assignment ? 'Back to roster' : 'Close'}</Button>
+            <Button variant="secondary" disabled={busy} onClick={onClose}>{assignment ? backLabel : 'Close'}</Button>
             <Button type="submit" disabled={busy || !canSave}>
               {busy ? 'Saving…' : replacing ? 'Assign cover' : assignment ? 'Save changes' : 'Add as draft'}
             </Button>

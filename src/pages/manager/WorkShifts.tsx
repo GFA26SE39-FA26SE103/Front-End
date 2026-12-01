@@ -30,7 +30,7 @@ export default function WorkShifts() {
     setCopying(true); setActionError(''); setNotice('');
     try {
       await copyWorkShiftWeek(addDays(week, -7), week);
-      setNotice(`Work Shifts copied to ${longDayLabel(week)} – ${longDayLabel(to)}. Staff assignments were not copied.`);
+      setNotice(`Work Shifts copied to ${longDayLabel(week)} – ${longDayLabel(to)}.`);
       setReload((value) => value + 1);
     } catch (reason) { setActionError(problem(reason)); }
     finally { setCopying(false); }

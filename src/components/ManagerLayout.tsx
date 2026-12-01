@@ -4,6 +4,7 @@ import { Icon } from './Icon';
 import { AccountMenu } from './AccountMenu';
 import { ThemeToggle } from './ThemeToggle';
 import { NotificationBadge, NotificationToasts } from './NotificationToasts';
+import { ShiftChangesBadge } from './ShiftChangesBadge';
 import s from './AdminLayout.module.css';
 
 const NAV = [
@@ -13,7 +14,6 @@ const NAV = [
   { to: '/manager/recommendations', label: 'Recommendations', icon: 'nav-file' },
   { to: '/manager/schedule', label: 'Schedule', icon: 'nav-grid', activeIcon: 'nav-grid-active' },
   { to: '/manager/floor-map', label: 'Floor map', icon: 'layers' },
-  { to: '/manager/staffing', label: 'Zone staffing', icon: 'nav-users', activeIcon: 'nav-users-active' },
   { to: '/manager/swaps', label: 'Shift changes', icon: 'nav-users', activeIcon: 'nav-users-active' },
   { to: '/manager/leave', label: 'Leave', icon: 'nav-file' },
   { to: '/manager/shifts', label: 'Work Shifts', icon: 'rule-clock' },
@@ -40,6 +40,7 @@ export function ManagerLayout({ title, subtitle, actions, children }: { title: s
                 <Icon name={isActive && item.activeIcon ? item.activeIcon : item.icon} size={16} />
                 {item.label}
                 {item.to === '/manager/notifications' && <NotificationBadge />}
+                {item.to === '/manager/swaps' && <ShiftChangesBadge />}
               </>
             )}
           </NavLink>
