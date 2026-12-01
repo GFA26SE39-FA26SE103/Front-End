@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
-import { getOperationalEvent, type OperationalEvent } from '../api/operationalEvents';
-import { decideRecommendation, generateRecommendation, getRecommendation, listRecommendations,
-  type HistoricalRecommendationEvidence, type Recommendation, type RecommendationDecision, type RecommendationStatus, type RecommendationWorkspace } from '../api/recommendations';
+import { loadSession } from '../auth/session';
+import { listEventZones, getOperationalEvent } from '../api/operationalEvents';
+import { decideRecommendation, generateHistoricalRecommendations, getRecommendation, listRecommendations,
+  type HistoricalGenerationResult, type HistoricalRecommendationSource, type HistoricalRecommendationEvidence, type Recommendation, type RecommendationDecision, type RecommendationStatus, type RecommendationWorkspace } from '../api/recommendations';
 import { ManagerLayout } from '../components/ManagerLayout';
 import { OperatorLayout } from '../components/OperatorLayout';
+import { Icon } from '../components/Icon';
 import { Button, Card, Chip } from '../components/ui';
 import s from './Recommendations.module.css';
 
@@ -13,9 +15,10 @@ const statusLabels: Record<RecommendationStatus, string> = {
   AVAILABLE: 'Available', DEFERRED: 'Deferred', ACCEPTED: 'Accepted', DISMISSED: 'Dismissed', EXPIRED: 'Expired',
 };
 const noRecommendation: Record<string, string> = {
-  INSUFFICIENT_VALID_EVIDENCE: 'No recommendation was generated. The event needs a recent, valid observation from an active rule.',
-  EVIDENCE_CHANGED: 'The event changed during analysis. Review the latest observation before trying again.',
-  NO_SUPPORTED_RECOMMENDATION: 'The model found no supported recommendation for this observation.',
+  PERIOD_TOO_SHORT: 'Choose at least 2 calendar days to look for a recurring pattern.',
+  NO_RECURRING_PATTERN: 'No recurring pattern was found. Events must repeat in the same Zone and hour on at least 2 dates; Incidents must repeat in the same Zone on at least 2 dates.',
+  EVIDENCE_CHANGED: 'The historical evidence changed during generation. Try again.',
+  NO_SUPPORTED_RECOMMENDATION: 'The model did not find a supported improvement for this evidence.',
 };
 const date = (value: string | null) => value ? new Date(value).toLocaleString('en-GB', {
   timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'medium',
@@ -43,8 +46,30 @@ export function HistoricalEvidenceSummary({ evidence }: { evidence: HistoricalRe
     <p>{evidence.source === 'INCIDENTS'
       ? `${evidence.eventCount} recorded incidents on ${evidence.daysWithEvents} of ${evidence.periodDays} selected days, excluding dismissed incidents.`
       : `${evidence.eventCount} cleared events${evidence.localHour === null ? '' : ` from ${hour(evidence.localHour)} to ${hour(evidence.localHour + 1)}`} on ${evidence.daysWithEvents} of ${evidence.periodDays} selected days.`}</p>
-    <p className={s.muted}>{evidence.from} — {evidence.to} · {evidence.timeZone} · Evidence {evidence.evidenceVersion}</p>
+    <p className={s.muted}>{evidence.from} — {evidence.to} · {evidence.timeZone}</p>
   </>;
+}
+
+function HistoricalEvidenceCard({ evidence }: { evidence: HistoricalRecommendationEvidence }) {
+  const hour = (value: number) => `${String(value).padStart(2, '0')}:00`;
+  const incident = evidence.source === 'INCIDENTS';
+  return <Card className={s.reviewCard}>
+    <div className={s.sectionHeading}><span className={s.sectionIcon}><Icon name="nav-chart" size={20} /></span>
+      <div><h3>Historical evidence</h3><p className={s.muted}>Recurring records in the selected period</p></div>
+    </div>
+    <dl className={s.evidenceMetrics}>
+      <div><dt>{incident ? 'Recorded incidents' : 'Cleared events'}</dt><dd>{evidence.eventCount.toLocaleString('en-GB')}</dd></div>
+      <div><dt>Days affected</dt><dd>{evidence.daysWithEvents}<span> / {evidence.periodDays} days</span></dd></div>
+      <div><dt>{incident ? 'Pattern' : 'Recurring time'}</dt><dd className={s.timeMetric}>{incident || evidence.localHour === null ? 'Across dates' : `${hour(evidence.localHour)}–${hour(evidence.localHour + 1)}`}</dd></div>
+    </dl>
+    <dl className={s.evidenceContext}>
+      <div><dt>Zone</dt><dd>{evidence.zoneName}</dd></div>
+      <div><dt>{incident ? 'Incident type' : 'Event type'}</dt><dd>{evidence.eventTypeName}</dd></div>
+      <div><dt>Analysis period</dt><dd>{evidence.from} — {evidence.to}</dd></div>
+      <div><dt>Source</dt><dd>{incident ? 'Recorded incidents · dismissed incidents excluded' : 'Cleared operational events'}<span className={s.contextHint}>Vietnam time</span></dd></div>
+    </dl>
+    <p className={s.evidenceFootnote}>These records show recurrence. Possible causes and improvements need human verification.</p>
+  </Card>;
 }
 
 function useResource<T>(load: (signal: AbortSignal) => Promise<T>) {
@@ -66,85 +91,93 @@ function useResource<T>(load: (signal: AbortSignal) => Promise<T>) {
 }
 
 export function Recommendations({ workspace }: { workspace: RecommendationWorkspace }) {
+  return workspace === 'manager' ? <ManagerRecommendations /> : <Layout workspace="operator"><Card>
+    <h2>Recommendations are managed by the Manager</h2><p className={s.summary}>Open existing operational work from Tasks or Events.</p>
+    <Link to="/operator/tasks">View tasks</Link>
+  </Card></Layout>;
+}
+
+function ManagerRecommendations() {
+  const [params] = useSearchParams();
+  const [today] = useState(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
+  const weekAgo = new Date(Date.parse(`${today}T00:00:00Z`) - 6 * 86400000).toISOString().slice(0, 10);
+  const [draft, setDraft] = useState({ from: params.get('from') ?? weekAgo, to: params.get('to') ?? today,
+    zoneId: params.get('zoneId') ?? '', source: (params.get('source') === 'INCIDENTS' ? 'INCIDENTS' : 'EVENTS') as HistoricalRecommendationSource });
   const [status, setStatus] = useState<RecommendationStatus | ''>('');
-  const [managerPage, setManagerPage] = useState(1);
-  const [params, setParams] = useSearchParams();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const operator = workspace === 'operator';
-  const requestedPage = Number(params.get('page') ?? '1');
-  const page = operator ? (Number.isSafeInteger(requestedPage) && requestedPage >= 1 && requestedPage <= 10000 ? requestedPage : 1) : managerPage;
-  const selected = operator ? params.get('review') : null;
-  function select(id: string | null) {
-    const next = new URLSearchParams(params);
-    if (id) next.set('review', id);
-    else next.delete('review');
-    setParams(next, { replace: true, preventScrollReset: true });
-    if (!id) trigger.current?.focus({ preventScroll: true });
-  }
-  function setPage(nextPage: number) {
-    if (!operator) { setManagerPage(nextPage); return; }
-    const next = new URLSearchParams(params);
-    next.set('page', String(nextPage));
-    next.delete('review');
-    setParams(next, { preventScrollReset: true });
-  }
-  const load = useCallback((signal: AbortSignal) => listRecommendations(workspace, page, status, signal), [workspace, page, status]);
+  const [page, setPage] = useState(1);
+  const [generated, setGenerated] = useState<HistoricalGenerationResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [generationError, setGenerationError] = useState('');
+  const request = useRef<AbortController | null>(null);
+  const zoneLoad = useCallback((signal: AbortSignal) => listEventZones(signal), []);
+  const zones = useResource(zoneLoad);
+  const load = useCallback((signal: AbortSignal) => listRecommendations('manager', page, status, signal, draft.zoneId || undefined), [page, status, draft.zoneId]);
   const { value, error, refresh } = useResource(load);
-  return <Layout workspace={workspace}>
-    <div className={selected ? s.splitReview : undefined}><Card>
-      <div className={s.toolbar}>
-        <div><h2>{workspace === 'manager' ? 'Recommendation history' : 'Accepted recommendations'}</h2>
-          </div>
-        <div className={s.actions}>
-          {workspace === 'manager' && <Link to="/manager/events?status=ACTIVE">View active events</Link>}
-          <Button variant="secondary" onClick={refresh}>Refresh</Button>
-        </div>
-      </div>
-      {workspace === 'manager' && <label className={s.field}>Status
-        <select value={status} onChange={event => { setStatus(event.target.value as RecommendationStatus | ''); setPage(1); }}>
-          <option value="">All statuses</option>
-          {Object.entries(statusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
-      </label>}
+  useEffect(() => () => request.current?.abort(), []);
+  function update(next: typeof draft) { setDraft(next); setGenerated(null); setGenerationError(''); setPage(1); }
+  async function generate(event: FormEvent) {
+    event.preventDefault();
+    if (request.current) return;
+    const days = (Date.parse(`${draft.to}T00:00:00Z`) - Date.parse(`${draft.from}T00:00:00Z`)) / 86400000 + 1;
+    if (!Number.isFinite(days) || days < 2 || days > 93) { setGenerationError('Choose a period of 2–93 calendar days.'); return; }
+    const controller = new AbortController(); request.current = controller;
+    setBusy(true); setGenerationError(''); setGenerated(null);
+    try {
+      const result = await generateHistoricalRecommendations({ from: draft.from, to: draft.to, source: draft.source,
+        ...(draft.zoneId ? { zoneId: draft.zoneId } : {}) }, controller.signal);
+      if (!controller.signal.aborted) { setGenerated(result); setPage(1); refresh(); }
+    } catch (reason) { if (!controller.signal.aborted) setGenerationError(message(reason)); }
+    finally { request.current = null; if (!controller.signal.aborted) setBusy(false); }
+  }
+  return <Layout workspace="manager">
+    <Card>
+      <h2>Find opportunities to improve</h2>
+      <p className={s.summary}>Review recurring Events or Incidents and consider changes that may reduce recurrence.</p>
+      <form className={s.generationForm} onSubmit={event => void generate(event)} aria-label="Historical recommendation filters">
+        <label className={s.field}>From<input type="date" required min="2000-01-01" max={today} value={draft.from} disabled={busy} onChange={event => update({ ...draft, from: event.target.value })} /></label>
+        <label className={s.field}>To<input type="date" required min="2000-01-01" max={today} value={draft.to} disabled={busy} onChange={event => update({ ...draft, to: event.target.value })} /></label>
+        <label className={s.field}>Zone<select value={draft.zoneId} disabled={busy} onChange={event => update({ ...draft, zoneId: event.target.value })}>
+          <option value="">All active zones</option>
+          {draft.zoneId && !zones.value?.some(zone => zone.zoneId === draft.zoneId) && <option value={draft.zoneId}>Selected zone</option>}
+          {zones.value?.filter(zone => zone.status === 'ACTIVE').map(zone => <option key={zone.zoneId} value={zone.zoneId}>{zone.name}</option>)}
+        </select></label>
+        <label className={s.field}>Recommendation source<select value={draft.source} disabled={busy} onChange={event => update({ ...draft, source: event.target.value as HistoricalRecommendationSource })}>
+          <option value="EVENTS">Events</option><option value="INCIDENTS">Incidents</option>
+        </select></label>
+        <Button type="submit" disabled={busy}>{busy ? 'Generating…' : 'Generate recommendations'}</Button>
+      </form>
+      {zones.error && <p className={s.error} role="alert">Zone choices unavailable. <Button variant="secondary" onClick={zones.refresh}>Retry zones</Button></p>}
+      {generationError && <p className={s.error} role="alert">{generationError}</p>}
+      {generated && !generated.recommendations.length && <p className={s.notice} role="status">{noRecommendation[generated.reason ?? ''] ?? 'No recommendation was generated.'}</p>}
+    </Card>
+    {!!generated?.recommendations.length && <section className={s.results} aria-label="Generated recommendations">
+      {generated.recommendations.map(item => <Card key={item.recommendationId}>
+        <div className={s.toolbar}><h3>{item.title}</h3><Status status={item.status} /></div>
+        <p className={s.summary}>{item.description}</p>
+        {item.historicalEvidence && <div className={s.generatedEvidence}><HistoricalEvidenceSummary evidence={item.historicalEvidence} /></div>}
+        <Link to={`/manager/recommendations/${encodeURIComponent(item.recommendationId)}`}>Review recommendation</Link>
+      </Card>)}
+    </section>}
+    <Card>
+      <div className={s.toolbar}><h2>Recommendation history</h2><Button variant="secondary" onClick={refresh}>Refresh</Button></div>
+      <label className={s.field}>Status<select value={status} onChange={event => { setStatus(event.target.value as RecommendationStatus | ''); setPage(1); }}>
+        <option value="">All statuses</option>{Object.entries(statusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select></label>
       {error && <p className={s.error} role="alert">{error}</p>}
-      {!value && !error && <p className={s.muted} role="status">Loading recommendations…</p>}
+      {!value && !error && <p role="status">Loading recommendations…</p>}
       {value && <>
-        {value.items.length === 0 ? <p className={s.muted}>No recommendations on this page.</p> : <div className={s.tableWrap}>
-          <table className={s.table} aria-label="Recommendations">
-            <thead><tr><th scope="col">Recommendation</th><th scope="col">Status</th><th scope="col">Generated · Vietnam time</th></tr></thead>
-            <tbody>{value.items.map(item => <tr key={item.recommendationId} className={selected === item.recommendationId ? s.selectedRow : undefined}>
-              <th scope="row">{operator
-                ? <button type="button" className={s.rowLink} aria-expanded={selected === item.recommendationId}
-                    aria-controls={selected === item.recommendationId ? 'operator-recommendation-panel' : undefined}
-                    onClick={event => { trigger.current = event.currentTarget; select(item.recommendationId); }}>{item.title}</button>
-                : <Link to={`${path(workspace)}/${encodeURIComponent(item.recommendationId)}`}>{item.title}</Link>}</th>
-              <td><Status status={item.status} /></td><td>{date(item.generatedAt)}</td>
-            </tr>)}</tbody>
-          </table>
-        </div>}
+        {!value.items.length ? <p className={s.muted}>No recommendations on this page.</p> : <div className={s.tableWrap}><table className={s.table} aria-label="Recommendations">
+          <thead><tr><th scope="col">Recommendation</th><th scope="col">Status</th><th scope="col">Generated · Vietnam time</th></tr></thead>
+          <tbody>{value.items.map(item => <tr key={item.recommendationId}><th scope="row"><Link to={`/manager/recommendations/${encodeURIComponent(item.recommendationId)}`}>{item.title}</Link></th>
+            <td><Status status={item.status} /></td><td>{date(item.generatedAt)}</td></tr>)}</tbody>
+        </table></div>}
         <div className={s.toolbar}><span className={s.muted}>Page {value.page}</span><div className={s.actions}>
           <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
           <Button variant="secondary" disabled={!value.hasMore} onClick={() => setPage(page + 1)}>Next</Button>
         </div></div>
       </>}
     </Card>
-    {selected && <OperatorRecommendationPanel key={selected} id={selected} onClose={() => select(null)} />}</div>
   </Layout>;
-}
-
-function OperatorRecommendationPanel({ id, onClose }: { id: string; onClose: () => void }) {
-  const close = useRef<HTMLButtonElement>(null);
-  const load = useCallback((signal: AbortSignal) => getRecommendation('operator', id, signal), [id]);
-  const { value, error, refresh } = useResource(load);
-  useEffect(() => { close.current?.focus({ preventScroll: true }); }, []);
-  return <aside id="operator-recommendation-panel" aria-labelledby="operator-recommendation-heading" className={`${s.page} ${s.eventPanel}`}
-    onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
-    <div className={s.toolbar}><h2 id="operator-recommendation-heading">Recommendation details</h2>
-      <button type="button" ref={close} className={s.closePanel} onClick={onClose}>Close</button></div>
-    {error && <><p className={s.error} role="alert">{error}</p><Button variant="secondary" onClick={refresh}>Retry</Button></>}
-    {!value && !error && <p role="status">Loading recommendation…</p>}
-    {value && <RecommendationReview workspace="operator" value={value} />}
-  </aside>;
 }
 
 export function RecommendationDetail({ workspace }: { workspace: RecommendationWorkspace }) {
@@ -166,15 +199,28 @@ function Detail({ workspace, id }: { workspace: RecommendationWorkspace; id: str
 }
 
 function RecommendationReview({ workspace, value, onSaved }: { workspace: RecommendationWorkspace; value: Recommendation; onSaved?: (item: Recommendation) => void }) {
+  const [viewer] = useState(() => loadSession()?.user);
+  const reviewerName = value.reviewedByName?.trim()
+    || (value.reviewedByUserId?.toLowerCase() === viewer?.userId.toLowerCase() ? viewer?.fullName.trim() : '')
+    || 'Name unavailable';
+  const historical = value.eventId === null && ['REVIEW_HISTORICAL_CHECKOUT_COVERAGE', 'INSPECT_HISTORICAL_CONGESTION', 'REVIEW_HISTORICAL_INCIDENT_PREVENTION'].includes(value.recommendationType);
+  const pendingReview = !historical && (value.status === 'AVAILABLE' || value.status === 'DEFERRED');
   const goesToSchedule = value.recommendationType === 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE';
   return <>
-      <Card>
-        <p className={s.eyebrow}>Recommended action</p>
-        <div className={s.toolbar}><h2>{value.title}</h2><Status status={value.status} /></div>
-        <p className={s.summary}>{value.description}</p>
+    <Card className={s.recommendationHero}>
+      <div className={s.heroHeading}><div className={s.heroTitle}><span className={s.heroIcon}><Icon name="nav-recommendation-active" size={24} /></span>
+        <div><p className={s.eyebrow}>Improvement recommendation</p><h2>{value.title}</h2></div>
+      </div><Status status={value.status} /></div>
+      {value.historicalEvidence && <div className={s.heroContext}><span>{value.historicalEvidence.zoneName}</span><span>{value.historicalEvidence.eventTypeName}</span></div>}
+    </Card>
+    <div className={s.reviewLayout}>
+      <div className={s.reviewBody}>
+        <Card className={s.reviewCard}>
+          <div className={s.sectionHeading}><span className={s.sectionIcon}><Icon name="nav-recommendation" size={20} /></span><h3>Suggested improvement</h3></div>
+          <p className={s.actionDescription}>{value.description}</p>
         {value.guidance && <div className={s.guidance}>
           <section aria-labelledby="recommendation-why"><h3 id="recommendation-why">Why this action</h3><p>{value.guidance.rationale}</p></section>
-          <section aria-labelledby="recommendation-steps"><h3 id="recommendation-steps">What the Operator should do now</h3>
+          <section aria-labelledby="recommendation-steps"><h3 id="recommendation-steps">Suggested checks</h3>
             <ol>{value.guidance.immediateSteps.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}</ol>
           </section>
           <div className={s.reviewPlan}>
@@ -184,16 +230,8 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
               <p>{value.guidance.escalationCondition}</p></section>
           </div>
         </div>}
-        <dl className={s.facts}>
-          <div><dt>Generated · Vietnam time</dt><dd>{date(value.generatedAt)}</dd></div>
-          <div><dt>Review deadline</dt><dd>{date(value.expiresAt)}</dd></div>
-          {value.reviewedAt && <div><dt>Last reviewed</dt><dd>{date(value.reviewedAt)}</dd></div>}
-          {workspace === 'manager' && value.eventId && <div><dt>Source</dt><dd><Link to={`/manager/events/${encodeURIComponent(value.eventId)}`}>Open operational event</Link></dd></div>}
-        </dl>
-      </Card>
-      {value.historicalEvidence && <Card><h3>Historical evidence</h3><HistoricalEvidenceSummary evidence={value.historicalEvidence} />
-        {value.historicalModel && <p className={s.muted}>Generated by {value.historicalModel}</p>}
-      </Card>}
+        </Card>
+        {value.historicalEvidence && <HistoricalEvidenceCard evidence={value.historicalEvidence} />}
       {value.evidence && <Card><details className={s.evidence}>
         <summary>Supporting evidence</summary>
         <dl className={s.facts}>
@@ -208,12 +246,31 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
           {value.evidence.slaPolicyVersion != null && <div><dt>SLA policy version</dt><dd>{value.evidence.slaPolicyVersion}</dd></div>}
         </dl>
       </details></Card>}
-      {workspace === 'manager' && onSaved && (value.status === 'AVAILABLE' || value.status === 'DEFERRED') && <DecisionForm item={value} onSaved={onSaved} />}
-      {workspace === 'manager' && value.status === 'ACCEPTED' && (goesToSchedule
-        ? <p className={s.notice} role="status">Accepted. <Link to="/manager/schedule">Open Schedule</Link> to review staffing for this time window.</p>
-        : <p className={s.notice} role="status">Accepted and available for Operator review.</p>)}
       {workspace === 'operator' && (value.eventId ? <CurrentEvent key={value.eventId} eventId={value.eventId} />
         : !value.historicalEvidence && <Card><h3>Current event</h3><p className={s.muted}>No source event is linked to this recommendation.</p></Card>)}
+      </div>
+      <aside className={s.reviewSidebar} aria-label="Manager review">
+        {workspace === 'manager' && onSaved && (value.status === 'AVAILABLE' || value.status === 'DEFERRED') && <DecisionForm item={value} onSaved={onSaved} />}
+        {workspace === 'manager' && value.status === 'ACCEPTED' && <Card className={s.reviewCard}>
+          <div className={s.sectionHeading}><span className={`${s.sectionIcon} ${s.acceptedIcon}`}>✓</span><h3>Decision recorded</h3></div>
+          {goesToSchedule
+            ? <><p className={s.reviewCopy}>Improvement direction accepted. Review staffing for this time window in Schedule.</p><Link to="/manager/schedule" className={s.scheduleLink}>Open Schedule <span aria-hidden="true">→</span></Link></>
+            : <p className={s.reviewCopy} role="status">Improvement direction accepted. Your decision has been recorded.</p>}
+        </Card>}
+        <Card className={s.reviewCard}>
+          <h3>Review record</h3>
+          <dl className={s.reviewFacts}>
+            <div><dt>Generated · Vietnam time</dt><dd>{date(value.generatedAt)}</dd></div>
+            {value.expiresAt && pendingReview && <div><dt>Review deadline</dt><dd>{date(value.expiresAt)}</dd></div>}
+            {!historical && value.expiresAt && value.status === 'EXPIRED' && <div><dt>Review window ended</dt><dd>{date(value.expiresAt)}</dd></div>}
+            {value.reviewedAt && <div><dt>Last reviewed</dt><dd>{date(value.reviewedAt)}</dd></div>}
+            {value.reviewedByUserId && <div><dt>Reviewed by</dt><dd>{reviewerName}</dd></div>}
+            {workspace === 'manager' && value.eventId && <div><dt>Source</dt><dd><Link to={`/manager/events/${encodeURIComponent(value.eventId)}`}>Open operational event</Link></dd></div>}
+          </dl>
+          {value.decisionReason && <section className={s.decisionNote}><h3>Decision note</h3><p>{value.decisionReason}</p></section>}
+        </Card>
+      </aside>
+    </div>
   </>;
 }
 
@@ -259,18 +316,16 @@ function DecisionForm({ item, onSaved }: { item: Recommendation; onSaved: (item:
     } catch (error: unknown) {
       setError(error instanceof ApiError && error.code === 'RECOMMENDATION_EVIDENCE_UNAVAILABLE'
         ? (item.historicalEvidence
-          ? 'The historical evidence changed. Generate a new recommendation from Analytics.'
+          ? 'The historical evidence changed. Generate a new recommendation from Recommendations.'
           : 'The source evidence changed or expired. Open the source event and request a new recommendation.')
         : message(error));
     } finally { setBusy(false); }
   }
-  return <Card><h3>Manager decision</h3>
-    <p className={s.muted}>{item.recommendationType === 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE'
-      ? 'Accepting records your decision and lets you continue to the regular Schedule workflow.'
-      : 'Accepting sends the recommendation to Operator review. Task creation requires a separate action.'}</p>
+  return <Card className={s.reviewCard}><h3>Manager decision</h3>
+    <p className={s.muted}>Accept an improvement direction and record your review. Arrange follow-up through the existing operational workflows.</p>
     <form className={s.form} onSubmit={event => void submit(event)}>
       <label className={s.field}>Decision<select value={decision} disabled={busy} onChange={event => setDecision(event.target.value as RecommendationDecision)}>
-        <option value="ACCEPTED">Accept</option>{item.status === 'AVAILABLE' && <option value="DEFERRED">Defer</option>}<option value="DISMISSED">Dismiss</option>
+        <option value="ACCEPTED">Accept improvement direction</option>{item.status === 'AVAILABLE' && <option value="DEFERRED">Defer</option>}<option value="DISMISSED">Dismiss</option>
       </select></label>
       <label className={s.field}>Reason {needsReason ? '(required)' : '(optional)'}
         <textarea value={reason} onChange={event => setReason(event.target.value)} maxLength={2000} required={needsReason} disabled={busy} rows={3} />
@@ -279,69 +334,4 @@ function DecisionForm({ item, onSaved }: { item: Recommendation; onSaved: (item:
       <Button type="submit" disabled={busy || (needsReason && !reason.trim())}>{busy ? 'Saving…' : 'Save decision'}</Button>
     </form>
   </Card>;
-}
-
-async function findPendingRecommendation(eventId: string, zoneId: string, signal: AbortSignal) {
-  const candidates = await Promise.all((['AVAILABLE', 'DEFERRED'] as const).map(async status => {
-    for (let page = 1; ; page++) {
-      const result = await listRecommendations('manager', page, status, signal, zoneId);
-      const match = result.items.find(item => item.eventId === eventId && item.status === status);
-      if (match || !result.hasMore) return match;
-    }
-  }));
-  const match = candidates.filter(item => item !== undefined).sort((a, b) => Date.parse(b.generatedAt) - Date.parse(a.generatedAt))[0];
-  return match ? getRecommendation('manager', match.recommendationId, signal) : null;
-}
-
-export function EventRecommendationPanel({ event, onClose }: { event: OperationalEvent; onClose: () => void }) {
-  const close = useRef<HTMLButtonElement>(null);
-  const { eventId, zoneId } = event;
-  const load = useCallback((signal: AbortSignal) => findPendingRecommendation(eventId, zoneId, signal), [eventId, zoneId]);
-  const { value, error, refresh, replace } = useResource(load);
-  useEffect(() => { close.current?.focus({ preventScroll: true }); }, []);
-
-  return <aside id="event-recommendation-panel" aria-labelledby="event-recommendation-heading" className={`${s.page} ${s.eventPanel}`}
-    onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
-    <div className={s.toolbar}>
-      <h2 id="event-recommendation-heading">AI recommendation</h2>
-      <button type="button" ref={close} className={s.closePanel} onClick={onClose}>Close</button>
-    </div>
-    <p className={s.muted}>{event.eventTypeName} · {event.zoneName} · {event.sourceCode}</p>
-    <p>Latest observation: {event.metricValue.toLocaleString()} · {date(event.lastObservedAt)}</p>
-    {error && <><p className={s.error} role="alert">{error}</p><Button variant="secondary" onClick={refresh}>Retry</Button></>}
-    {value === undefined && !error && <p role="status">Checking for an existing recommendation…</p>}
-    {value && <RecommendationReview workspace="manager" value={value} onSaved={replace} />}
-    {(value === null || value?.status === 'EXPIRED' || value?.status === 'DISMISSED') && event.status === 'ACTIVE' &&
-      <GenerateFromEvent eventId={eventId} onGenerated={replace} />}
-  </aside>;
-}
-
-export function GenerateFromEvent({ eventId, onGenerated }: { eventId: string; onGenerated?: (item: Recommendation) => void }) {
-  const navigate = useNavigate();
-  const request = useRef<AbortController | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
-  useEffect(() => () => request.current?.abort(), []);
-  async function generate() {
-    if (request.current) return;
-    const controller = new AbortController();
-    request.current = controller;
-    setBusy(true); setNotice(''); setError('');
-    try {
-      const result = await generateRecommendation(eventId, controller.signal);
-      if (controller.signal.aborted) return;
-      if (result.recommendation) {
-        if (onGenerated) onGenerated(result.recommendation);
-        else navigate(`${path('manager')}/${encodeURIComponent(result.recommendation.recommendationId)}`);
-      } else setNotice(noRecommendation[result.reason ?? ''] ?? 'No recommendation was generated.');
-    } catch (error: unknown) { if (!controller.signal.aborted) setError(message(error)); }
-    finally {
-      request.current = null;
-      if (!controller.signal.aborted) setBusy(false);
-    }
-  }
-  return <Card><div className={s.toolbar}><div><h3>AI recommendation</h3></div>
-    <Button onClick={() => void generate()} disabled={busy}>{busy ? 'Generating…' : 'Generate recommendation'}</Button>
-  </div>{notice && <p className={s.notice} role="status">{notice}</p>}{error && <p className={s.error} role="alert">{error}</p>}</Card>;
 }

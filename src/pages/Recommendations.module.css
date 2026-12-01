@@ -1,17 +1,8 @@
 .page { width: 100%; min-width: 0; align-self: flex-start; display: grid; gap: 16px; }
 .operatorPage { padding: 24px; }
-.splitReview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(330px, 460px); align-items: start; gap: 16px; }
-.splitReview > * { min-width: 0; }
-.selectedRow { background: var(--color-surface-2); }
-.rowLink { border: 0; padding: 0; background: none; color: var(--color-primary); font: inherit; text-align: left; cursor: pointer; }
-.rowLink:hover { text-decoration: underline; }
 .page .linkedTasks { margin-top: 16px; }
 .taskList { padding-left: 20px; margin: 8px 0; }
 .sourceLink { display: inline-block; margin-top: 10px; }
-.eventPanel { position: sticky; top: 0; max-height: calc(100dvh - 120px); overflow-y: auto; padding: 14px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface-2); }
-.closePanel { border: 1px solid var(--color-border); border-radius: 7px; padding: 7px 10px; background: var(--color-surface); color: var(--color-text); cursor: pointer; }
-@media (max-width: 1100px) { .eventPanel { position: fixed; z-index: 10; inset: 60px 0 0 auto; width: min(100%, 420px); max-height: none; } }
-@media (max-width: 1100px) { .splitReview { grid-template-columns: minmax(0, 1fr); } }
 .page h2, .page h3, .page p { margin: 0; }
 .page h2 { font-size: 20px; }
 .page h3 { font-size: 15px; }
@@ -24,7 +15,6 @@
 .guidance ol { margin: 0; padding-left: 22px; display: grid; gap: 8px; line-height: 1.55; }
 .reviewPlan { display: grid; grid-template-columns: minmax(180px, .7fr) minmax(260px, 1.3fr); gap: 12px; }
 .reviewPlan section { padding: 12px; border-radius: 8px; background: var(--color-surface-2); }
-.eventPanel .reviewPlan { grid-template-columns: minmax(0, 1fr); }
 .evidence summary { cursor: pointer; color: var(--color-text); font-size: 15px; font-weight: 700; }
 .evidence > .muted { margin-top: 8px; }
 .toolbar, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -47,3 +37,56 @@
 .facts dt { color: var(--color-text-muted); font-size: 12px; margin-bottom: 4px; }
 .facts dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .operatorPage { padding: 12px; } .reviewPlan { grid-template-columns: 1fr; } }
+
+.generationForm { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) minmax(180px, 1.4fr) minmax(150px, 1fr) auto; align-items: end; gap: 16px; margin: 18px 0 4px; }
+.generationForm .field { margin: 0; max-width: none; min-width: 0; }
+.field input { width: 100%; min-width: 0; padding: 8px 10px; color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 7px; font: inherit; font-weight: 400; }
+.generationForm select { width: 100%; min-width: 0; }
+.results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr)); gap: 16px; }
+.generatedEvidence { margin: 16px 0; display: grid; gap: 6px; font-size: 13px; }
+@media (max-width: 1450px) { .generationForm { grid-template-columns: repeat(2, minmax(0, 1fr)); } .generationForm button { justify-self: start; } }
+
+.decisionNote { display: grid; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--color-border); }
+.decisionNote p { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--color-text-muted); line-height: 1.6; }
+
+.recommendationHero { padding: 26px 28px; gap: 16px; }
+.heroHeading, .heroTitle, .sectionHeading { display: flex; align-items: center; gap: 14px; }
+.heroHeading { justify-content: space-between; align-items: flex-start; }
+.heroTitle { min-width: 0; align-items: flex-start; }
+.heroTitle > div { min-width: 0; display: grid; gap: 9px; }
+.page .heroTitle h2 { font-size: clamp(21px, 1.5vw, 28px); line-height: 1.4; font-weight: 650; overflow-wrap: anywhere; }
+.heroIcon { display: grid; place-items: center; width: 48px; height: 48px; flex-shrink: 0; background: var(--color-primary-tint); border-radius: 12px; }
+.heroContext { display: flex; flex-wrap: wrap; gap: 8px; padding-left: 62px; }
+.heroContext span { border: 1px solid var(--color-border); border-radius: 6px; padding: 6px 10px; color: var(--color-text-muted); font-size: 12px; line-height: 1.5; }
+.reviewLayout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); align-items: start; gap: 20px; }
+.reviewBody, .reviewSidebar { display: grid; gap: 20px; min-width: 0; }
+.reviewCard { padding: 24px; gap: 22px; min-width: 0; }
+.page .reviewCard h3 { font-size: 16px; line-height: 1.5; }
+.sectionHeading { gap: 12px; min-width: 0; }
+.sectionHeading > div { display: grid; gap: 4px; }
+.sectionIcon { width: 36px; height: 36px; flex-shrink: 0; display: grid; place-items: center; border-radius: 9px; background: var(--color-surface-2); color: var(--color-text-muted); }
+.acceptedIcon { color: var(--color-success); font-size: 20px; }
+.actionDescription { max-width: 82ch; font-size: 15px; line-height: 1.85; color: var(--color-text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.evidenceMetrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.evidenceMetrics > div { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--color-border); border-radius: 9px; background: var(--color-surface-2); }
+.evidenceMetrics dt { color: var(--color-text-muted); font-size: 12px; line-height: 1.5; }
+.evidenceMetrics dd { margin: 0; font-size: 28px; font-weight: 650; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.evidenceMetrics dd span { font-size: 12px; font-weight: 400; color: var(--color-text-muted); }
+.evidenceMetrics dd.timeMetric { font-size: clamp(15px, 1.2vw, 21px); margin-top: auto; }
+.evidenceContext { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 28px; margin: 0; }
+.evidenceContext dt, .reviewFacts dt { margin-bottom: 7px; color: var(--color-text-muted); font-size: 12px; line-height: 1.5; }
+.evidenceContext dd, .reviewFacts dd { margin: 0; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.contextHint { display: block; font-size: 12px; color: var(--color-text-muted); margin-top: 4px; }
+.evidenceFootnote { border-top: 1px solid var(--color-border); padding-top: 16px; color: var(--color-text-muted); font-size: 12px; line-height: 1.75; max-width: 90ch; }
+.reviewFacts { display: grid; gap: 18px; margin: 0; }
+.reviewCopy { color: var(--color-text-muted); font-size: 13px; line-height: 1.8; }
+.reviewSidebar .decisionNote { margin-top: 0; }
+.reviewSidebar .form { margin-top: 0; }
+.reviewSidebar .field { margin: 0 0 18px; gap: 9px; }
+.reviewSidebar .form > button { width: 100%; margin-top: 0; }
+.reviewSidebar .field select, .reviewSidebar .field textarea { width: 100%; min-width: 0; line-height: 1.6; }
+.scheduleLink { display: flex; justify-content: space-between; align-items: center; font-size: 13px; text-decoration: none; }
+.generatedEvidence { gap: 10px; line-height: 1.7; }
+@media (min-width: 1800px) { .reviewLayout { grid-template-columns: minmax(0, 1fr) 380px; } }
+@media (max-width: 1180px) { .reviewLayout { grid-template-columns: minmax(0, 1fr); } .reviewSidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .reviewSidebar, .evidenceContext { grid-template-columns: minmax(0, 1fr); } .evidenceMetrics { grid-template-columns: minmax(0, 1fr); } .heroContext { padding-left: 0; } .heroHeading { flex-wrap: wrap; } }

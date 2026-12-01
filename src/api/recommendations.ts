@@ -33,6 +33,8 @@ export type Recommendation = {
   reviewedAt: string | null;
   historicalEvidence?: HistoricalRecommendationEvidence | null;
   historicalModel?: string | null;
+  decisionReason?: string | null;
+  reviewedByName?: string | null;
   guidance: {
     rationale: string;
     immediateSteps: string[];
@@ -49,7 +51,6 @@ export type Recommendation = {
 };
 
 type RecommendationPage = { items: Recommendation[]; page: number; pageSize: number; hasMore: boolean };
-type GenerationResult = { recommendation: Recommendation | null; reason: string | null };
 export type HistoricalGenerationResult = { recommendations: Recommendation[]; reason: string | null };
 const base = (workspace: RecommendationWorkspace) => `/api/${workspace}/recommendations`;
 
@@ -66,11 +67,6 @@ export const getRecommendation = (workspace: RecommendationWorkspace, id: string
 export const decideRecommendation = (id: string, decision: RecommendationDecision, reason: string) =>
   apiFetch<Recommendation>(`${base('manager')}/${encodeURIComponent(id)}/decision`, {
     method: 'POST', body: JSON.stringify({ decision, reason: reason.trim() || null }),
-  });
-
-export const generateRecommendation = (eventId: string, signal: AbortSignal) =>
-  apiFetch<GenerationResult>(`${base('manager')}/generate`, {
-    method: 'POST', body: JSON.stringify({ eventId }), timeoutMs: 125000, signal,
   });
 
 export const generateHistoricalRecommendations = (query: AnalyticsQuery & { source: HistoricalRecommendationSource }, signal: AbortSignal) =>

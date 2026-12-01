@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { getOperationalEvent, listEventZones, listOperationalEvents, type EventQuery, type EventZone, type OperationalEvent } from '../../api/operationalEvents';
 import { ManagerLayout } from '../../components/ManagerLayout';
@@ -6,7 +6,6 @@ import { OperatorLayout } from '../../components/OperatorLayout';
 import { Button, Card, Chip } from '../../components/ui';
 import { useTaskPolling } from './useTaskPolling';
 import { recommendationReturnPath } from './recommendationNavigation';
-import { EventRecommendationPanel, GenerateFromEvent } from '../Recommendations';
 import s from './OperationalEvents.module.css';
 
 type Workspace = 'operator' | 'manager';
@@ -55,14 +54,6 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
   const [zones, setZones] = useState<EventZone[]>([]);
   const [zoneError, setZoneError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const [selected, setSelected] = useState<OperationalEvent>();
-  const panelTrigger = useRef<HTMLButtonElement | null>(null);
-  const panelEvent = workspace === 'manager' && selected
-    ? data?.items.find(event => event.eventId === selected.eventId) ?? selected : undefined;
-  function closePanel() {
-    setSelected(undefined);
-    panelTrigger.current?.focus({ preventScroll: true });
-  }
   const base = `/${workspace}/events`;
   useEffect(() => {
     const controller = new AbortController();
@@ -76,7 +67,7 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
     setParams(next);
   }
   const pageCount = visible ? Math.max(1, Math.ceil(visible.totalCount / visible.pageSize)) : 1;
-  return <Layout workspace={workspace}><div className={panelEvent ? s.withPanel : s.workspace}><div className={`${s.page} ${workspace === 'manager' ? s.managerPage : ''}`}>
+  return <Layout workspace={workspace}><div className={s.workspace}><div className={`${s.page} ${workspace === 'manager' ? s.managerPage : ''}`}>
     <div className={s.heading}><div><h2>Event history</h2></div><Button variant="secondary" onClick={refresh}>Refresh events</Button></div>
     <Card>
       <Filters key={search} query={query} zones={zones} onApply={apply} />
@@ -87,20 +78,16 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
     {visible && <Card>
       <div className={s.heading}><h3>{visible.totalCount.toLocaleString()} matching events</h3><span className={s.note}>Updated {date(checkedAt?.toISOString() || null)} · Vietnam time</span></div>
       {visible.items.length === 0 ? <p className={s.empty}>No events match these filters. Clear filters to include all statuses and history.</p> : <div className={s.tableWrap}><table className={s.table}>
-        <caption className={s.srOnly}>Operational event history</caption><thead><tr><th scope="col">Event</th><th scope="col">Zone / camera</th><th scope="col">Priority / status</th><th scope="col">Detected</th><th scope="col">Cleared</th><th scope="col">Linked tasks</th>{workspace === 'manager' && <th scope="col">Actions</th>}</tr></thead>
-        <tbody>{visible.items.map(event => <tr key={event.eventId} className={panelEvent?.eventId === event.eventId ? s.selectedRow : undefined}>
+        <caption className={s.srOnly}>Operational event history</caption><thead><tr><th scope="col">Event</th><th scope="col">Zone / camera</th><th scope="col">Priority / status</th><th scope="col">Detected</th><th scope="col">Cleared</th><th scope="col">Linked tasks</th></tr></thead>
+        <tbody>{visible.items.map(event => <tr key={event.eventId}>
           <th scope="row"><Link to={`${base}/${encodeURIComponent(event.eventId)}${search ? `?${search}` : ''}`}>{event.eventTypeName}</Link><p className={s.note}>{event.sourceCode}</p></th>
           <td>{event.zoneName}<p className={s.note}>{event.cameraCode}</p></td><td><Badges event={event} /></td><td>{date(event.detectedAt)}</td><td>{date(event.clearedAt)}</td><td>{event.taskCount}</td>
-          {workspace === 'manager' && <td>{event.status === 'ACTIVE' && <Button variant="secondary"
-            aria-label={`AI recommendation for ${event.sourceCode}`} aria-expanded={panelEvent?.eventId === event.eventId}
-            aria-controls={panelEvent ? 'event-recommendation-panel' : undefined}
-            onClick={click => { panelTrigger.current = click.currentTarget; setSelected(event); }}>AI recommendation</Button>}</td>}
+
         </tr>)}</tbody>
       </table></div>}
       <div className={s.pagination}><span className={s.note}>Page {visible.page}{visible.page <= pageCount ? ` of ${pageCount}` : ' · no rows'} · {visible.items.length} shown</span><div><Button variant="secondary" disabled={visible.page <= 1} onClick={() => apply({ ...query, page: visible.page - 1 })}>Previous</Button><Button variant="secondary" disabled={visible.page >= pageCount} onClick={() => apply({ ...query, page: visible.page + 1 })}>Next</Button></div></div>
     </Card>}
   </div>
-    {panelEvent && <EventRecommendationPanel key={panelEvent.eventId} event={panelEvent} onClose={closePanel} />}
   </div></Layout>;
 }
 
@@ -121,7 +108,6 @@ export function OperationalEventDetail({ workspace = 'operator' }: { workspace?:
       <Card><div className={s.heading}><div><h2>{event.eventTypeName}</h2><p>{event.sourceCode}</p></div><Badges event={event} /></div>
         <dl className={s.facts}><div><dt>Zone</dt><dd>{event.zoneName}</dd></div><div><dt>Camera</dt><dd>{workspace === 'operator' ? <Link to={`/operator/cameras/${encodeURIComponent(event.cameraId)}`}>{event.cameraName} · {event.cameraCode}</Link> : `${event.cameraName} · ${event.cameraCode}`}</dd></div><div><dt>Latest recorded metric</dt><dd>{event.metricValue.toLocaleString(undefined, { maximumFractionDigits: 4 })} <span className={s.note}>({event.measurementType === 'CROWD_DENSITY' ? 'people/m²' : event.measurementType === 'UNAVAILABLE' ? 'unit unavailable' : event.measurementType})</span></dd></div><div><dt>Event type</dt><dd>{event.eventTypeCode}</dd></div></dl>
       </Card>
-      {workspace === 'manager' && event.status === 'ACTIVE' && <GenerateFromEvent key={event.eventId} eventId={event.eventId} />}
       <Card><h3>Timeline · Vietnam time</h3><dl className={s.facts}><div><dt>Detected</dt><dd>{date(event.detectedAt)}</dd></div><div><dt>Last observed</dt><dd>{date(event.lastObservedAt)}</dd></div><div><dt>Cleared</dt><dd>{date(event.clearedAt)}</dd></div><div><dt>Last updated</dt><dd>{date(event.updatedAt)}</dd></div></dl></Card>
       <Card><h3>Linked tasks · {event.taskCount}</h3>{visible.tasks.length === 0 ? <p className={s.empty}>No linked tasks.</p> : <div className={s.tableWrap}><table className={s.table}><thead><tr><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Assignee</th><th scope="col">Created</th></tr></thead><tbody>{visible.tasks.map(task => <tr key={task.taskId}><th scope="row">{workspace === 'operator' ? <Link to={`/operator/tasks/${encodeURIComponent(task.taskId)}`} state={returnTo ? { recommendationReturn: returnTo } : undefined}>{task.title}</Link> : task.title}</th><td>{task.status}</td><td>{task.assigneeName || 'Unassigned'}</td><td>{date(task.createdAt)}</td></tr>)}</tbody></table></div>}{visible.hasMoreTasks && <p className={s.note}>Showing the 100 most recent linked tasks.</p>}</Card>
     </>}
