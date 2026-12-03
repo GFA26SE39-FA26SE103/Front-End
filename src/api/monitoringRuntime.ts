@@ -42,3 +42,9 @@ export const getCameraIncidents = (cameraId: string, query: IncidentFeedQuery = 
   for (const [key, value] of Object.entries(query)) if (value !== undefined) params.set(key, String(value));
   return apiFetch<IncidentFeed>(`${path(cameraId)}/incidents${params.size ? '?' + params : ''}`, { signal });
 };
+
+/** Runtime switch for the Fallen Person AI across every monitored Zone; the pose model runs only while it is on. */
+export type FallDetectionStatus = { enabled: boolean };
+export const getFallDetection = (signal?: AbortSignal) => apiFetch<FallDetectionStatus>('/api/monitoring/fall-detection', { signal });
+export const setFallDetection = (enabled: boolean) =>
+  apiFetch<FallDetectionStatus>('/api/monitoring/fall-detection', { method: 'PUT', body: JSON.stringify({ enabled }) });

@@ -2,11 +2,11 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { dismissIncident, listIncidents, type IncidentRow } from '../../api/incidents';
+import { dismissIncident, getIncidentEvidence, listIncidents, type IncidentRow } from '../../api/incidents';
 import { saveSession } from '../../auth/session';
 import { mockNativeDialogs } from '../../test/dialog';
 import OperatorIncidents from './OperatorIncidents';
-vi.mock('../../api/incidents', () => ({ listIncidents: vi.fn(), dismissIncident: vi.fn() }));
+vi.mock('../../api/incidents', () => ({ listIncidents: vi.fn(), dismissIncident: vi.fn(), getIncidentEvidence: vi.fn(), AI_DETECTION: 'AI_DETECTION' }));
 mockNativeDialogs();
 
 const open: IncidentRow = {
@@ -16,6 +16,13 @@ const open: IncidentRow = {
   mandatoryTasks: 2, verifiedMandatoryTasks: 1, tasks: [{ taskId: 'task-1', title: 'Clean spill', status: 'VERIFIED', isMandatory: true, verificationMode: 'MANUAL', assigneeName: 'Linh', verifiedAt: null, taskTypeCode: 'TT-12', isMitigation: true }],
 };
 const closed: IncidentRow = { ...open, incidentId: 'inc-2', title: 'Old spill', status: 'CLOSED', statusReason: 'ALL_MANDATORY_TASKS_VERIFIED', closedAt: '2026-11-11T02:00:00Z', isOpen: false, verifiedMandatoryTasks: 2, mitigatedAt: null, tasks: [] };
+
+const fallen: IncidentRow = {
+  ...open, incidentId: 'inc-3', title: 'Fallen person — Beverage Aisle', sourceType: 'AI_DETECTION', incidentTypeCode: 'FALLEN_PERSON', incidentTypeName: 'Fallen Person',
+  zoneName: 'Beverage Aisle', mitigatedAt: null, mandatoryTasks: 1, verifiedMandatoryTasks: 0,
+  tasks: [{ taskId: 'task-16', title: 'Respond to Fallen Person', status: 'OFFERED', isMandatory: true, verificationMode: 'MANUAL', assigneeName: null, verifiedAt: null, taskTypeCode: 'TT-16', isMitigation: true }],
+  detection: { cameraId: 'cam-7', cameraName: 'Aisle Cam', detectedAt: '2026-12-03T02:00:00Z', lastObservedAt: '2026-12-03T02:01:00Z', endedAt: null, confidence: 0.87, method: 'POSE', hasEvidence: true },
+};
 
 describe('Operator incident board', () => {
   beforeEach(() => {
@@ -51,5 +58,22 @@ describe('Operator incident board', () => {
     await user.click(dialog.getByRole('button', { name: 'Dismiss incident' }));
     await waitFor(() => expect(dismissIncident).toHaveBeenCalledWith('inc-1', 'Duplicate report'));
     expect(await screen.findByText(/dismissed. The reason is recorded/)).toBeInTheDocument();
+  });
+
+  it('shows the camera source of an AI fall incident and opens its evidence frame', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listIncidents).mockResolvedValue([fallen]);
+    vi.mocked(getIncidentEvidence).mockResolvedValue(new Blob(['jpeg'], { type: 'image/jpeg' }));
+    URL.createObjectURL = vi.fn(() => 'blob:evidence');
+    URL.revokeObjectURL = vi.fn();
+    render(<MemoryRouter><OperatorIncidents /></MemoryRouter>);
+    const row = await screen.findByRole('row', { name: /Fallen person/ });
+    expect(within(row).getByText('AI detection')).toBeInTheDocument();
+    expect(within(row).getByRole('link', { name: 'Aisle Cam' })).toHaveAttribute('href', '/operator/cameras/cam-7');
+    expect(within(row).getByText(/mandatory · mitigation/)).toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: 'View evidence' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(await dialog.findByRole('img', { name: 'Fall detection frame' })).toHaveAttribute('src', 'blob:evidence');
+    expect(getIncidentEvidence).toHaveBeenCalledWith('inc-3', expect.any(AbortSignal));
   });
 });

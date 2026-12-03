@@ -26,6 +26,7 @@ import {
 import s from './OperatorCameraLive.module.css';
 import { monitoringStatus, useCameraMonitoring } from './useCameraMonitoring';
 import { CameraMonitoringPanel } from './CameraMonitoringPanel';
+import { FallDetectionToggle } from './FallDetectionToggle';
 
 // Same fallback colour as the Admin ROI editor, so a zone looks the same in both places.
 const ROI_COLOR = '#3B82F6';
@@ -184,6 +185,7 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
             </Button>
             <Button variant="secondary" disabled={restartingAi} onClick={() => setReplayId((id) => (id ?? 0) + 1)}>Watch recording</Button>
           </>}
+          {workspace === 'operator' && <FallDetectionToggle />}
           <span className={s.controlNote}>{showReplay ? 'Recorded video playback' : 'Frames are tracked by YOLO + ByteTrack.'}</span>
           <Link className={s.back} to={floorLink}>Back to floor map</Link>
         </div>

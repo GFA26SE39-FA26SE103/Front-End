@@ -5,12 +5,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCamera, listCameraMappings, listCameras, prepareCameraPlayback } from '../../api/cameras';
 import { listCheckoutCounters, listCounterCheckoutMappings } from '../../api/checkout';
 import { getFloorMap, listFloors, listSupermarkets, listZones } from '../../api/floors';
-import { getCameraMonitoringRuntime, replayRecordedMonitoring } from '../../api/monitoringRuntime';
+import { getCameraMonitoringRuntime, getFallDetection, replayRecordedMonitoring, setFallDetection } from '../../api/monitoringRuntime';
 import OperatorCameraLive from './OperatorCameraLive';
 vi.mock('../../api/operationalEvents', () => ({ listOperationalEvents: vi.fn().mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 100, generatedAt: '', timeZone: '' }) }));
 vi.mock('../../api/monitoringRuntime', () => ({
   getCameraMonitoringRuntime: vi.fn(),
   replayRecordedMonitoring: vi.fn(),
+  getFallDetection: vi.fn(async () => ({ enabled: false })),
+  setFallDetection: vi.fn(async (enabled: boolean) => ({ enabled })),
   getCameraIncidents: vi.fn(async () => ({ items: [], hasMore: false, nextCreatedAt: null, nextIncidentId: null })),
 }));
 
@@ -214,6 +216,19 @@ describe('OperatorCameraLive', () => {
     await user.click(within(switcher).getByRole('link', { name: /CAM-01/ }));
     expect(await screen.findByRole('heading', { name: /^CAM-01/ })).toBeInTheDocument();
     expect(screen.getByTestId('annotated-preview')).toHaveTextContent('cam-1:on');
+  });
+
+  it('lets the Operator switch fall detection on for a demo and off again', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const toggle = await screen.findByRole('button', { name: 'Fall detection: Off' });
+    expect(getFallDetection).toHaveBeenCalled();
+    await user.click(toggle);
+    expect(await screen.findByRole('button', { name: 'Fall detection: On' })).toHaveAttribute('aria-pressed', 'true');
+    expect(setFallDetection).toHaveBeenLastCalledWith(true);
+    await user.click(screen.getByRole('button', { name: 'Fall detection: On' }));
+    expect(await screen.findByRole('button', { name: 'Fall detection: Off' })).toBeInTheDocument();
+    expect(setFallDetection).toHaveBeenLastCalledWith(false);
   });
 
   it('stops and restarts the live view', async () => {
