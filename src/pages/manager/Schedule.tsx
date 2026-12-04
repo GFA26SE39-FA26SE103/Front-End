@@ -11,6 +11,7 @@ import { addDays, clock, dateTime, dayLabel, isoDate, longDayLabel, parseDate, p
 import { DirectSwapDialog } from './DirectSwapDialog';
 import { listStoreZones, shiftHasStarted, type StoreZone } from './planningData';
 import { useLoad } from './useLoad';
+import { AssignmentSuggestionsDialog } from './PlanningTools';
 import s from './manager.module.css';
 
 type Loaded = { schedule: ScheduleView; workShifts: WorkShift[]; zones: StoreZone[] };
@@ -19,7 +20,7 @@ type RosterFilters = { floor: string; onlyGaps: boolean };
 type Editing =
   | (ShiftSlot & { kind: 'assign' | 'roster'; initialZoneId?: string })
   | (ShiftSlot & { kind: 'edit' | 'swap'; assignment: ScheduledShift })
-  | { kind: 'publish' };
+  | { kind: 'publish' | 'suggest' };
 
 const live = (a: ScheduledShift) => a.status !== 'CANCELLED';
 
@@ -116,6 +117,8 @@ export default function Schedule() {
       <span className={s.weekLabel}>{longDayLabel(week)} – {longDayLabel(to)}</span>
       <Button variant="secondary" aria-label="Next week" onClick={() => changeWeek(addDays(week, 7))}>›</Button>
       <Button variant="secondary" onClick={() => changeWeek(weekStart(new Date()))}>This week</Button>
+      {!completed && <Button variant="secondary" disabled={!data || !rows.some(row => row.status === 'ACTIVE')}
+        onClick={() => setEditing({ kind: 'suggest' })}>Suggest assignments</Button>}
       {!completed && <Button disabled={!data || data.schedule.draftCount === 0} onClick={() => setEditing({ kind: 'publish' })}>
         Publish week{data?.schedule.draftCount ? ` (${data.schedule.draftCount})` : ''}
       </Button>}
@@ -217,6 +220,7 @@ export default function Schedule() {
           onClose={() => setEditing(null)}
           onDone={(published, notified) => refresh(`Published ${published} shift${published === 1 ? '' : 's'}; ${notified} staff member${notified === 1 ? ' was' : 's were'} notified.`)} />
       )}
+      {editing?.kind === 'suggest' && <AssignmentSuggestionsDialog week={week} onClose={() => setEditing(null)} onDone={refresh} />}
       {editing?.kind === 'assign' && data && (
         <AssignmentDialog shiftId={editing.shift.shiftId} title={`Assign · ${editing.shift.name} · ${longDayLabel(editing.workDate)}`}
           workDate={editing.workDate} zones={data.zones} coverage={coverageForEditing} initialZoneId={editing.initialZoneId}

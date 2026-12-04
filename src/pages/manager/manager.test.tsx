@@ -193,6 +193,76 @@ describe('Manager console', () => {
     expect(notice).not.toHaveTextContent('Staff assignments');
   });
 
+  it('previews period weeks before creating shifts and invalidates the preview when the period changes', async () => {
+    routes['GET /api/shifts'] = () => json([morning, evening]);
+    routes['POST /api/shifts/period/preview'] = () => json({ from: '2027-01-01', to: '2027-01-31',
+      sourceShifts: [morning, evening], fingerprint: 'period-reviewed', weeks: [
+        { weekStart: '2026-12-28', action: 'SKIP', reason: 'Already has Work Shifts' },
+        { weekStart: '2027-01-04', action: 'CREATE', reason: null },
+      ] });
+    routes['POST /api/shifts/period/apply'] = () => json({ createdWeeks: 1, createdShifts: 2, skippedWeeks: 1 });
+    show('/manager/shifts', <WorkShifts />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Create for a period' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByRole('button', { name: 'Create Work Shifts' })).toBeDisabled();
+    await userEvent.click(dialog.getByRole('button', { name: 'Preview weeks' }));
+    expect(await dialog.findByText('1 week to create')).toBeVisible();
+    expect(dialog.getByText('Already has Work Shifts')).toBeVisible();
+    expect(calls.some(c => c.path === '/api/shifts/period/apply')).toBe(false);
+    await userEvent.selectOptions(dialog.getByLabelText('Period'), 'QUARTER');
+    expect(dialog.getByRole('button', { name: 'Create Work Shifts' })).toBeDisabled();
+    await userEvent.selectOptions(dialog.getByLabelText('Quarter'), '2');
+    await userEvent.click(dialog.getByRole('button', { name: 'Preview weeks' }));
+    await dialog.findByText('1 week to create');
+    await userEvent.click(dialog.getByRole('button', { name: 'Create Work Shifts' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Created 2 Work Shifts across 1 week');
+    expect(calls.find(c => c.path === '/api/shifts/period/apply')?.body).toMatchObject({
+      period: { sourceWeekStart: monday, kind: 'QUARTER', period: 2 }, expectedFingerprint: 'period-reviewed',
+    });
+  });
+
+  it('reviews suggestions and unfilled zones before applying only drafts', async () => {
+    storeRoutes();
+    routes['GET /api/shifts'] = () => json([morning, evening]);
+    routes['GET /api/schedule'] = () => json(scheduleWith());
+    routes['POST /api/schedule/suggestions'] = () => json({ weekStart: monday, fingerprint: 'suggestions-reviewed',
+      assignments: [{ userId: 'u-binh', fullName: 'Nguyễn Bình', specialtyName: 'Floor Staff', shiftId: evening.shiftId,
+        shiftName: 'Evening', workDate: day, zoneId: 'z-b', zoneName: 'Checkout', weeklyHoursAfter: 4 }],
+      gaps: [{ shiftId: morning.shiftId, shiftName: 'Morning', workDate: day, zoneId: 'z-c', zoneName: 'Produce', reason: 'No eligible Staff member is available.' }] });
+    routes['POST /api/schedule/suggestions/apply'] = () => json({ created: 1, remainingGaps: 1 });
+    show('/manager/schedule', <Schedule />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Suggest assignments' }));
+    const dialog = within(screen.getByRole('dialog'));
+    await userEvent.click(dialog.getByRole('button', { name: 'Generate suggestions' }));
+    expect(await dialog.findByText('Nguyễn Bình')).toBeVisible();
+    expect(calls.some(c => c.path === '/api/schedule/suggestions/apply')).toBe(false);
+    await userEvent.click(dialog.getByRole('button', { name: 'Unfilled (1)' }));
+    expect(dialog.getByText('No eligible Staff member is available.')).toBeVisible();
+    await userEvent.click(dialog.getByRole('button', { name: 'Apply as drafts' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Added 1 draft assignment. 1 Zone shift still needs staff.');
+    expect(calls.find(c => c.path === '/api/schedule/suggestions/apply')?.body).toEqual({ weekStart: monday, expectedFingerprint: 'suggestions-reviewed' });
+    expect(calls.some(c => c.path === '/api/schedule/publish')).toBe(false);
+  });
+
+  it('requires a new suggestion preview after a concurrent schedule change', async () => {
+    storeRoutes();
+    routes['GET /api/shifts'] = () => json([morning]);
+    routes['GET /api/schedule'] = () => json(scheduleWith());
+    routes['POST /api/schedule/suggestions'] = () => json({ weekStart: monday, fingerprint: 'old', gaps: [], assignments: [
+      { userId: 'u-binh', fullName: 'Nguyễn Bình', specialtyName: 'Floor Staff', shiftId: morning.shiftId, shiftName: 'Morning', workDate: day, zoneId: 'z-c', zoneName: 'Produce', weeklyHoursAfter: 4 },
+    ] });
+    routes['POST /api/schedule/suggestions/apply'] = () => problemJson(409, 'PLANNING_PREVIEW_CHANGED', 'Planning data changed. Generate a new preview before applying.');
+    show('/manager/schedule', <Schedule />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Suggest assignments' }));
+    const dialog = within(screen.getByRole('dialog'));
+    await userEvent.click(dialog.getByRole('button', { name: 'Generate suggestions' }));
+    await dialog.findByText('Nguyễn Bình');
+    await userEvent.click(dialog.getByRole('button', { name: 'Apply as drafts' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Planning data changed');
+    expect(dialog.getByRole('button', { name: 'Apply as drafts' })).toBeDisabled();
+    expect(dialog.getByRole('button', { name: 'Generate suggestions' })).toBeEnabled();
+  });
+
   it('shows the actual check-in time and marks only late arrivals in the roster and details', async () => {
     storeRoutes();
     const schedule = scheduleWith();

@@ -6,6 +6,7 @@ import { Badge, Button, Card, CardHeader, Select } from '../../components/ui';
 import { addDays, clock, longDayLabel, problem, weekStart } from './dates';
 import { ALLOWED_HOURS, shiftHours } from './planningData';
 import { useLoad } from './useLoad';
+import { WorkShiftPeriodDialog } from './PlanningTools';
 import s from './manager.module.css';
 
 export default function WorkShifts() {
@@ -13,6 +14,7 @@ export default function WorkShifts() {
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
   const [copying, setCopying] = useState(false);
+  const [periodOpen, setPeriodOpen] = useState(false);
   const [editing, setEditing] = useState<WorkShift | 'new' | null>(null);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
   const [reload, setReload] = useState(0);
@@ -42,6 +44,7 @@ export default function WorkShifts() {
       <span className={s.weekLabel}>{longDayLabel(week)} – {longDayLabel(to)}</span>
       <Button variant="secondary" aria-label="Next week" onClick={() => setWeek(addDays(week, 7))}>›</Button>
       <Button variant="secondary" onClick={() => setWeek(weekStart(new Date()))}>This week</Button>
+      <Button variant="secondary" onClick={() => setPeriodOpen(true)}>Create for a period</Button>
       <Button onClick={() => setEditing('new')}>New Work Shift</Button>
     </div>
   );
@@ -95,6 +98,8 @@ export default function WorkShifts() {
         <WorkShiftDialog workShift={editing === 'new' ? null : editing} week={week} onClose={() => setEditing(null)}
           onDone={(message) => { setEditing(null); setNotice(message); setReload((n) => n + 1); }} />
       )}
+      {periodOpen && <WorkShiftPeriodDialog sourceWeek={week} onClose={() => setPeriodOpen(false)}
+        onDone={message => { setPeriodOpen(false); setNotice(message); setReload(n => n + 1); }} />}
     </ManagerLayout>
   );
 }

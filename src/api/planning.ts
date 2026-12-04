@@ -62,6 +62,21 @@ export const updateWorkShift = (shiftId: string, request: UpdateWorkShiftRequest
 export const copyWorkShiftWeek = (sourceWeekStart: string, targetWeekStart: string) =>
   post<WorkShift[]>('/api/shifts/copy-week', { sourceWeekStart, targetWeekStart });
 
+export type WorkShiftPeriodRequest = { sourceWeekStart: string; kind: 'MONTH' | 'QUARTER'; year: number; period: number };
+export type WorkShiftPeriodPreview = { from: string; to: string; sourceShifts: WorkShift[];
+  weeks: { weekStart: string; action: 'CREATE' | 'SKIP'; reason: string | null }[]; fingerprint: string };
+export const previewWorkShiftPeriod = (request: WorkShiftPeriodRequest) => post<WorkShiftPeriodPreview>('/api/shifts/period/preview', request);
+export const applyWorkShiftPeriod = (period: WorkShiftPeriodRequest, expectedFingerprint: string) =>
+  post<{ createdWeeks: number; createdShifts: number; skippedWeeks: number }>('/api/shifts/period/apply', { period, expectedFingerprint });
+
+export type AssignmentSuggestions = { weekStart: string; fingerprint: string;
+  assignments: { userId: string; fullName: string; specialtyName: string; shiftId: string; shiftName: string; workDate: string;
+    zoneId: string; zoneName: string; weeklyHoursAfter: number }[];
+  gaps: { shiftId: string; shiftName: string; workDate: string; zoneId: string; zoneName: string; reason: string }[] };
+export const suggestAssignments = (weekStart: string) => post<AssignmentSuggestions>('/api/schedule/suggestions', { weekStart });
+export const applyAssignmentSuggestions = (weekStart: string, expectedFingerprint: string) =>
+  post<{ created: number; remainingGaps: number }>('/api/schedule/suggestions/apply', { weekStart, expectedFingerprint });
+
 export const getSchedule = (from: string, to: string, signal?: AbortSignal) =>
   apiFetch<ScheduleView>(`/api/schedule?from=${from}&to=${to}`, { signal });
 export const getStaffOptions = (shiftId: string, workDate: string, replacingAssignmentId?: string, signal?: AbortSignal) =>
