@@ -6,7 +6,7 @@ import { saveSession } from '../../auth/session';
 import type { ScheduleView, WorkShift, StaffOption, SwapRequest } from '../../api/planning';
 import { mockNativeDialogs } from '../../test/dialog';
 import { addDays, isoDate, weekStart } from './dates';
-import { shiftHasStarted, shiftHours } from './planningData';
+import { assignmentDeadline, assignmentWindowClosed, shiftHasStarted, shiftHours } from './planningData';
 import Schedule from './Schedule';
 import WorkShifts from './WorkShifts';
 import { SwapRequestDetail, SwapRequests } from './SwapRequests';
@@ -72,6 +72,35 @@ describe('Manager console', () => {
     routes = {};
     saveSession({ accessToken: 'manager-token', expiresAt: '2099-01-01T00:00:00Z', user: manager }, true);
     serve();
+  });
+
+  it('uses the store timezone and locks assignments exactly at the 24-hour cutoff', () => {
+    expect(assignmentDeadline('2026-12-10', '10:00')).toBe('2026-12-09T03:00:00.000Z');
+    expect(assignmentWindowClosed('2026-12-10', '10:00', new Date('2026-12-09T02:59:59Z'))).toBe(false);
+    expect(assignmentWindowClosed('2026-12-10', '10:00', new Date('2026-12-09T03:00:00Z'))).toBe(true);
+  });
+
+  it('keeps a late future roster readable but prevents assignment and publication', async () => {
+    const schedule = scheduleWith();
+    const cutoff = new Date(`${day}T06:00:00+07:00`).getTime() - 24 * 60 * 60 * 1000;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(cutoff);
+    try {
+      storeRoutes();
+      routes['GET /api/schedule'] = () => json(schedule);
+      routes['GET /api/shifts'] = () => json([morning, evening]);
+      show('/manager/schedule', <Schedule />);
+      await userEvent.click(await screen.findByRole('button', { name: /View roster for Morning/ }));
+      const roster = within(screen.getByRole('dialog'));
+      expect(roster.getByText(/Assignments are locked/)).toBeVisible();
+      expect(roster.queryByRole('button', { name: /Assign staff to/ })).not.toBeInTheDocument();
+      expect(roster.getByRole('button', { name: /Nguyễn An Draft/ })).toBeVisible();
+      await userEvent.click(roster.getByRole('button', { name: 'Close' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Publish week (1)' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('passed the 24-hour deadline');
+      expect(screen.getByRole('button', { name: /^Publish$/ })).toBeDisabled();
+      expect(calls.some(c => c.method === 'POST')).toBe(false);
+    } finally { vi.useRealTimers(); }
   });
 
   it('shows the week with drafts and coverage gaps, and reports a refused publish', async () => {

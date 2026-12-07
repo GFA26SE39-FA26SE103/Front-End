@@ -103,7 +103,7 @@ export function AssignmentSuggestionsDialog({ week, onClose, onDone }: {
   }
   return <Dialog title="Suggest assignments" busy={busy} onClose={onClose} className={t.dialog}>
     <div className={s.form}>
-      <p className={s.note}>{longDayLabel(week)} – {longDayLabel(addDays(week, 6))}. Fill unstaffed Zones in upcoming shifts, keeping existing assignments.</p>
+      <p className={s.note}>{longDayLabel(week)} – {longDayLabel(addDays(week, 6))}. Fill unstaffed Zones before their 24-hour assignment deadline, keeping existing assignments.</p>
       <ul className={t.rules}><li>Suggest Cashiers only for Checkout, with priority there. Other specialties can be suggested for any Zone.</li>
         <li>Within each group, prefer fewer weekly hours. Respect availability, non-overlap, 8 h/day and 48 h/week.</li>
         <li>Review person–Zone suitability. Applying saves drafts; Publish remains a separate step.</li></ul>

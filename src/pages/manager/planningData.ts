@@ -34,6 +34,18 @@ export function shiftHasStarted(workDate: string, startTime: string, now = new D
   return new Date(`${workDate}T${normalizedTime}+07:00`).getTime() <= now.getTime();
 }
 
+export const ASSIGNMENT_NOTICE_MS = 24 * 60 * 60 * 1000;
+
+/** A fixed store-local cutoff, independent of the browser's timezone. */
+export function assignmentDeadline(workDate: string, startTime: string): string {
+  const normalizedTime = startTime.length === 5 ? `${startTime}:00` : startTime;
+  return new Date(Date.parse(`${workDate}T${normalizedTime}+07:00`) - ASSIGNMENT_NOTICE_MS).toISOString();
+}
+
+export function assignmentWindowClosed(workDate: string, startTime: string, now = new Date()): boolean {
+  return now.getTime() >= Date.parse(assignmentDeadline(workDate, startTime));
+}
+
 /** Length in hours of "HH:mm" times; an end at or before the start means the shift ends the next day. */
 export function shiftHours(start: string, end: string): number {
   const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));

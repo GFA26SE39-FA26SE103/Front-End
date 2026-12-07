@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { directShiftChange, getSchedule, type ScheduledShift } from '../../api/planning';
 import { Dialog } from '../../components/Dialog';
 import { Button } from '../../components/ui';
 import { addDays, longDayLabel, problem, range, weekStart } from './dates';
 import { useLoad } from './useLoad';
+import { ASSIGNMENT_NOTICE_MS } from './planningData';
 import s from './manager.module.css';
 
 function shiftLabel(shift: ScheduledShift) {
@@ -25,10 +26,15 @@ export function DirectSwapDialog({ initialWeek, initialAssignmentId, onClose, on
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const end = addDays(week, 6);
   const { data, error: loadError } = useLoad(`${week}|${reload}`, (signal) => getSchedule(week, end, signal));
   const assignments = (data?.assignments ?? [])
-    .filter((shift) => shift.status === 'SCHEDULED' && shift.editable && !shift.checkInAt)
+    .filter((shift) => shift.status === 'SCHEDULED' && shift.editable && !shift.checkInAt && now < Date.parse(shift.startsAt) - ASSIGNMENT_NOTICE_MS)
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt) || a.fullName.localeCompare(b.fullName));
   const source = assignments.find((shift) => shift.shiftAssignmentId === sourceId);
   const targets = source ? assignments.filter((shift) => shift.userId !== source.userId
