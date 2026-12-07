@@ -1,9 +1,14 @@
 dialog.dialog { width: 880px; overflow: hidden; }
 .dialog > div:last-child { min-height: 0; }
-.dialog > div:last-child > :not(.results) { flex-shrink: 0; }
+.dialog > div:first-child, .dialog > div:last-child > :not(.content) { flex-shrink: 0; }
+.content { display: flex; flex-direction: column; gap: 16px; min-height: 0; flex: 1 1 auto; overflow: auto; }
+.content > :not(.results) { flex-shrink: 0; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 24px; padding: 14px 16px; background: var(--color-surface-2); border: 1px solid var(--color-border); border-radius: 8px; font-size: 14px; }
 .summary span, .detail { color: var(--color-text-muted); }
+.exception { margin: 0; border: 1px solid var(--color-danger); color: var(--color-danger-text); font-weight: 600; }
+.exceptionText, .summary .exceptionText { color: var(--color-danger-text); font-weight: 600; }
+.skippedWeek { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips span { padding: 6px 10px; border-radius: 6px; background: var(--color-surface-2); font-size: 12px; }
 .results { min-height: 80px; max-height: 38dvh; flex: 1 1 auto; overflow: auto; border: 1px solid var(--color-border); border-radius: 8px; }

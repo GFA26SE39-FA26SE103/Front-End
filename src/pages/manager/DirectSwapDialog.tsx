@@ -78,7 +78,7 @@ export function DirectSwapDialog({ initialWeek, initialAssignmentId, onClose, on
         ) : !data ? (
           <p className={s.note} role="status">Loading published shifts…</p>
         ) : initialAssignmentId && !source ? (
-          <p className={s.note}>This shift is no longer available to swap.</p>
+          <p className={s.error} role="alert">This shift is unavailable. Choose one before its 24-hour deadline.</p>
         ) : (
           <>
             {initialAssignmentId && source ? (
@@ -96,7 +96,7 @@ export function DirectSwapDialog({ initialWeek, initialAssignmentId, onClose, on
                 </select>
               </label>
             )}
-            {!assignments.length && <p className={s.note}>There are no published shifts available to swap this week.</p>}
+            {!assignments.length && <p className={s.error} role="alert">No eligible shifts this week. Choose another week.</p>}
             <label>
               Second shift
               <select value={targetId} disabled={busy || !targets.length} onChange={(event) => { setTargetId(event.target.value); setError(''); }}>
@@ -104,7 +104,7 @@ export function DirectSwapDialog({ initialWeek, initialAssignmentId, onClose, on
                 {targets.map((shift) => <option key={shift.shiftAssignmentId} value={shift.shiftAssignmentId}>{shift.fullName} · {shiftLabel(shift)}</option>)}
               </select>
             </label>
-            {source && targets.length === 0 && <p className={s.note}>There is no other published shift available to swap this week.</p>}
+            {source && targets.length === 0 && <p className={s.error} role="alert">No eligible second shift. Choose another week.</p>}
             {source && target && <p className={s.info}>{source.fullName} takes {shiftLabel(target)}. {target.fullName} takes {shiftLabel(source)}.</p>}
             <label>
               Reason for swap (required)

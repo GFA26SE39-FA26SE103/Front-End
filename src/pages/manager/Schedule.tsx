@@ -293,8 +293,8 @@ function ShiftRosterDialog({ slot, now, people, coverage, activeZoneIds, zones, 
   return (
     <Dialog title={`Roster · ${slot.shift.name} · ${longDayLabel(slot.workDate)}`}
       className={s.rosterDialog} busy={false} onClose={onClose}>
-      <p className={closed ? s.info : s.note}>
-        {closed ? 'Assignments are locked. Assign, publish and changes close 24 hours before this shift.' : 'Assignment deadline:'}{' '}
+      <p className={closed ? s.error : s.note} role={closed ? 'alert' : undefined}>
+        {closed ? 'Assignments are locked. Deadline:' : 'Assignment deadline:'}{' '}
         {dateTime(assignmentDeadline(slot.workDate, slot.shift.startTime))}
       </p>
       <div className={s.rosterFilters}>
@@ -372,7 +372,7 @@ function PublishDialog({ from, to, drafts, gaps, lateDrafts, onClose, onDone }: 
         {drafts === 1 ? '1 draft shift' : `${drafts} draft shifts`} from {longDayLabel(from)} to {longDayLabel(to)} {drafts === 1 ? 'becomes' : 'become'} visible to Staff, and each Staff member gets a notification.
         Publish must be completed 24 hours before each shift. Shifts that already started stay as drafts.
       </p>
-      {lateDrafts > 0 && <p className={s.error} role="alert">{lateDrafts} draft assignment{lateDrafts === 1 ? ' has' : 's have'} passed the 24-hour deadline. This week cannot be published while it contains these future drafts; no assignments will be published.</p>}
+      {lateDrafts > 0 && <p className={s.error} role="alert">{lateDrafts} draft assignment{lateDrafts === 1 ? ' has' : 's have'} passed the 24-hour deadline. Publish blocked.</p>}
       {gaps > 0 && <p className={s.error}>{gaps} zone shift{gaps === 1 ? ' is' : 's are'} below the minimum staff. The server refuses to publish until they are covered.</p>}
       {error && <p className={s.error} role="alert">{error}</p>}
       <div className={s.formActions}>
@@ -469,7 +469,7 @@ function AssignmentDialog({ shiftId, workDate, title, now, deadline, zones, cove
 
   if (locked && !assignment) {
     return <Dialog title={title} busy={false} onClose={onClose}>
-      <p className={s.info}>The assignment deadline has passed. Assign, publish and changes must be completed 24 hours before the shift.</p>
+      <p className={s.error} role="alert">Assignment deadline passed (24 hours before Shift start).</p>
       <div className={s.formActions}><Button variant="secondary" onClick={onClose}>{backLabel}</Button></div>
     </Dialog>;
   }
@@ -492,8 +492,8 @@ function AssignmentDialog({ shiftId, workDate, title, now, deadline, zones, cove
             </>
           )}
         </dl>
-        {deadlinePassed && <p className={s.info}>The assignment deadline has passed. Assign, publish and changes must be completed 24 hours before the shift.</p>}
-        {assignment.pendingSwapRequestId && <p className={s.info}>A shift change request is pending for this assignment. Resolve it before editing.</p>}
+        {deadlinePassed && <p className={s.error} role="alert">Assignment deadline passed (24 hours before Shift start).</p>}
+        {assignment.pendingSwapRequestId && <p className={s.error} role="alert">A shift change request is pending for this assignment. Resolve it before editing.</p>}
         {assignment.pendingSwapRequestId && <Link className={s.back} to={`/manager/swaps/${assignment.pendingSwapRequestId}`}>Open request</Link>}
         <div className={s.formActions}><Button variant="secondary" onClick={onClose}>{backLabel}</Button></div>
       </Dialog>

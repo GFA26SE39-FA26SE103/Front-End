@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -248,6 +248,50 @@ describe('Manager console', () => {
     expect(calls.find(c => c.path === '/api/shifts/period/apply')?.body).toMatchObject({
       period: { sourceWeekStart: monday, kind: 'QUARTER', period: 2 }, expectedFingerprint: 'period-reviewed',
     });
+  });
+
+  it.each(['MONTH', 'QUARTER'] as const)('explains a past %s and prevents creating any shifts', async (period) => {
+    routes['GET /api/shifts'] = () => json([morning, evening]);
+    routes['POST /api/shifts/period/preview'] = () => json({ from: '2026-02-01', to: '2026-02-28',
+      sourceShifts: [morning, evening], fingerprint: 'past-period', weeks: [
+        { weekStart: '2026-02-02', action: 'SKIP', reason: 'Week has ended' },
+        { weekStart: '2026-02-09', action: 'SKIP', reason: 'Week has ended' },
+      ] });
+    show('/manager/shifts', <WorkShifts />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Create for a period' }));
+    const dialog = within(screen.getByRole('dialog'));
+    if (period === 'MONTH') fireEvent.change(dialog.getByLabelText('Month'), { target: { value: '2026-02' } });
+    else {
+      await userEvent.selectOptions(dialog.getByLabelText('Period'), 'QUARTER');
+      await userEvent.selectOptions(dialog.getByLabelText('Quarter'), '1');
+    }
+    await userEvent.click(dialog.getByRole('button', { name: 'Preview weeks' }));
+    const alert = await dialog.findByRole('alert');
+    expect(alert).toHaveTextContent('This period has ended. Choose a current or future period.');
+    expect(dialog.queryByText('0 weeks to create')).not.toBeInTheDocument();
+    expect(dialog.queryByRole('table')).not.toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: 'Create Work Shifts' })).toBeDisabled();
+    expect(calls.some(c => c.path === '/api/shifts/period/apply')).toBe(false);
+    await userEvent.selectOptions(dialog.getByLabelText('Period'), period === 'MONTH' ? 'QUARTER' : 'MONTH');
+    expect(dialog.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('distinguishes occupied and source weeks from a past-period error', async () => {
+    routes['GET /api/shifts'] = () => json([morning, evening]);
+    routes['POST /api/shifts/period/preview'] = () => json({ from: '2027-01-01', to: '2027-01-31',
+      sourceShifts: [morning], fingerprint: 'occupied-period', weeks: [
+        { weekStart: '2027-01-04', action: 'SKIP', reason: 'Source week' },
+        { weekStart: '2027-01-11', action: 'SKIP', reason: 'Already has Work Shifts' },
+      ] });
+    show('/manager/shifts', <WorkShifts />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Create for a period' }));
+    const dialog = within(screen.getByRole('dialog'));
+    await userEvent.click(dialog.getByRole('button', { name: 'Preview weeks' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('No new weeks to create. Choose another period.');
+    expect(dialog.getByText('Already has Work Shifts')).toBeVisible();
+    expect(within(dialog.getByRole('table')).getByText('Source week')).toBeVisible();
+    expect(dialog.queryByText('This period has ended. Choose a current or future period.')).not.toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: 'Create Work Shifts' })).toBeDisabled();
   });
 
   it('reviews suggestions and unfilled zones before applying only drafts', async () => {

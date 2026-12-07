@@ -24,9 +24,9 @@ const STATUS: Record<string, { label: string; tone: 'success' | 'warning' | 'dan
   PENDING_MANAGER: { label: 'Pending approval', tone: 'warning' },
   APPROVED: { label: 'Approved', tone: 'success' },
   REJECTED: { label: 'Rejected', tone: 'danger' },
-  DECLINED_BY_PEER: { label: 'Declined by colleague', tone: 'neutral' },
+  DECLINED_BY_PEER: { label: 'Declined by colleague', tone: 'danger' },
   CANCELLED: { label: 'Cancelled', tone: 'neutral' },
-  EXPIRED: { label: 'Expired', tone: 'neutral' },
+  EXPIRED: { label: 'Expired', tone: 'danger' },
 };
 const REASONS: Record<string, string> = { PERSONAL: 'Personal matter', HEALTH: 'Health', STUDY: 'Study or exam', OTHER: 'Other' };
 const CHECK_NAMES: Record<string, string> = {
@@ -304,8 +304,9 @@ export function SwapRequestDetail() {
                     </div>
                   </form>
                 ) : (
-                  <p className={s.note}>
-                    {r.decidedAt ? `Decided ${dateTime(r.decidedAt)}${r.decidedBy ? ` by ${r.decidedBy.fullName}` : ''}${r.decisionNote ? `: “${r.decisionNote}”` : '.'}`
+                  <p className={['EXPIRED', 'REJECTED', 'DECLINED_BY_PEER'].includes(r.status) ? s.error : s.note}>
+                    {r.status === 'EXPIRED' ? 'Request expired at the 24-hour deadline. Schedule unchanged.'
+                      : r.decidedAt ? `Decided ${dateTime(r.decidedAt)}${r.decidedBy ? ` by ${r.decidedBy.fullName}` : ''}${r.decisionNote ? `: “${r.decisionNote}”` : '.'}`
                       : r.cancelledAt ? `Cancelled ${dateTime(r.cancelledAt)}${r.cancelledBy ? ` by ${r.cancelledBy.fullName}` : ''}${r.cancellationReason ? `: “${r.cancellationReason}”` : '.'}`
                       : r.status === 'PENDING_PEER' ? `Waiting for ${r.target?.fullName ?? 'the colleague'} to answer. You decide after they accept.`
                       : 'This request is closed. Nothing to decide.'}

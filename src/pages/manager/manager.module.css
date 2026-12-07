@@ -11,7 +11,7 @@
 .weekGridWrap .grid { height: 100%; }
 .weekPlan .grid td { padding-top: 14px; padding-bottom: 14px; vertical-align: middle; }
 .weekPlan .slotSummary { min-height: 108px; justify-content: center; gap: 9px; padding: 12px 10px; }
-.staffingNotice { display: inline-flex; align-items: center; gap: 16px; margin: 0 0 14px; padding: 5px 0; font-size: 13px; font-weight: 600; color: var(--color-warning-text); text-align: left; }
+.staffingNotice { display: inline-flex; align-items: center; gap: 16px; margin: 0 0 14px; padding: 5px 0; font-size: 13px; font-weight: 600; color: var(--color-danger-text); text-align: left; }
 .staffingNotice span { font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 .staffingNotice:hover span { text-decoration-thickness: 2px; }
 .completedWeek { border-style: dashed; }
@@ -22,7 +22,7 @@
 .rosterFilters > label { display: flex; flex-direction: column; gap: 6px; color: var(--color-text-muted); font-size: 12px; }
 .rosterFilters select { min-height: 36px; padding: 7px 10px; border: 1px solid var(--color-border); border-radius: 7px; background: var(--color-surface); color: var(--color-text); font: inherit; }
 .rosterFilters > .checkRow { flex-direction: row; align-items: center; min-height: 36px; }
-.coveragePending { color: var(--color-warning); font-size: 11px; }
+.coveragePending { color: var(--color-danger-text); font-size: 11px; }
 .rosterAssign { margin-top: 8px; }
 .actions { display: flex; align-items: center; gap: 8px; }
 .weekLabel { min-width: 150px; text-align: center; font-size: 12px; font-weight: 600; }

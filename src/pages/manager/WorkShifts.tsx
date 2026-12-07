@@ -150,8 +150,8 @@ function WorkShiftDialog({ workShift, week, onClose, onDone }: { workShift: Work
         </div>
         <p className={lengthOk ? s.note : s.error}>
           {hours} hours{end <= start ? ', ends the next day' : ''}. {lengthOk ? '' : 'Active shifts must last exactly 4 hours.'}
-          {timesLocked ? ' Times are locked because Staff are already assigned to this Work Shift for this week.' : ''}
         </p>
+        {timesLocked && <p className={s.error} role="alert">Shift times are locked while Staff are assigned.</p>}
         {workShift && (
           <label className={s.checkRow}>
             <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} disabled={busy} />
