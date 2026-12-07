@@ -115,10 +115,15 @@ export function AssignmentSuggestionsDialog({ week, onClose, onDone }: {
   return <Dialog title="Suggest assignments" busy={busy} onClose={onClose} className={t.dialog}>
     <div className={s.form}>
       <div className={t.content}>
-      <p className={s.note}>{longDayLabel(week)} – {longDayLabel(addDays(week, 6))}. Fill unstaffed Zones before their 24-hour assignment deadline, keeping existing assignments.</p>
-      <ul className={t.rules}><li>Suggest Cashiers only for Checkout, with priority there. Other specialties can be suggested for any Zone.</li>
-        <li>Within each group, prefer fewer weekly hours. Respect availability, non-overlap, 8 h/day and 48 h/week.</li>
-        <li>Review person–Zone suitability. Applying saves drafts; Publish remains a separate step.</li></ul>
+      <p className={s.note}>{longDayLabel(week)} – {longDayLabel(addDays(week, 6))}. Review suggestions before applying as drafts.</p>
+      <details className={t.ruleDetails}>
+        <summary>Scheduling rules</summary>
+        <ul className={t.rules}>
+          <li>Cashiers: Checkout only, with priority there. Other specialties: any Zone.</li>
+          <li>Prefer fewer weekly hours. No overlap or leave; max 8 h/day and 48 h/week.</li>
+          <li>Keep existing assignments. Plan before the 24-hour deadline; Publish separately.</li>
+        </ul>
+      </details>
       <Button variant="secondary" disabled={busy} onClick={() => void generate()}>{busy && !preview ? 'Preparing…' : preview ? 'Regenerate suggestions' : 'Generate suggestions'}</Button>
       {preview && <>
         <div className={t.summary}><strong>{preview.assignments.length} proposed assignments</strong><span className={preview.gaps.length > 0 ? t.exceptionText : undefined}>{preview.gaps.length} Zone shifts still need staff</span></div>

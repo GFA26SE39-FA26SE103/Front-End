@@ -301,7 +301,7 @@ describe('Manager console', () => {
     routes['POST /api/schedule/suggestions'] = () => json({ weekStart: monday, fingerprint: 'suggestions-reviewed',
       assignments: [{ userId: 'u-binh', fullName: 'Nguyễn Bình', specialtyName: 'Floor Staff', shiftId: evening.shiftId,
         shiftName: 'Evening', workDate: day, zoneId: 'z-b', zoneName: 'Checkout', weeklyHoursAfter: 4 }],
-      gaps: [{ shiftId: morning.shiftId, shiftName: 'Morning', workDate: day, zoneId: 'z-c', zoneName: 'Produce', reason: 'No eligible Staff member is available.' }] });
+      gaps: [{ shiftId: morning.shiftId, shiftName: 'Morning', workDate: day, zoneId: 'z-c', zoneName: 'Produce', reason: '8 h/day limit; Shift overlap' }] });
     routes['POST /api/schedule/suggestions/apply'] = () => json({ created: 1, remainingGaps: 1 });
     show('/manager/schedule', <Schedule />);
     await userEvent.click(await screen.findByRole('button', { name: 'Suggest assignments' }));
@@ -310,7 +310,7 @@ describe('Manager console', () => {
     expect(await dialog.findByText('Nguyễn Bình')).toBeVisible();
     expect(calls.some(c => c.path === '/api/schedule/suggestions/apply')).toBe(false);
     await userEvent.click(dialog.getByRole('button', { name: 'Unfilled (1)' }));
-    expect(dialog.getByText('No eligible Staff member is available.')).toBeVisible();
+    expect(dialog.getByText('8 h/day limit; Shift overlap')).toBeVisible();
     await userEvent.click(dialog.getByRole('button', { name: 'Apply as drafts' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Added 1 draft assignment. 1 Zone shift still needs staff.');
     expect(calls.find(c => c.path === '/api/schedule/suggestions/apply')?.body).toEqual({ weekStart: monday, expectedFingerprint: 'suggestions-reviewed' });
