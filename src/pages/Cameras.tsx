@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   enableCameraConnection,
@@ -16,6 +16,7 @@ import {
   type ZoneRecord,
 } from '../api/cameras';
 import { ApiError } from '../api/client';
+import { CAMERA_HEALTH_POLL_MS, checkCameraHealth } from '../api/setup';
 import { AdminLayout } from '../components/AdminLayout';
 import { AnnotatedPreview } from '../components/AnnotatedPreview';
 import { CameraLivePreview, type CameraLiveViewState } from '../components/CameraLivePreview';
@@ -90,6 +91,14 @@ export default function Cameras() {
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
   const [lifecycleError, setLifecycleError] = useState('');
   const [moreActionsOpen, setMoreActionsOpen] = useState(false);
+  const previewHealthCheck = useRef<{ cameraId: string; controller: AbortController } | null>(null);
+  const healthRevision = useRef(0);
+
+  useEffect(() => {
+    previewHealthCheck.current?.controller.abort();
+    previewHealthCheck.current = null;
+    return () => { previewHealthCheck.current?.controller.abort(); };
+  }, [selected]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -129,9 +138,10 @@ export default function Cameras() {
       if (document.hidden || inFlight) return;
       inFlight = true;
       controller = new AbortController();
+      const revision = healthRevision.current;
       try {
         const groups = await Promise.all(floors.map((floor) => listCameras(floor.id, controller!.signal)));
-        if (disposed || controller.signal.aborted) return;
+        if (disposed || controller.signal.aborted || revision !== healthRevision.current) return;
         const records = new Map(groups.flat().map((record) => [record.cameraId, record]));
         setCameras((current) => current.map((item) => {
           const record = records.get(item.id);
@@ -143,7 +153,7 @@ export default function Cameras() {
         inFlight = false;
       }
     };
-    const timer = window.setInterval(() => void refreshHealth(), 15000);
+    const timer = window.setInterval(() => void refreshHealth(), CAMERA_HEALTH_POLL_MS);
     return () => {
       disposed = true;
       controller?.abort();
@@ -300,14 +310,32 @@ export default function Cameras() {
     }
   };
 
+  const refreshPreviewHealth = async (cameraId: string) => {
+    if (previewHealthCheck.current?.cameraId === cameraId) return;
+    const controller = new AbortController();
+    previewHealthCheck.current = { cameraId, controller };
+    try {
+      const health = await checkCameraHealth(cameraId, controller.signal);
+      if (controller.signal.aborted) return;
+      healthRevision.current++;
+      setCameras(current => current.map(item => item.id === cameraId
+        ? updateView(item, { ...item.record, healthStatus: health.connectionStatus, lastSeenAt: health.lastSeenAt }) : item));
+    } catch {
+      // Preview availability is separate from health; retain the last authoritative status.
+    }
+  };
+
   const startPreview = async (target: CameraView) => {
     if (target.lifecycleStatus !== 'ACTIVE') return;
+    previewHealthCheck.current?.controller.abort();
+    previewHealthCheck.current = null;
     setPreviewFailures((current) => withoutKey(current, target.id));
     setPreviewState('connecting');
     const ready = connection?.cameraId === target.id && connection.state === 'ready'
       ? true
       : await prepareConnection(target);
     setPreviewState(ready ? (viewMode === 'live' ? 'starting' : 'running') : 'error');
+    if (ready && viewMode === 'ai') void refreshPreviewHealth(target.id);
   };
 
   const changeViewMode = async (next: ViewMode) => {
@@ -324,6 +352,7 @@ export default function Cameras() {
     if (state === 'live') {
       setPreviewFailures((current) => withoutKey(current, target.id));
       setPreviewState('running');
+      void refreshPreviewHealth(target.id);
       return;
     }
     if (state === 'starting' || state === 'reconnecting') {

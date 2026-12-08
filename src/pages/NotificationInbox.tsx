@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { listNotifications, markAllNotificationsRead, markNotificationRead, type NotificationItem } from '../api/notifications';
 import { ManagerLayout } from '../components/ManagerLayout';
 import { OperatorLayout } from '../components/OperatorLayout';
+import { AdminLayout } from '../components/AdminLayout';
 import { Button } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { refreshNotificationFeed } from '../components/notificationFeed';
@@ -16,8 +17,13 @@ export function ManagerNotifications() {
   return <ManagerLayout title="Notifications"><div className={s.inboxPage}><Inbox role="manager" /></div></ManagerLayout>;
 }
 
-type InboxRole = 'operator' | 'manager';
+export function AdminNotifications() {
+  return <AdminLayout title="Notifications"><div className={s.inboxPage}><Inbox role="admin" /></div></AdminLayout>;
+}
+
+type InboxRole = 'admin' | 'operator' | 'manager';
 function category(item: NotificationItem) {
+  if (item.type.startsWith('CAMERA_HEALTH_')) return 'System Health';
   if (/^(SWAP_|SHIFT_)/.test(item.type)) return 'Scheduling';
   if (item.type.startsWith('RECOMMENDATION_')) return 'Recommendations';
   if (item.type.startsWith('TASK_')) return 'Tasks';
@@ -26,6 +32,7 @@ function category(item: NotificationItem) {
   return 'General';
 }
 function destination(item: NotificationItem, role: InboxRole) {
+  if (role === 'admin') return '/admin/system-health';
   const recommendationId = item.type === 'RECOMMENDATION_ACCEPTED'
     ? /^Review recommendation ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}):/i.exec(item.message)?.[1] : undefined;
   if (item.type.startsWith('RECOMMENDATION_'))
@@ -40,6 +47,7 @@ function destination(item: NotificationItem, role: InboxRole) {
 }
 function actionLabel(item: NotificationItem, role: InboxRole) {
   const target = destination(item, role);
+  if (target === '/admin/system-health') return 'View system health';
   if (target.includes('/recommendations')) return 'View recommendation';
   if (target.includes('/swaps')) return 'Review requests';
   if (target.includes('/schedule')) return 'View schedule';
@@ -49,6 +57,7 @@ function actionLabel(item: NotificationItem, role: InboxRole) {
 }
 function categoryIcon(item: NotificationItem) {
   switch (category(item)) {
+    case 'System Health': return 'nav-activity';
     case 'Tasks': return 'nav-file';
     case 'Events': return 'nav-activity';
     case 'Incidents': return 'nav-incident';

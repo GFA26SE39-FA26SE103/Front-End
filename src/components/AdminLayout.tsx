@@ -4,6 +4,7 @@ import { Icon } from './Icon';
 import { SearchBox } from './ui';
 import { SidebarAccount } from './AccountMenu';
 import { ThemeToggle } from './ThemeToggle';
+import { NotificationBadge, NotificationToasts } from './NotificationToasts';
 import s from './AdminLayout.module.css';
 
 const NAV = [
@@ -16,6 +17,7 @@ const NAV = [
   { to: '/admin/users', label: 'Users & Roles', icon: 'nav-users', activeIcon: 'nav-users-active' },
   { to: '/admin/audit-logs', label: 'Audit Logs', icon: 'nav-file' },
   { to: '/admin/system-health', label: 'System Health', icon: 'nav-activity' },
+  { to: '/admin/notifications', label: 'Notifications', icon: 'nav-bell', activeIcon: 'nav-bell-active' },
   { to: '/admin/settings', label: 'Global settings', icon: 'nav-sliders' },
   { to: '/admin/live-floor-map', label: 'Live floor map', icon: 'layers' },
 ];
@@ -40,6 +42,7 @@ export function AdminLayout({ title, subtitle, actions, children }: { title: str
               <>
                 <Icon name={isActive && item.activeIcon ? item.activeIcon : item.icon} size={16} />
                 {item.label}
+                {item.to === '/admin/notifications' && <NotificationBadge />}
               </>
             )}
           </NavLink>
@@ -60,6 +63,7 @@ export function AdminLayout({ title, subtitle, actions, children }: { title: str
         </header>
         <main className={s.content}>{children}</main>
       </div>
+      <NotificationToasts inboxPath="/admin/notifications" />
     </div>
   );
 }

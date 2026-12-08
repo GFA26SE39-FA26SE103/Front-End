@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { checkCameraHealth, getSetupOverview, type SetupCamera, type SetupOverview } from '../api/setup';
+import { CAMERA_HEALTH_POLL_MS, checkCameraHealth, getSetupOverview, type SetupCamera, type SetupOverview } from '../api/setup';
 import { AdminLayout } from '../components/AdminLayout';
 import { Button, Chip, type Tone } from '../components/ui';
 import s from './SetupHealth.module.css';
@@ -28,7 +28,10 @@ export default function SystemHealth() {
   useEffect(() => {
     let controller: AbortController | null = null;
     let disposed = false;
+    let inFlight = false;
     const refresh = async () => {
+      if (inFlight) return;
+      inFlight = true;
       controller?.abort(); controller = new AbortController(); const signal = controller.signal; setRefreshing(true);
       try {
         const saved = await getSetupOverview(signal);
@@ -36,10 +39,10 @@ export default function SystemHealth() {
         setData(saved); setError('');
       } catch (e) {
         if (!disposed && !signal.aborted) setError(e instanceof Error ? e.message : 'Could not load system health.');
-      } finally { if (!disposed && !signal.aborted) setRefreshing(false); }
+      } finally { inFlight = false; if (!disposed && !signal.aborted) setRefreshing(false); }
     };
     void refresh();
-    const timer = window.setInterval(() => { if (!document.hidden) void refresh(); }, 30000);
+    const timer = window.setInterval(() => { if (!document.hidden) void refresh(); }, CAMERA_HEALTH_POLL_MS);
     return () => { disposed = true; controller?.abort(); window.clearInterval(timer); };
   }, [refreshKey]);
   useEffect(() => () => actionController.current?.abort(), []);

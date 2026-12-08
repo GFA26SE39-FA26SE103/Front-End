@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveSession } from '../auth/session';
 import type { NotificationItem } from '../api/notifications';
-import { ManagerNotifications, OperatorNotifications } from './NotificationInbox';
+import { AdminNotifications, ManagerNotifications, OperatorNotifications } from './NotificationInbox';
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 const note = (id: string, title: string, type = 'TASK_NEEDS_ASSIGNMENT'): NotificationItem => ({ notificationId: id, type, title, message: `${title} message`, severity: 'WARNING', taskId: 'task-1', eventId: 'event-1', createdAt: '2026-10-28T08:00:00Z', readAt: null });
@@ -12,12 +12,14 @@ let items: NotificationItem[];
 let posts: string[];
 let failRead: boolean;
 
-function show(role: 'MANAGER' | 'OPERATOR', query = '') {
+function show(role: 'MANAGER' | 'OPERATOR' | 'ADMIN', query = '') {
   saveSession({ accessToken: 'test-token', expiresAt: '2099-01-01T00:00:00Z', user: { userId: role, email: `${role}@test`, fullName: role, roleId: role, role, status: 'ACTIVE' } }, false);
   const root = role.toLowerCase();
   render(<MemoryRouter initialEntries={[`/${root}/notifications${query}`]}><Routes>
     <Route path="/manager/notifications" element={<ManagerNotifications />} />
     <Route path="/operator/notifications" element={<OperatorNotifications />} />
+    <Route path="/admin/notifications" element={<AdminNotifications />} />
+    <Route path="/admin/system-health" element={<p>System health destination</p>} />
     <Route path="/manager/swaps" element={<p>Swap queue destination</p>} />
     <Route path="/manager/schedule" element={<p>Schedule destination</p>} />
     <Route path="/operator/tasks/:taskId" element={<p>Task detail destination</p>} />
@@ -38,6 +40,14 @@ describe('desktop notification inbox', () => {
       }
       return json(items);
     });
+  });
+
+  it('lets Admin open a health notification and marks only that item read', async () => {
+    items = [{ ...note('health-1', 'Camera needs attention', 'CAMERA_HEALTH_OPENED'), taskId: null, eventId: null }];
+    show('ADMIN');
+    await userEvent.click(await screen.findByRole('link', { name: 'Camera needs attention: Camera needs attention message' }));
+    expect(await screen.findByText('System health destination')).toBeVisible();
+    expect(posts).toEqual(['/api/me/notifications/health-1/read']);
   });
 
   it.each(['MANAGER', 'OPERATOR'] as const)('marks only the opened notification read for %s and preserves other unread items', async (role) => {

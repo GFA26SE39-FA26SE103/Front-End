@@ -5,12 +5,12 @@ import { loadSession } from '../auth/session';
 export type NotificationToast = { id: string; title: string; message: string };
 export type NotificationFeedSnapshot = { unread: number; toasts: NotificationToast[] };
 
-export const NOTIFICATION_POLL_MS = 10_000;
+export const NOTIFICATION_POLL_MS = 5_000;
 export const NOTIFICATION_TOAST_MS = 3_000;
 const MAX_TOASTS = 3;
 
 /**
- * One shared poll of the caller's in-app notifications for every Operator/Manager page.
+ * One shared poll of the caller's in-app notifications for every Admin/Operator/Manager page.
  * The first load is history (no toasts); notifications that appear after it pop a toast for 3 seconds.
  */
 export function createNotificationFeed(

@@ -25,7 +25,7 @@ import ZoneStaffing from './pages/manager/ZoneStaffing';
 import Analytics from './pages/manager/Analytics';
 import OperationalEvents, { OperationalEventDetail } from './pages/operator/OperationalEvents';
 import GlobalSettings from './pages/GlobalSettings';
-import { ManagerNotifications, OperatorNotifications } from './pages/NotificationInbox';
+import { AdminNotifications, ManagerNotifications, OperatorNotifications } from './pages/NotificationInbox';
 import { RecommendationDetail, Recommendations } from './pages/Recommendations';
 
 export default function App() {
@@ -51,6 +51,7 @@ export default function App() {
         <Route path="/admin/users" element={<UsersRoles />} />
         <Route path="/admin/audit-logs" element={<AuditLog />} />
         <Route path="/admin/system-health" element={<SystemHealth />} />
+        <Route path="/admin/notifications" element={<AdminNotifications />} />
         <Route path="/admin/settings" element={<GlobalSettings />} />
         <Route path="/admin/live-floor-map" element={<OperatorFloorMap workspace="admin" />} />
         <Route path="/admin/live-cameras/:cameraId" element={<OperatorCameraLive workspace="admin" />} />

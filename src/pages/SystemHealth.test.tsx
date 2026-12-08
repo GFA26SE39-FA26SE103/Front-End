@@ -35,6 +35,7 @@ describe('System health', () => {
   });
 
   it('renders live camera health from the API without mock infrastructure metrics', async () => {
+    const timer = vi.spyOn(window, 'setInterval');
     render(<MemoryRouter><SystemHealth /></MemoryRouter>);
     const table = await screen.findByRole('table', { name: 'Camera health' });
     expect(within(table).getByText('CAM-01')).toBeInTheDocument();
@@ -43,6 +44,7 @@ describe('System health', () => {
     expect(screen.queryByText('AI PROCESSING')).not.toBeInTheDocument();
     expect(screen.queryByText('MOBILE SYNC')).not.toBeInTheDocument();
     expect(calls).toEqual([{ path: '/api/setup/overview', method: 'GET' }]);
+    expect(timer).toHaveBeenCalledWith(expect.any(Function), 5000);
   });
 
   it('checks a real configured camera and reloads server health', async () => {

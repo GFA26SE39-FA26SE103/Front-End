@@ -1,5 +1,7 @@
 import { apiFetch } from './client';
 import type { MonitoringReview, MonitoringIssue } from './monitoring';
+
+export const CAMERA_HEALTH_POLL_MS = 5_000;
 type MonitoringCameraView = MonitoringReview['cameras'][number];
 
 export type SetupZone = {

@@ -26,6 +26,37 @@ describe('Cameras registration', () => {
     }, true);
   });
 
+  it.each(['ONLINE', 'OFFLINE'])('refreshes health once after preview starts, using the server %s result', async healthStatus => {
+    const timer = vi.spyOn(window, 'setInterval');
+    let checks = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (path === '/api/supermarkets') return json([{ supermarketId: storeId }]);
+      if (path === `/api/supermarkets/${storeId}/floors`) return json([{ floorId, floorNumber: 1, name: 'Ground floor' }]);
+      if (path.endsWith('/zones')) return json([]);
+      if (path === `/api/floors/${floorId}/cameras`) return json([{ cameraId, floorId, code: 'CAM-HEALTH', name: 'Health camera', status: 'ACTIVE', healthStatus: 'UNKNOWN', lastSeenAt: null }]);
+      if (path.endsWith('/zone-mappings')) return json([]);
+      if (path === `/api/cameras/${cameraId}/connection`) return json({ cameraId, protocol: 'FILE', isEnabled: true, lastTestResult: 'SUCCESS' });
+      if (path === `/api/cameras/${cameraId}/playback`) return json({ cameraId, transport: 'MP4', url: '/video.mp4' });
+      if (path === `/api/cameras/${cameraId}/health/check` && init?.method === 'POST') {
+        checks++;
+        return json({ cameraId, connectionStatus: healthStatus, lastSeenAt: '2026-12-08T12:00:00Z' });
+      }
+      return json([], 200);
+    });
+    render(<MemoryRouter><Cameras /></MemoryRouter>);
+    const row = await screen.findByRole('row', { name: /CAM-HEALTH/ });
+    expect(within(row).getByText('Not checked')).toBeInTheDocument();
+    expect(timer).toHaveBeenCalledWith(expect.any(Function), 5000);
+    await screen.findByText('FILE');
+    fireEvent.click(screen.getByRole('button', { name: 'Start preview' }));
+    const player = await screen.findByLabelText('Recorded video preview');
+    fireEvent.playing(player);
+    await waitFor(() => expect(within(row).getByText(healthStatus === 'ONLINE' ? 'Online' : 'Offline')).toBeInTheDocument());
+    fireEvent.playing(player);
+    expect(checks).toBe(1);
+  });
+
   it.each([cameraId, 'missing-camera'])('handles a dashboard camera link (%s) without selecting another camera', async requested => {
     const secondFloorId = '20000000-0000-0000-0000-000000000002';
     vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
@@ -202,6 +233,7 @@ describe('Cameras registration', () => {
       if (path === `/api/floors/${floorId}/cameras` && (!init?.method || init.method === 'GET')) return json([{ cameraId: oldCameraId, floorId, code: 'CAM-OLD', name: 'Old camera', manufacturer: null, model: null, serialNumber: null, installedAt: '2026-01-01T00:00:00Z', warrantyExpiresAt: '2027-01-01T00:00:00Z', status: 'ACTIVE', healthStatus: 'UNKNOWN', lastSeenAt: null }]);
       if (path === `/api/floors/${floorId}/zones` || path === `/api/cameras/${oldCameraId}/zones`) return json([]);
       if (path === `/api/cameras/${oldCameraId}/preview`) return new Response(new Blob(['frame'], { type: 'image/jpeg' }), { headers: { 'Content-Type': 'image/jpeg' } });
+      if (path === `/api/cameras/${oldCameraId}/playback`) return json({ cameraId: oldCameraId, transport: 'MP4', url: '/video.mp4' });
       if (path === `/api/cameras/${oldCameraId}/connection/test`) return json({ cameraId: oldCameraId, protocol: 'HTTP', lastTestResult: 'SUCCESS', lastTestMessage: 'FRAME_RECEIVED', isEnabled: false });
       if (path === `/api/cameras/${oldCameraId}/connection/enable`) return json({ cameraId: oldCameraId, protocol: 'HTTP', lastTestResult: 'SUCCESS', isEnabled: true });
       if (path === `/api/floors/${floorId}/cameras` && init?.method === 'POST') {
@@ -215,6 +247,7 @@ describe('Cameras registration', () => {
     render(<MemoryRouter><Cameras /></MemoryRouter>);
     await screen.findAllByText('CAM-OLD');
     await user.click(screen.getByRole('button', { name: 'Start preview' }));
+    fireEvent.playing(await screen.findByLabelText('Recorded video preview'));
     expect(await screen.findByRole('button', { name: 'Stop preview' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Add camera' }));
@@ -318,7 +351,7 @@ describe('Cameras registration', () => {
     expect(confirmation).toHaveTextContent('health will become UNKNOWN');
     await user.click(within(confirmation).getByRole('button', { name: 'Deactivate camera' }));
 
-    await screen.findByText(/This camera is inactive/);
+    await screen.findByText('Reactivate this camera to edit or preview it.');
     expect(patches[1]).toMatchObject({ name: 'Checkout camera', status: 'INACTIVE', mapX: 0.25, mapY: 0.75, mapRotationDeg: 90 });
     expect(screen.getAllByText('Inactive')).toHaveLength(4);
     expect(screen.getByRole('button', { name: 'Start preview' })).toBeDisabled();
@@ -342,6 +375,7 @@ describe('Cameras registration', () => {
       if (path === `/api/cameras/${cameraId}/connection` && (!init?.method || init.method === 'GET')) return json({ cameraId, protocol: 'HTTP', isEnabled: false, lastTestResult: null, lastTestMessage: null, lastTestedAt: null });
       if (path === `/api/cameras/${cameraId}/connection/test`) return json({ cameraId, protocol: 'HTTP', isEnabled: false, lastTestResult: 'SUCCESS', lastTestMessage: 'FRAME_RECEIVED', lastTestedAt: '2026-10-20T09:30:00Z' });
       if (path === `/api/cameras/${cameraId}/connection/enable`) return json({ cameraId, protocol: 'HTTP', isEnabled: true, lastTestResult: 'SUCCESS', lastTestMessage: 'FRAME_RECEIVED', lastTestedAt: '2026-10-20T09:30:00Z' });
+      if (path === `/api/cameras/${cameraId}/playback`) return json({ cameraId, transport: 'MP4', url: '/video.mp4' });
       if (path === `/api/cameras/${cameraId}/preview`) return new Response(new Blob(['frame'], { type: 'image/jpeg' }), { headers: { 'Content-Type': 'image/jpeg' } });
       if (path === `/api/cameras/${cameraId}/ai-preview/start`) return json({ cameraId, state: 'STOPPED', startedAt: null, updatedAt: '2026-10-20T09:30:00Z', frameSequence: 0, errorCode: null, sessionId: 'session-1', purpose: 'PREVIEW', viewerLeaseId });
       if (path === `/api/cameras/${cameraId}/ai-preview/status`) return json({ cameraId, state: 'STOPPED', startedAt: null, updatedAt: '2026-10-20T09:30:00Z', frameSequence: 0, errorCode: null, sessionId: 'session-1', purpose: 'PREVIEW', viewerLeaseId });
@@ -357,6 +391,7 @@ describe('Cameras registration', () => {
     expect(screen.getByRole('tab', { name: 'Live feed' })).toHaveAttribute('aria-selected', 'true');
 
     await user.click(screen.getByRole('button', { name: 'Start preview' }));
+    fireEvent.playing(await screen.findByLabelText('Recorded video preview'));
 
     expect(await screen.findByRole('button', { name: 'Stop preview' })).toBeInTheDocument();
     expect(screen.getByText('LIVE FEED')).toBeInTheDocument();
