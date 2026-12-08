@@ -95,6 +95,12 @@ export function CameraMonitoringPanel({ state, canDismiss = false, eventsBase, t
     {zoneCards.map(card => {
       const zone = runtime?.zones.find(item => item.zoneId === card.zoneId);
       const configured = !!zone && zone.configurationStatus !== 'NOT_CONFIGURED';
+      const count = zone?.peopleCount;
+      const area = zone?.areaM2;
+      const density = live && zone?.configurationStatus === 'ACTIVE' && !zone.issueCode
+        && typeof count === 'number' && Number.isFinite(count) && Number.isInteger(count) && count >= 0
+        && typeof area === 'number' && Number.isFinite(area) && area >= .01 && area <= 9999999999.99
+        ? count / area : null;
       const warming = live && zone?.issueCode === WARMUP;
       const stuck = warming && !!stuckZoneIds?.includes(card.zoneId);
       const zoneNote = zone?.issueCode && zone.issueCode !== runtimeReason
@@ -107,6 +113,9 @@ export function CameraMonitoringPanel({ state, canDismiss = false, eventsBase, t
         </span></div>
         {!configured ? <p className={s.muted}>AI monitoring is not configured for this zone.</p> : <>
           {zoneNote && <p>{zoneNote}</p>}
+          {zone.rules.some(rule => rule.mode === 'PEOPLE_COUNT') && <p className={s.muted}>
+            Crowd density (estimate): {density === null ? 'Unavailable' : `${densityDisplay.format(density)} people/m²`}
+          </p>}
           {zone.rules.map(rule => {
             const hasMetric = live && rule.metricValue !== null;
             const value = rule.mode === 'CROWD_DENSITY' ? `${densityDisplay.format(rule.metricValue ?? 0)} people/m²` : `${rule.metricValue} ${unitLabel(rule.unit)}`;

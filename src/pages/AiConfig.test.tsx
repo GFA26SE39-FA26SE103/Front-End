@@ -126,12 +126,12 @@ describe('API-backed monitoring configuration', () => {
     expect(await within(review).findByText(/Create TT-01/)).toBeInTheDocument();
   });
 
-  it('offers no Congestion rule when the catalogue only supports people count', async () => {
+  it('offers Congestion when the catalogue only supports people count', async () => {
     crowdCatalog = true;
     await create();
     const selector = screen.getByLabelText('Add a rule');
-    expect(selector).toBeDisabled();
-    expect(within(selector).queryByRole('option', { name: /Congestion/ })).not.toBeInTheDocument();
+    expect(selector).toBeEnabled();
+    expect(within(selector).getByRole('option', { name: /Congestion/ })).toHaveValue('crowd:PEOPLE_COUNT');
     expect(writes).toHaveLength(0);
   });
 
@@ -206,33 +206,34 @@ describe('API-backed monitoring configuration', () => {
     expect(writes).toHaveLength(0);
   });
 
-  it('saves an explicitly selected density rule with fractional thresholds and a clear duration', async () => {
+  it('blocks a legacy density trigger without converting its thresholds', async () => {
+    densityCatalog = true;
+    config = { ...savedConfig(), rules: [{ ...savedConfig().rules[0], eventTypeId: 'crowd', eventCode: crowdType.code,
+      thresholdUnit: 'PEOPLE_PER_M2', warningThreshold: .6, warningExitThreshold: .5, criticalThreshold: 1, criticalExitThreshold: .9, clearDurationSec: 5 }] };
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Review configuration' }));
+    expect(await screen.findByRole('button', { name: 'Activate configuration' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit configuration' }));
+    expect(screen.getByLabelText('Overcrowding / Congestion warning')).toHaveValue(.6);
+    fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Replace density-based rules with people-count rules before saving.');
+    expect(writes).toHaveLength(0);
+  });
+
+  it('offers only people count and saves Congestion with people thresholds', async () => {
     densityCatalog = true;
     await create();
-    expect(within(screen.getByLabelText('Add a rule')).getAllByRole('option', { name: /Congestion/ })).toHaveLength(1);
-    chooseRule('crowd:CROWD_DENSITY');
+    const choices = within(screen.getByLabelText('Add a rule')).getAllByRole('option', { name: /Congestion/ });
+    expect(choices).toHaveLength(1);
+    expect(choices[0]).toHaveValue('crowd:PEOPLE_COUNT');
+    chooseRule('crowd:PEOPLE_COUNT');
     const label = 'Overcrowding / Congestion';
-    expect(screen.queryByLabelText(label + ' unit')).not.toBeInTheDocument();
-    expect(screen.getByLabelText(label + ' warning')).toHaveValue(2);
-    expect(screen.getByText(/Enter the measured zone area in Store layout/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(label + ' warning'), { target: { value: '0.60' } });
-    fireEvent.change(screen.getByLabelText(label + ' warning exit'), { target: { value: '0.50' } });
-    fireEvent.change(screen.getByLabelText(label + ' critical'), { target: { value: '1.00' } });
-    fireEvent.change(screen.getByLabelText(label + ' critical exit'), { target: { value: '0.90' } });
+    fireEvent.change(screen.getByLabelText(label + ' warning exit'), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText(label + ' critical exit'), { target: { value: '4' } });
     fireEvent.change(screen.getByLabelText(label + ' clear duration'), { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
     await screen.findByText('Configuration saved as Draft. Review it before activating.');
-    expect(writes[0].body.rules).toEqual([expect.objectContaining({
-      enabled: true, thresholdUnit: 'PEOPLE_PER_M2', warningThreshold: 0.60, warningExitThreshold: 0.50, criticalThreshold: 1.00, criticalExitThreshold: 0.90, clearDurationSec: 5,
-    })]);
-    expect(screen.getByText('Needs zone area')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Set zone area in Store layout' })).toHaveAttribute('href', '/admin/store-layout?floorId=floor-1');
-    fireEvent.click(screen.getByRole('button', { name: 'Review configuration' }));
-    expect(await screen.findByRole('button', { name: 'Activate configuration' })).toBeDisabled();
-    reviewedAreaM2 = 20;
-    fireEvent.click(screen.getByRole('button', { name: 'Review configuration' }));
-    expect(await screen.findByRole('button', { name: 'Activate configuration' })).toBeEnabled();
-    expect(screen.queryByText('Needs zone area')).not.toBeInTheDocument();
+    expect(writes[0].body.rules).toEqual([expect.objectContaining({ thresholdUnit: 'PEOPLE', warningThreshold: 3, criticalThreshold: 5, clearDurationSec: 5 })]);
   });
 
   it('shows a legacy density rule as unsupported instead of converting it implicitly', async () => {
@@ -243,7 +244,7 @@ describe('API-backed monitoring configuration', () => {
     expect(screen.getByLabelText('Overcrowding / Congestion enabled')).toBeEnabled();
     fireEvent.click(screen.getByLabelText('Overcrowding / Congestion enabled'));
     expect(screen.getByLabelText('Overcrowding / Congestion enabled')).toBeDisabled();
-    expect(screen.getByText('Runtime unsupported')).toBeInTheDocument();
+    expect(screen.getByText('Legacy density trigger')).toBeInTheDocument();
     expect(screen.queryByLabelText('New people-count warning')).not.toBeInTheDocument();
     expect(writes).toHaveLength(0);
   });

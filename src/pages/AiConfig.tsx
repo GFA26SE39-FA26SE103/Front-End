@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { AdminLayout } from '../components/AdminLayout';
 import { AnnotatedPreview } from '../components/AnnotatedPreview';
 import { CheckoutRuntimePanel } from '../components/CheckoutRuntimePanel';
@@ -229,7 +229,6 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
   const [policies, setPolicies] = useState<Record<string, PolicySummary>>({});
   const [policyRevision, setPolicyRevision] = useState(0);
   const [review, setReview] = useState<MonitoringReview | null>(null);
-  const [reviewedAreaM2, setReviewedAreaM2] = useState<number | null>();
   const [previewCameraId, setPreviewCameraId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -285,10 +284,8 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
   const active = config?.status === 'ACTIVE';
   const showForm = editing && !active && !loadFailed;
   const locked = loading || busy || active;
-  const areaM2 = reviewedAreaM2 === undefined ? zone.areaM2 : reviewedAreaM2;
-  const hasMeasuredArea = areaM2 != null && areaM2 >= 0.01 && areaM2 <= 9999999999.99;
-  const needsZoneArea = (rule: MonitoringRule) => rule.enabled && !hasMeasuredArea && ruleMode(rule, types) === 'CROWD_DENSITY';
-  const densityBlocked = config?.rules.some(needsZoneArea) ?? false;
+  const needsPeopleCount = (rule: MonitoringRule) => rule.enabled && ruleMode(rule, types) === 'CROWD_DENSITY';
+  const densityBlocked = config?.rules.some(needsPeopleCount) ?? false;
   const needsThresholdUpdate = config?.rules.some(rule => rule.enabled && Object.keys(validateThresholds(inputRule(rule)).errors).length > 0) ?? false;
   const available = types.filter(t => !rules.some(r => r.eventTypeId === t.eventTypeId));
   const ruleChoices = available.flatMap<{ value: string; label: string; type: MonitoringEventType; measurement?: MeasurementOption; unavailableReason?: string }>(type => {
@@ -300,8 +297,8 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
     }
     if (type.status !== 'ACTIVE') return [];
     if (type.code === 'CONGESTION') {
-      const measurement = type.measurementOptions?.find(option => option.mode === 'CROWD_DENSITY' && option.supported);
-      return measurement ? [{ value: `${type.eventTypeId}:CROWD_DENSITY`, label: `${type.name} · Crowd density (people/m²)`, type, measurement }] : [];
+      const measurement = type.measurementOptions?.find(option => option.mode === 'PEOPLE_COUNT' && option.supported);
+      return measurement ? [{ value: `${type.eventTypeId}:PEOPLE_COUNT`, label: type.name, type, measurement }] : [];
     }
     const supported = type.supported && type.measurementType === 'QUEUE_LENGTH';
     return supported ? [{ value: type.eventTypeId, label: type.name, type }] : [];
@@ -356,6 +353,9 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
       if (!name.trim()) throw new Error('Configuration name is required.');
       const parsed = rules.map(r => {
         const label = types.find(t => t.eventTypeId === r.eventTypeId)?.name ?? 'Rule';
+        if (r.enabled && ruleMode(r, types) === 'CROWD_DENSITY') {
+          throw new Error('Replace density-based rules with people-count rules before saving.');
+        }
         const { warning, critical, warningExit, criticalExit, errors } = validateThresholds(r);
         if (warning === null || critical === null || warningExit === null || criticalExit === null || Object.keys(errors).length) {
           throw new Error(label + ': check the threshold fields.');
@@ -396,7 +396,6 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
       const result = await reviewMonitoring(zoneId);
       if (!mounted.current) return;
       apply(result.configuration);
-      setReviewedAreaM2(result.zone.areaM2 ?? null);
       setReview(result);
       requestAnimationFrame(() => document.getElementById('configuration-review')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }));
     });
@@ -423,7 +422,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
       criticalThreshold: measurement?.defaultCritical ?? selectedType.defaultCriticalThreshold ?? 1,
       thresholdUnit: measurement?.unit ?? selectedType.thresholdUnit ?? '',
       sustainSec: 30, cooldownSec: 300, enabled: true,
-      clearDurationSec: measurement?.mode === 'CROWD_DENSITY' || isCheckoutMode(selectedType.measurementType) ? 60 : undefined,
+      clearDurationSec: selectedType.code === 'CONGESTION' || isCheckoutMode(selectedType.measurementType) ? 60 : undefined,
       parametersJson: null,
     });
     if (selectedType.measurementType === 'CHECKOUT_CAPACITY') {
@@ -467,7 +466,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
             {!active && <Button disabled={busy} onClick={() => void reviewConfiguration()}>{densityBlocked ? 'Review configuration' : 'Review & activate'}</Button>}
             {active && <Button variant="secondary" disabled={busy} onClick={() => void changeActive(false)}>Deactivate configuration</Button>}
           </div>
-          {densityBlocked && <p className={s.missingBox}>Crowd density needs a measured zone area before activation. <Link to={`/admin/store-layout?floorId=${encodeURIComponent(zone.floorId)}`}>Set zone area in Store layout</Link>.</p>}
+          {densityBlocked && <p className={s.missingBox}>{active ? 'This density trigger is still active. Deactivate and replace it with a people-count rule.' : 'Replace the density trigger with a people-count rule before activation.'}</p>}
           {!active && needsThresholdUpdate && <p className={s.missingBox}>Edit and save valid Warning and Critical thresholds before activation.</p>}
           <h3 className={s.section}>Operational event rules</h3>
           {config.rules.length ? <div className={s.ruleTable} role="table" aria-label="Operational event rules">
@@ -478,7 +477,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
               <span role="cell">{band(r.criticalThreshold, r.criticalExitThreshold, unitName(r.thresholdUnit))}</span>
               <span role="cell">{r.sustainSec}s</span>
               <span role="cell">{r.cooldownSec}s</span>
-              <span role="cell"><Chip tone={needsZoneArea(r) ? 'warning' : r.enabled && active ? 'success' : 'neutral'}>{needsZoneArea(r) ? 'Needs zone area' : r.enabled ? active ? 'Enabled' : 'Enabled when active' : 'Disabled'}</Chip></span>
+              <span role="cell"><Chip tone={needsPeopleCount(r) ? 'warning' : r.enabled && active ? 'success' : 'neutral'}>{needsPeopleCount(r) ? 'Legacy density trigger' : r.enabled ? active ? 'Enabled' : 'Enabled when active' : 'Disabled'}</Chip></span>
               <div role="cell">{r.ruleId && <>
                 <RuleResponses summary={policies[r.ruleId]} />
                 <button type="button" className={s.responsePolicyLink} disabled={busy} aria-expanded={policyRuleId === r.ruleId}
@@ -525,17 +524,13 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
           const checkoutMode = isCheckoutMode(mode);
           const supported = checkoutMode
             ? zone.zoneType === 'CHECKOUT' && !!t?.supported
-            : !!t?.measurementOptions?.some(option => option.mode === mode && option.supported);
+            : mode !== 'CROWD_DENSITY' && !!t?.measurementOptions?.some(option => option.mode === mode && option.supported);
           const parameters = mode === 'CHECKOUT_CAPACITY' ? checkoutParameters(r) : {};
           return <section key={r.eventTypeId} className={s.rule}>
             <div className={s.head}><h3>{label}</h3><Button variant="secondary" className={s.deleteButton} disabled={locked} onClick={() => setRuleToRemove(r)}>Remove {label}</Button></div>
-            <p className={s.help}>{modeLabel(supported ? mode : 'UNSUPPORTED')}</p>
-            {mode === 'PEOPLE_COUNT' && <p className={s.help}>This saved rule uses people count. To switch to density, remove it and add a Crowd density rule.</p>}
-            {mode === 'CROWD_DENSITY' && supported && <p className={hasMeasuredArea || !r.enabled ? s.help : s.missingBox}>
-              {hasMeasuredArea ? `Measured zone area: ${areaM2} m².` : 'You can save this rule as a Draft. Enter the measured zone area in Store layout before activation.'}
-              {' '}Use one active ROI covering that floor area.
-            </p>}
-            {!supported && <p className={s.help}>This measurement mode is unavailable.</p>}
+            <p className={s.help}>{mode === 'CROWD_DENSITY' ? 'Legacy density trigger' : modeLabel(supported ? mode : 'UNSUPPORTED')}</p>
+            {mode === 'CROWD_DENSITY' && <p className={s.missingBox}>Remove this rule and add Congestion using people count.</p>}
+            {!supported && mode !== 'CROWD_DENSITY' && <p className={s.help}>This measurement mode is unavailable.</p>}
             {!supported && checkoutMode && zone.zoneType !== 'CHECKOUT' && <p className={s.help}>{label} only applies to checkout zones. Use Overcrowding / Congestion for other areas.</p>}
             {!supported && t?.unsupportedReason && <p className={s.help}>{t.unsupportedReason}</p>}
             {checkoutMode && supported && <p className={s.help}>
@@ -576,7 +571,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
             <fieldset disabled={locked} className={s.fields}>
               <label className={s.field}>Sustain time (seconds)<input aria-label={label + ' sustain time'} type="number" min="0" step="1" value={r.sustainSec} onChange={e => changeRule(r.eventTypeId, { sustainSec: e.target.value })} /></label>
               <label className={s.field}>Cooldown (seconds)<input aria-label={label + ' cooldown'} type="number" min="0" step="1" value={r.cooldownSec} onChange={e => changeRule(r.eventTypeId, { cooldownSec: e.target.value })} /></label>
-              {(mode === 'CROWD_DENSITY' || checkoutMode) && supported && <label className={s.field}>Clear duration (seconds)
+              {(mode === 'CROWD_DENSITY' || mode === 'PEOPLE_COUNT' || checkoutMode) && supported && <label className={s.field}>Clear duration (seconds)
                 <input aria-label={label + ' clear duration'} type="number" min="1" max="86400" step="1" value={r.clearDurationSec}
                   onChange={e => changeRule(r.eventTypeId, { clearDurationSec: e.target.value })} />
               </label>}

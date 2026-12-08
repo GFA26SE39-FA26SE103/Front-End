@@ -10,6 +10,21 @@ mockNativeDialogs();
 vi.mock('../../api/incidents', () => ({ dismissIncident: vi.fn() }));
 const state: CameraMonitoringState = { loading: false, runtimeError: '', feedError: '', runtime: { cameraId: 'cam', state: 'RUNNING', reason: 'MEASUREMENTS_ACTIVE', errorCode: null, videoSourceType: 'RECORDED', sessionId: 'session', sourceElapsedMs: 6000, observedAt: '2026-10-03T00:00:00Z', isStale: false, annotationContext: 'confidence:0.5', zones: [{ zoneId: 'z', zoneName: 'Frozen', configId: 'c', configVersion: '2026-10-03T00:00:00Z', configurationStatus: 'ACTIVE', confidence: .7, peopleCount: 3, queueCount: 0, issueCode: null, rules: [{ ruleId: 'r', incidentCode: 'LONG_QUEUE', incidentName: 'Long Queue', mode: 'QUEUE_LENGTH', unit: 'PEOPLE', warningThreshold: 1, criticalThreshold: 2, sustainSec: 1, cooldownSec: 300, metricValue: 0, warningProgressMs: 0, criticalProgressMs: 0, cooldownRemainingSec: 0, reason: 'QUEUE_DWELL_PENDING', incidentId: null, operationalEventPriority: 'WARNING' }] }] }, feed: { items: [], hasMore: false, nextCreatedAt: null, nextIncidentId: null } };
 describe('live monitoring and incidents', () => {
+  it.each([
+    { peopleCount: 3, areaM2: 20, isStale: false, expected: /0[.,]15 people\/m²/ },
+    { peopleCount: 0, areaM2: 20, isStale: false, expected: /0 people\/m²/ },
+    { peopleCount: 3, areaM2: null, isStale: false, expected: /Unavailable/ },
+    { peopleCount: null, areaM2: 20, isStale: false, expected: /Unavailable/ },
+    { peopleCount: 3, areaM2: 0, isStale: false, expected: /Unavailable/ },
+    { peopleCount: 3, areaM2: 20, isStale: true, expected: /Unavailable/ },
+  ])('shows advisory density from count/area without changing the trigger: %j', ({ peopleCount, areaM2, isStale, expected }) => {
+    const zone = state.runtime!.zones[0];
+    const rule = { ...zone.rules[0], mode: 'PEOPLE_COUNT', metricValue: peopleCount };
+    render(<CameraMonitoringPanel state={{ ...state, runtime: { ...state.runtime!, isStale, zones: [{ ...zone, peopleCount, areaM2, rules: [rule] }] } }} />);
+    expect(screen.getByText(/Crowd density \(estimate\)/)).toHaveTextContent(expected);
+    expect(screen.getByText('Warning').closest('p')).toHaveTextContent('Warning · 1 ≤ x < 2');
+  });
+
   it('does not imply the source is released while deactivation is pending', () => {
     render(<CameraMonitoringPanel state={{ ...state, runtime: { ...state.runtime!, state: 'STOPPING', reason: 'MONITORING_STOP_PENDING', zones: [] } }} />);
     expect(screen.getByText(/Wait for STOPPED before reactivating/)).toBeInTheDocument();
