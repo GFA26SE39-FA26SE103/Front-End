@@ -126,14 +126,18 @@ describe('Response policy administration', () => {
       action: { taskTypeCode: 'TT-01', title: 'Saved title', instructions: 'Saved instructions' } });
   });
 
-  it('lets the warning notification target Managers', async () => {
+  it.each(['OPERATOR', 'MANAGER'])('fixes warning delivery to Operator when the saved recipient is %s', async targetRoleCode => {
+    policies = [{ ...warning, action: { ...warning.action!, targetRoleCode } }];
     show();
     const warningGroup = await screen.findByRole('group', { name: 'WARNING policy' });
-    fireEvent.change(within(warningGroup).getByLabelText('Warning recipient'), { target: { value: 'MANAGER' } });
-    expect(within(warningGroup).getByText(/Notify the Manager/)).toBeInTheDocument();
+    expect(within(warningGroup).queryByLabelText('Warning recipient')).not.toBeInTheDocument();
+    expect(within(warningGroup).queryByText('Notify', { exact: true })).not.toBeInTheDocument();
+    expect(within(warningGroup).getByText(/Notify the Operator/)).toBeInTheDocument();
+    expect(within(warningGroup).getByRole('checkbox', { name: 'Enable warning notification' })).toBeChecked();
     fireEvent.click(within(warningGroup).getByRole('button', { name: 'Save warning notification' }));
     await screen.findByText('Warning notification saved.');
-    expect(requests.find(r => r.method === 'PUT')?.body).toMatchObject({ action: { targetRoleCode: 'MANAGER' } });
+    expect(requests.filter(r => r.method === 'PUT')).toHaveLength(1);
+    expect(requests.find(r => r.method === 'PUT')?.body).toMatchObject({ action: { targetRoleCode: 'OPERATOR' } });
   });
 
   it('validates critical TaskType before sending a request', async () => {
