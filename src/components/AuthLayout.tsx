@@ -23,7 +23,6 @@ export function AuthLayout({ children, plain }: { children: ReactNode; plain?: b
             <br />
             operations, <em>powered by AI.</em>
           </h1>
-          <p className={s.lede}>Monitor queues, crowding and incidents live — and turn camera video into action for your store team.</p>
         </div>
       </aside>
       <div className={`${s.formSide} ${plain ? s.plain : ''}`}>

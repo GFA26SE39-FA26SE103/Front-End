@@ -100,6 +100,9 @@
 
 .remember input {
   appearance: none;
+  display: grid;
+  place-content: center;
+  flex-shrink: 0;
   width: 16px;
   height: 16px;
   margin: 0;
@@ -112,6 +115,20 @@
 .remember input:checked {
   background: var(--color-primary);
   border-color: var(--color-primary);
+}
+
+.remember input:checked::after {
+  content: '';
+  width: 8px;
+  height: 5px;
+  border-left: 2px solid var(--color-on-primary);
+  border-bottom: 2px solid var(--color-on-primary);
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+.remember input:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
 }
 
 .link {

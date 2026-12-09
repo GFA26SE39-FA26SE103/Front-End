@@ -75,13 +75,6 @@ export default function Login() {
     : sessionExpired && status === 'idle' ? { tone: 'var(--color-warning)', icon: 'auth-clock-warning', title: 'Session expired', text: 'Sign in again to continue where you left off.' }
     : null;
 
-  const footnote =
-    loading ? 'Checking your account and permissions…'
-    : status === 'error' ? 'If the issue continues, contact your administrator.'
-    : suspended ? 'Need access restored? Contact your store administrator.'
-    : sessionExpired ? 'For security, sessions expire after a period of inactivity.'
-    : 'Role-based access · Operator · Manager · Administrator · Staff app on mobile';
-
   return (
     <AuthLayout>
       <form className={s.form} onSubmit={submit} noValidate aria-busy={loading}>
@@ -142,7 +135,6 @@ export default function Login() {
             {!loading && <Icon name="login-arrow-right" size={14} />}
           </button>
         )}
-        <p className={s.footnote}>{footnote}</p>
       </form>
     </AuthLayout>
   );
