@@ -8,7 +8,8 @@ export type OperationalEvent = {
   lastObservedAt: string; clearedAt: string | null; updatedAt: string; taskCount: number;
 };
 export type EventPage = { items: OperationalEvent[]; totalCount: number; page: number; pageSize: number; generatedAt: string; timeZone: string };
-export type EventDetail = { event: OperationalEvent; tasks: { taskId: string; title: string; status: string; priority: string; assigneeName: string | null; createdAt: string }[]; hasMoreTasks: boolean };
+export type EventEvidence = { priority: 'WARNING' | 'CRITICAL'; cameraId: string; capturedAt: string };
+export type EventDetail = { event: OperationalEvent; tasks: { taskId: string; title: string; status: string; priority: string; assigneeName: string | null; createdAt: string }[]; hasMoreTasks: boolean; evidence?: EventEvidence[] };
 export type EventZone = { zoneId: string; name: string; status: string };
 
 export function listOperationalEvents(query: EventQuery, signal?: AbortSignal) {
@@ -18,3 +19,5 @@ export function listOperationalEvents(query: EventQuery, signal?: AbortSignal) {
 }
 export const getOperationalEvent = (id: string, signal?: AbortSignal) => apiFetch<EventDetail>(`/api/operational-events/${encodeURIComponent(id)}`, { signal });
 export const listEventZones = (signal?: AbortSignal) => apiFetch<EventZone[]>('/api/operational-events/zones', { signal });
+export const getEventEvidence = (id: string, priority: string, signal?: AbortSignal) =>
+  apiFetch<Blob>(`/api/operational-events/${encodeURIComponent(id)}/evidence/${encodeURIComponent(priority)}`, { responseType: 'blob', signal });

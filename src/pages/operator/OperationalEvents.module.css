@@ -34,4 +34,6 @@
 .facts dt { font-size: 12px; color: var(--color-text-muted); margin-bottom: 6px; }
 .facts dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+.evidenceList { display: grid; gap: 12px; margin-top: 16px; }
+.evidenceFrame { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: 8px; background: var(--color-surface-2); }
 @media(max-width: 800px) { .facts { grid-template-columns: 1fr; } }

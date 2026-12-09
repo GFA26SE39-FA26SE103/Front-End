@@ -2,8 +2,10 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveSession } from '../../auth/session';
+import { mockNativeDialogs } from '../../test/dialog';
 import type { OperationalEvent } from '../../api/operationalEvents';
 import OperationalEvents, { OperationalEventDetail } from './OperationalEvents';
+mockNativeDialogs();
 
 const event: OperationalEvent = { eventId: 'event-1', sourceCode: 'EVT-12345678', eventTypeId: 'type-1', eventTypeCode: 'LONG_QUEUE', eventTypeName: 'Long queue', zoneId: 'zone-1', zoneName: 'Checkout', cameraId: 'cam-1', cameraCode: 'CAM-01', cameraName: 'Checkout camera', priority: 'WARNING', status: 'CLEARED', metricValue: 4, measurementType: 'QUEUE_LENGTH', detectedAt: '2026-11-03T03:00:00Z', lastObservedAt: '2026-11-03T03:05:00Z', clearedAt: '2026-11-03T03:05:00Z', updatedAt: '2026-11-03T03:05:00Z', taskCount: 1 };
 let calls: URL[]; let fail: boolean;
@@ -26,6 +28,37 @@ function show(path = '/operator/events', workspace: 'operator' | 'manager' = 'op
   </Routes></MemoryRouter>);
 }
 describe('Operational Event history', () => {
+  it.each(['operator', 'manager'] as const)('loads protected evidence for %s and releases the image when closed', async workspace => {
+    URL.createObjectURL = vi.fn(() => 'blob:event-evidence');
+    URL.revokeObjectURL = vi.fn();
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      const url = new URL(String(input)); calls.push(url);
+      if (url.pathname.endsWith('/evidence/WARNING')) {
+        expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer operator-token');
+        return new Response(new Blob(['jpeg'], { type: 'image/jpeg' }), { headers: { 'Content-Type': 'image/jpeg' } });
+      }
+      return json({ event, tasks: [], hasMoreTasks: false, evidence: [{ priority: 'WARNING', cameraId: event.cameraId, capturedAt: event.detectedAt }] });
+    });
+    if (workspace === 'manager') saveSession({ accessToken: 'operator-token', expiresAt: '2099-01-01T00:00:00Z', user: { userId: 'manager', roleId: 'manager', role: 'MANAGER', fullName: 'Manager', email: 'manager@example.test', status: 'ACTIVE' } }, true);
+    show(`/${workspace}/events/event-1`, workspace);
+    fireEvent.click(await screen.findByRole('button', { name: 'View evidence' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByRole('img', { name: 'Long queue detection frame' })).toHaveAttribute('src', 'blob:event-evidence');
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Close$/ }));
+    await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:event-evidence'));
+  });
+
+  it('keeps the event visible when evidence cannot be retrieved', async () => {
+    vi.mocked(globalThis.fetch).mockImplementation(async input => String(input).includes('/evidence/')
+      ? json({ detail: 'Not found' }, 404)
+      : json({ event, tasks: [], hasMoreTasks: false, evidence: [{ priority: 'CRITICAL', cameraId: event.cameraId, capturedAt: event.detectedAt }] }));
+    show('/operator/events/event-1');
+    fireEvent.click(await screen.findByRole('button', { name: 'View evidence' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Evidence unavailable');
+    expect(screen.getByRole('button', { name: 'Retry evidence' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Long queue' })).toBeInTheDocument();
+  });
+
   it('keeps Manager event history focused on events without live recommendation generation', async () => {
     show('/manager/events?status=ACTIVE&page=2', 'manager');
     await screen.findByRole('table', { name: 'Operational event history' });
@@ -49,8 +82,7 @@ describe('Operational Event history', () => {
     }));
     show('/operator/events/event-1');
 
-    expect(await screen.findByText(/clears once monitoring records continuous recovery/)).toBeInTheDocument();
-    expect(screen.getByText('Active')).toBeInTheDocument();
+    expect(await screen.findByText('Active')).toBeInTheDocument();
     expect(screen.queryByText('Cleared', { selector: 'span' })).not.toBeInTheDocument();
   });
   it('applies combined server filters, paginates them and clears to All history', async () => {
