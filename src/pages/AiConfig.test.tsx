@@ -503,7 +503,7 @@ describe('API-backed monitoring configuration', () => {
 
   it('tests saved zone confidence in annotated preview without activating', async () => {
     await create(); await saveRule(); fireEvent.click(screen.getByRole('button', { name: 'Review & activate' })); await screen.findByText('CAM-01');
-    fireEvent.click(screen.getByRole('button', { name: 'Preview zone confidence: CAM-01' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview zone: CAM-01' }));
     const preview = await screen.findByRole('img', { name: 'Tracked preview for camera' });
     Object.defineProperty(preview, 'naturalWidth', { configurable: true, value: 640 });
     Object.defineProperty(preview, 'naturalHeight', { configurable: true, value: 360 });

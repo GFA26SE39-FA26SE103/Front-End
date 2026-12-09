@@ -250,6 +250,25 @@ describe('AnnotatedPreview', () => {
     expect(stop).not.toHaveBeenCalledWith('camera-a', expect.anything());
   });
 
+  it('shares monitoring frames with only the selected Draft zone ROI and releases only its viewer', async () => {
+    const shared = { ...live(), purpose: 'MONITORING' as const, sessionId: sessionA, annotationContext: 'confidence:0.4' };
+    start.mockResolvedValue(shared);status.mockResolvedValue(shared);
+    const region = { id: 'draft-roi', label: 'Snack Aisle ROI 1', color: '#0d9494', points: [{ x: .6, y: .1 }, { x: .9, y: .1 }, { x: .9, y: .8 }] };
+    const view = render(<AnnotatedPreview cameraId="camera-a" zoneId="draft-zone" regions={[region]} enabled pollInterval={5} />);
+    const image = await screen.findByRole('img', { name: /tracked preview/i });
+    Object.defineProperty(image, 'naturalWidth', { configurable: true, value: 1280 });
+    Object.defineProperty(image, 'naturalHeight', { configurable: true, value: 720 });
+    fireEvent.load(image);
+    expect(screen.getByTestId('roi-overlay').querySelectorAll('polygon')).toHaveLength(1);
+    expect(screen.getByText('Snack Aisle ROI 1')).toBeInTheDocument();
+    expect(screen.getByText('Using live monitoring settings. Draft settings are not applied.')).toBeInTheDocument();
+    expect(screen.getByText(/confidence:0.4/)).toBeInTheDocument();
+    expect(start).toHaveBeenCalledTimes(1);
+    view.unmount();
+    await waitFor(() => expect(stop).toHaveBeenCalledWith('camera-a', leaseA));
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
   it('renders unauthorized and no-frame states', async () => {
     start.mockRejectedValueOnce(new ApiError(401, 'UNAUTHORIZED', 'Unauthorized'));
     const first = render(<AnnotatedPreview cameraId="camera-a" enabled pollInterval={5} />);
@@ -264,10 +283,11 @@ describe('AnnotatedPreview', () => {
     expect(await screen.findByText('Waiting for first tracked frame…')).toBeInTheDocument();
   });
 
-  it('explains why a Draft preview cannot restart active monitoring', async () => {
+  it('does not tell users to deactivate monitoring if shared preview is unavailable', async () => {
     start.mockRejectedValue(new ApiError(409, 'AI_SESSION_MONITORING_OWNED', 'Deactivate monitoring first.'));
     render(<AnnotatedPreview cameraId="camera-a" zoneId="draft-zone" enabled />);
-    expect(await screen.findByText(/used by active monitoring in this or another Zone/)).toBeInTheDocument();
+    expect(await screen.findByText('Shared camera preview is unavailable. Refresh and retry.')).toBeInTheDocument();
+    expect(screen.queryByText(/Deactivate every active/)).not.toBeInTheDocument();
   });
 
   it('shows why the zone preview was rejected before starting', async () => {
