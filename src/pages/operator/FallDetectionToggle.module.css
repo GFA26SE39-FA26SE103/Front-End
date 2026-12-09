@@ -1,3 +1,0 @@
-.fields { display: grid; gap: 14px; }
-.error { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--color-danger-tint); color: var(--color-danger-text); font-size: 13px; }
-.actions { display: flex; justify-content: flex-end; gap: 8px; }

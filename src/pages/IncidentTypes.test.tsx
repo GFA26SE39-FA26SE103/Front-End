@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { createIncidentType, listIncidentTypes, updateIncidentType, type IncidentType } from '../api/monitoring';
 import type { OperationalEventType } from '../api/operationalEventTypes';
+import { getFallDetection, setFallDetection, setFallDetectionParameters } from '../api/monitoringRuntime';
 import { listSlaPolicies } from '../api/slaPolicies';
 import IncidentTypes from './IncidentTypes';
 
@@ -12,6 +13,7 @@ vi.mock('../api/monitoring', () => ({
   updateIncidentType: vi.fn(),
 }));
 vi.mock('../api/slaPolicies', () => ({ listSlaPolicies: vi.fn() }));
+vi.mock('../api/monitoringRuntime', () => ({ getFallDetection: vi.fn(), setFallDetection: vi.fn(), setFallDetectionParameters: vi.fn() }));
 
 const type: IncidentType = {
   incidentTypeId: 'checkout', code: 'CHECKOUT_CAPACITY_ISSUE', name: 'Checkout Capacity Issue',
@@ -49,6 +51,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(listIncidentTypes).mockResolvedValue([type]);
   vi.mocked(listSlaPolicies).mockResolvedValue([]);
+  vi.mocked(getFallDetection).mockResolvedValue({ enabled: false, sustainSeconds: 5, clearSeconds: 10, minConfidencePercent: 50 });
   vi.stubGlobal('fetch', fetchEventApi);
   fetchEventApi.mockImplementation(async request => {
     if (endpoint(request) === eventPath) return Response.json([eventType]);
@@ -244,4 +247,33 @@ it('adds and edits a staff incident type through the catalogue actions', async (
   expect(await screen.findByRole('button', { name: 'Edit Other issue' })).toBeVisible();
   expect(updateIncidentType).toHaveBeenCalledWith('other', { name: 'Other issue', description: null, requiresBeforePhoto: true, status: 'ACTIVE' });
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('runs the fall detector from the Fallen Person type: switch and criteria are saved with the type', async () => {
+  const fallen: IncidentType = { ...staffType, incidentTypeId: 'fallen', code: 'FALLEN_PERSON', name: 'Fallen Person' };
+  vi.mocked(listIncidentTypes).mockResolvedValue([fallen, staffType]);
+  vi.mocked(updateIncidentType).mockResolvedValue({ incidentTypeId: 'fallen', code: 'FALLEN_PERSON', name: 'Fallen Person', description: null, requiresBeforePhoto: false, status: 'ACTIVE' });
+  vi.mocked(setFallDetectionParameters).mockResolvedValue({ enabled: false, sustainSeconds: 3, clearSeconds: 10, minConfidencePercent: 50 });
+  vi.mocked(setFallDetection).mockResolvedValue({ enabled: true, sustainSeconds: 3, clearSeconds: 10, minConfidencePercent: 50 });
+  render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Other Operational Issue' }));
+  expect(screen.queryByRole('group', { name: 'Fall detection' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Fallen Person' }));
+  const fall = await screen.findByRole('group', { name: 'Fall detection' });
+  const lying = await within(fall).findByRole('spinbutton', { name: 'Lying time before alert (seconds)' });
+  expect(lying).toHaveValue(5);
+  fireEvent.change(lying, { target: { value: '0' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Lying time must be a whole number from 1 to 60 seconds.');
+  expect(updateIncidentType).not.toHaveBeenCalled();
+
+  fireEvent.change(lying, { target: { value: '3' } });
+  fireEvent.click(within(fall).getByRole('checkbox', { name: /Run fall detection/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(setFallDetection).toHaveBeenCalledWith(true));
+  expect(setFallDetectionParameters).toHaveBeenCalledWith({ sustainSeconds: 3, clearSeconds: 10, minConfidencePercent: 50 });
+  expect(updateIncidentType).toHaveBeenCalledWith('fallen', expect.objectContaining({ name: 'Fallen Person' }));
 });

@@ -6,6 +6,7 @@ import {
   createOperationalEventType, deactivateOperationalEventType, listOperationalEventTypes, updateOperationalEventType,
   type OperationalEventType,
 } from '../api/operationalEventTypes';
+import { getFallDetection, setFallDetection, setFallDetectionParameters, type FallDetectionStatus } from '../api/monitoringRuntime';
 import { listSlaPolicies, type IncidentSlaPolicy } from '../api/slaPolicies';
 import { AdminLayout } from '../components/AdminLayout';
 import { Dialog } from '../components/Dialog';
@@ -23,6 +24,19 @@ type TypeDraft = {
   measurementType: string;
 };
 const emptyType: TypeDraft = { code: '', name: '', description: '', requiresBeforePhoto: false, measurementType: '' };
+/** The Fallen Person AI type: its edit dialog also runs the fall detector (switch and criteria). */
+const FALLEN_PERSON = 'FALLEN_PERSON';
+type FallDraft = { enabled: boolean; sustainSeconds: string; clearSeconds: string; minConfidencePercent: string };
+const toFallDraft = (status: FallDetectionStatus): FallDraft => ({ enabled: status.enabled, sustainSeconds: String(status.sustainSeconds ?? 5),
+  clearSeconds: String(status.clearSeconds ?? 10), minConfidencePercent: String(status.minConfidencePercent ?? 50) });
+function fallCriteria(draft: FallDraft) {
+  const whole = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text) : NaN);
+  const parsed = { sustainSeconds: whole(draft.sustainSeconds), clearSeconds: whole(draft.clearSeconds), minConfidencePercent: whole(draft.minConfidencePercent) };
+  if (!(parsed.sustainSeconds >= 1 && parsed.sustainSeconds <= 60)) return 'Lying time must be a whole number from 1 to 60 seconds.';
+  if (!(parsed.clearSeconds >= 1 && parsed.clearSeconds <= 300)) return 'Clear time must be a whole number from 1 to 300 seconds.';
+  if (!(parsed.minConfidencePercent >= 0 && parsed.minConfidencePercent <= 100)) return 'Minimum confidence must be a whole number from 0 to 100%.';
+  return parsed;
+}
 const problem = (error: unknown) => error instanceof Error ? error.message : 'The request could not be completed.';
 const categories = [
   { value: 'STAFF_REPORTED', label: 'Staff incident types' },
@@ -61,6 +75,9 @@ export default function IncidentTypes() {
   const [formError, setFormError] = useState('');
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const [updatingType, setUpdatingType] = useState<string>();
+  const [fall, setFall] = useState<FallDetectionStatus>();
+  const [fallDraft, setFallDraft] = useState<FallDraft>();
+  const [fallError, setFallError] = useState('');
   const cameraEvents = category === 'OPERATIONAL_EVENT';
   useEffect(() => {
     const controller = new AbortController();
@@ -69,6 +86,11 @@ export default function IncidentTypes() {
     }).catch(cause => {
       if (!controller.signal.aborted) setStaffLoadError(problem(cause));
     });
+    return () => controller.abort();
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    void getFallDetection(controller.signal).then(status => { if (!controller.signal.aborted) setFall(status); }).catch(() => undefined);
     return () => controller.abort();
   }, []);
   useEffect(() => {
@@ -100,6 +122,11 @@ export default function IncidentTypes() {
   }
   function openEditor(type?: CatalogueType) {
     setFormError('');
+    setFallDraft(undefined); setFallError('');
+    if (type?.code === FALLEN_PERSON) {
+      void getFallDetection().then(status => { setFall(status); setFallDraft(toFallDraft(status)); })
+        .catch(() => setFallError('Fall detection settings are unavailable on this backend.'));
+    }
     setEditor(type ? {
       existing: type, code: type.code, name: type.name, description: type.description ?? '',
       requiresBeforePhoto: 'eventTypeId' in type ? false : type.requiresBeforePhoto ?? false,
@@ -123,6 +150,8 @@ export default function IncidentTypes() {
     const measurementType = draft.measurementType.trim();
     if (!code || !name) return setFormError('Code and name are required.');
     if (cameraEvents && !measurementType) return setFormError('Measurement type is required.');
+    const criteria = fallDraft ? fallCriteria(fallDraft) : undefined;
+    if (typeof criteria === 'string') return setFormError(criteria);
     const fields = { name, description: draft.description.trim() || null };
     setBusy(true);
     setFormError('');
@@ -140,6 +169,13 @@ export default function IncidentTypes() {
           applyStaffUpdate(await updateIncidentType(existing.incidentTypeId, {
             ...incidentFields, status: existing.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE',
           }));
+          if (fallDraft && criteria && fall) {
+            let next = fall;
+            if (criteria.sustainSeconds !== fall.sustainSeconds || criteria.clearSeconds !== fall.clearSeconds
+              || criteria.minConfidencePercent !== fall.minConfidencePercent) next = await setFallDetectionParameters(criteria);
+            if (fallDraft.enabled !== fall.enabled) next = await setFallDetection(fallDraft.enabled);
+            setFall(next);
+          }
         } else {
           applyStaffUpdate(await createIncidentType({ ...incidentFields, code, status: 'ACTIVE' }));
         }
@@ -236,6 +272,7 @@ export default function IncidentTypes() {
       {chosen.description && <p className={s.help}>{chosen.description}</p>}
       {'eventTypeId' in chosen ? <p className={s.help}>Measurement: {chosen.measurementType}</p>
         : <p className={s.help}>Before photo: {chosen.requiresBeforePhoto ? 'Required' : 'Not required'}</p>}
+      {chosen.code === FALLEN_PERSON && fall && <p className={s.help}>Fall detection: {fall.enabled ? 'On' : 'Off'} · lying {fall.sustainSeconds} s · clear {fall.clearSeconds} s · confidence {fall.minConfidencePercent}%</p>}
       <p className={s.help}><PolicyLink type={chosen} policies={policies} /></p>
       <Button variant="secondary" onClick={() => setSelected(undefined)}>Close details</Button>
     </Card>}
@@ -260,6 +297,21 @@ export default function IncidentTypes() {
           onChange={event => setEditor({ ...editor, description: event.target.value })} /></label>
         {!cameraEvents && <label className={s.check}><input type="checkbox" disabled={busy} checked={editor.requiresBeforePhoto}
           onChange={event => setEditor({ ...editor, requiresBeforePhoto: event.target.checked })} /> Require before photo</label>}
+        {editor.existing?.code === FALLEN_PERSON && <fieldset className={s.fall} disabled={busy || !fallDraft}>
+          <legend>Fall detection</legend>
+          {fallError && <p className={s.error} role="alert">{fallError}</p>}
+          {!fallDraft && !fallError && <p className={s.help} role="status">Loading fall detection…</p>}
+          {fallDraft && <>
+            <label className={s.check}><input type="checkbox" checked={fallDraft.enabled}
+              onChange={event => setFallDraft({ ...fallDraft, enabled: event.target.checked })} /> Run fall detection on monitored cameras</label>
+            <label>Lying time before alert (seconds)<input type="number" value={fallDraft.sustainSeconds}
+              onChange={event => setFallDraft({ ...fallDraft, sustainSeconds: event.target.value })} /></label>
+            <label>Clear after up or out of view (seconds)<input type="number" value={fallDraft.clearSeconds}
+              onChange={event => setFallDraft({ ...fallDraft, clearSeconds: event.target.value })} /></label>
+            <label>Minimum person confidence (%)<input type="number" value={fallDraft.minConfidencePercent}
+              onChange={event => setFallDraft({ ...fallDraft, minConfidencePercent: event.target.value })} /></label>
+          </>}
+        </fieldset>}
         {formError && <p className={s.error} role="alert">{formError}</p>}
         <div className={s.actions}>
           <Button variant="secondary" disabled={busy} onClick={() => setEditor(undefined)}>Cancel</Button>
