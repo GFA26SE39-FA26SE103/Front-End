@@ -20,6 +20,12 @@ npm run lint
 npm test -- --run
 ```
 
+## Production hosting
+
+Deploy `main` to Vercel at **https://supermarketops.kitsuracloud.com**, using the
+existing Main API. See [Vercel deployment](docs/DEPLOY_VERCEL.md) for build settings,
+Production environment variables, CORS and the custom-domain DNS record.
+
 ## Checkout counter ROI configuration
 
 In **Store Layout**, select a camera and open **Camera coverage → Checkout counter ROI**.
