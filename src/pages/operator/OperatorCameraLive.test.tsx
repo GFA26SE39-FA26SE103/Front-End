@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCamera, listCameraMappings, listCameras, prepareCameraPlayback } from '../../api/cameras';
 import { listCheckoutCounters, listCounterCheckoutMappings } from '../../api/checkout';
 import { getFloorMap, listFloors, listSupermarkets, listZones } from '../../api/floors';
-import { getCameraMonitoringRuntime, getFallDetection, replayRecordedMonitoring, setFallDetection } from '../../api/monitoringRuntime';
+import { getCameraMonitoringRuntime, getFallDetection, replayRecordedMonitoring, setFallDetection, setFallDetectionParameters } from '../../api/monitoringRuntime';
+import { mockNativeDialogs } from '../../test/dialog';
 import OperatorCameraLive from './OperatorCameraLive';
 vi.mock('../../api/operationalEvents', () => ({ listOperationalEvents: vi.fn().mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 100, generatedAt: '', timeZone: '' }) }));
 vi.mock('../../api/monitoringRuntime', () => ({
@@ -13,6 +14,7 @@ vi.mock('../../api/monitoringRuntime', () => ({
   replayRecordedMonitoring: vi.fn(),
   getFallDetection: vi.fn(async () => ({ enabled: false })),
   setFallDetection: vi.fn(async (enabled: boolean) => ({ enabled })),
+  setFallDetectionParameters: vi.fn(async (parameters: object) => ({ enabled: false, ...parameters })),
   getCameraIncidents: vi.fn(async () => ({ items: [], hasMore: false, nextCreatedAt: null, nextIncidentId: null })),
 }));
 
@@ -84,6 +86,7 @@ const renderPage = () => render(
 );
 
 describe('OperatorCameraLive', () => {
+  mockNativeDialogs();
   beforeEach(() => {
     vi.mocked(getCameraMonitoringRuntime).mockImplementation(async (cameraId) => ({
       cameraId, state: 'STOPPED', reason: 'NO_ACTIVE_CONFIGURATION', errorCode: null, videoSourceType: 'LIVE',
@@ -229,6 +232,23 @@ describe('OperatorCameraLive', () => {
     await user.click(screen.getByRole('button', { name: 'Fall detection: On' }));
     expect(await screen.findByRole('button', { name: 'Fall detection: Off' })).toBeInTheDocument();
     expect(setFallDetection).toHaveBeenLastCalledWith(false);
+  });
+
+  it('edits the fall detection criteria from the web instead of the backend configuration', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Fall settings' }));
+    const dialog = screen.getByRole('dialog', { name: 'Fall detection settings' });
+    const lying = within(dialog).getByRole('spinbutton', { name: /Lying time before alert/ });
+    expect(lying).toHaveValue(5);
+    await user.clear(lying); await user.type(lying, '0');
+    await user.click(within(dialog).getByRole('button', { name: 'Save settings' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Lying time must be a whole number from 1 to 60 seconds.');
+    expect(setFallDetectionParameters).not.toHaveBeenCalled();
+    await user.clear(lying); await user.type(lying, '2');
+    await user.click(within(dialog).getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(setFallDetectionParameters).toHaveBeenCalledWith({ sustainSeconds: 2, clearSeconds: 10, minConfidencePercent: 50 });
   });
 
   it('stops and restarts the live view', async () => {

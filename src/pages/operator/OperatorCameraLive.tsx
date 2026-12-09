@@ -185,7 +185,7 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
             </Button>
             <Button variant="secondary" disabled={restartingAi} onClick={() => setReplayId((id) => (id ?? 0) + 1)}>Watch recording</Button>
           </>}
-          {workspace === 'operator' && <FallDetectionToggle />}
+          <FallDetectionToggle canSwitch={workspace === 'operator'} />
           <span className={s.controlNote}>{showReplay ? 'Recorded video playback' : 'Frames are tracked by YOLO + ByteTrack.'}</span>
           <Link className={s.back} to={floorLink}>Back to floor map</Link>
         </div>

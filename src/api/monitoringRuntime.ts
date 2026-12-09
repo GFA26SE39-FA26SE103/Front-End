@@ -44,7 +44,11 @@ export const getCameraIncidents = (cameraId: string, query: IncidentFeedQuery = 
 };
 
 /** Runtime switch for the Fallen Person AI across every monitored Zone; the pose model runs only while it is on. */
-export type FallDetectionStatus = { enabled: boolean };
+export type FallDetectionParameters = { sustainSeconds: number; clearSeconds: number; minConfidencePercent: number };
+export type FallDetectionStatus = { enabled: boolean } & Partial<FallDetectionParameters>;
 export const getFallDetection = (signal?: AbortSignal) => apiFetch<FallDetectionStatus>('/api/monitoring/fall-detection', { signal });
 export const setFallDetection = (enabled: boolean) =>
   apiFetch<FallDetectionStatus>('/api/monitoring/fall-detection', { method: 'PUT', body: JSON.stringify({ enabled }) });
+/** Saved on the server; running monitoring sessions restart with the new criteria on the next worker tick. */
+export const setFallDetectionParameters = (parameters: FallDetectionParameters) =>
+  apiFetch<FallDetectionStatus>('/api/monitoring/fall-detection/parameters', { method: 'PUT', body: JSON.stringify(parameters) });
