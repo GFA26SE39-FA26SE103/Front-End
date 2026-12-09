@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { Icon } from './Icon';
+import { BrandMark } from './BrandMark';
 import { SidebarAccount } from './AccountMenu';
 import { ThemeToggle } from './ThemeToggle';
 import { NotificationBadge, NotificationToasts } from './NotificationToasts';
@@ -20,7 +21,7 @@ export function OperatorLayout({ title, subtitle, children }: { title: string; s
     <div className={a.shell}>
       <nav className={a.nav} aria-label="Operator">
         <div className={a.brand}>
-          <Icon name="brand-grid" size={18} />
+          <BrandMark size={26} />
           <p>
             <span>SUPERMARKET</span>
             <span>OPS</span>

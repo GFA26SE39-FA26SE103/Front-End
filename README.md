@@ -26,6 +26,11 @@ Deploy `main` to Vercel at **https://supermarketops.kitsuracloud.com**, using th
 existing Main API. See [Vercel deployment](docs/DEPLOY_VERCEL.md) for build settings,
 Production environment variables, CORS and the custom-domain DNS record.
 
+The approved Supermarket Ops S mark lives at `public/brand-mark.svg` and is shared
+by the favicon, sign-in header and all workspace sidebars. The sign-in illustration
+is the approved cartoon v4, served as `src/assets/branding/login-store.webp` with
+transparency for both themes. The Staff mobile app uses the same mark.
+
 ## Checkout counter ROI configuration
 
 In **Store Layout**, select a camera and open **Camera coverage → Checkout counter ROI**.

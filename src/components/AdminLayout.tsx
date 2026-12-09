@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { Icon } from './Icon';
+import { BrandMark } from './BrandMark';
 import { SearchBox } from './ui';
 import { SidebarAccount } from './AccountMenu';
 import { ThemeToggle } from './ThemeToggle';
@@ -29,7 +30,7 @@ export function AdminLayout({ title, subtitle, actions, children }: { title: str
     <div className={s.shell}>
       <nav className={s.nav} aria-label="Admin">
         <div className={s.brand}>
-          <Icon name="brand-grid" size={18} />
+          <BrandMark size={26} />
           <p>
             <span>SUPERMARKET</span>
             <span>OPS</span>

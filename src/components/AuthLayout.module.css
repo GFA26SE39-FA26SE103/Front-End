@@ -6,12 +6,13 @@
 }
 
 .brandPanel {
-  width: 640px;
+  width: clamp(420px, 44vw, 640px);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 64px;
+  padding: clamp(32px, 4vw, 64px);
+  gap: 24px;
   background: var(--color-surface);
   overflow: hidden;
 }
@@ -30,47 +31,12 @@
   color: var(--color-primary);
 }
 
-.motif {
-  position: relative;
-  width: 512px;
-  height: 280px;
-}
-
-.block {
-  position: absolute;
-  border-radius: 12px;
-  border: 1.5px solid;
-}
-
-.block img {
-  position: absolute;
-}
-
-.green {
-  left: 0;
-  top: 0;
-  width: 230px;
-  height: 150px;
-  background: color-mix(in srgb, var(--color-success) 10%, transparent);
-  border-color: color-mix(in srgb, var(--color-success) 55%, transparent);
-}
-
-.red {
-  left: 250px;
-  top: 0;
-  width: 262px;
-  height: 120px;
-  background: color-mix(in srgb, var(--color-danger) 10%, transparent);
-  border-color: color-mix(in srgb, var(--color-danger) 55%, transparent);
-}
-
-.amber {
-  left: 0;
-  top: 170px;
-  width: 380px;
-  height: 110px;
-  background: color-mix(in srgb, var(--color-warning) 10%, transparent);
-  border-color: color-mix(in srgb, var(--color-warning) 55%, transparent);
+.illustration {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 42vh;
+  object-fit: contain;
 }
 
 .headline {
@@ -85,7 +51,7 @@
 }
 
 .lede {
-  width: 480px;
+  max-width: 480px;
   font-size: 14px;
   line-height: 1.5;
   color: var(--color-text-muted);
@@ -97,6 +63,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  min-width: 0;
+  padding: 64px 32px 32px;
 }
 
 .appearance {
@@ -108,4 +76,17 @@
 /* Password-recovery screens sit on a plain surface in Figma. */
 .plain {
   background: var(--color-surface);
+}
+
+@media (max-width: 1100px) {
+  .brandPanel { width: 44%; padding: 32px; }
+  .logo { font-size: 15px; letter-spacing: 1px; gap: 10px; }
+  .headline { font-size: 28px; }
+}
+
+@media (max-width: 760px) {
+  .page { flex-direction: column; height: auto; min-height: 100svh; }
+  .brandPanel { width: 100%; padding: 24px; }
+  .illustration, .copy { display: none; }
+  .formSide { padding: 76px 24px 40px; }
 }
