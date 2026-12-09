@@ -3,12 +3,14 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { getCurrentUser } from '../api/auth';
 import { ApiError } from '../api/client';
 import { Button } from '../components/ui';
-import { clearSession, loadSession, updateSessionUser, type AuthUser } from './session';
+import { clearSession, hasStoredSession, loadSession, updateSessionUser, type AuthUser } from './session';
 import type { AppRole } from './roles';
 import s from '../pages/RoleWorkspace.module.css';
 
 export function ProtectedRoute({ allowedRoles }: { allowedRoles?: readonly AppRole[] }) {
   const location = useLocation();
+  // Capture before loadSession clears an expired/invalid saved session.
+  const [hadSession] = useState(hasStoredSession);
   const [attempt, setAttempt] = useState(0);
   const [expired, setExpired] = useState(false);
   const [verified, setVerified] = useState<{ key: string; user: AuthUser } | null>(null);
@@ -57,7 +59,7 @@ export function ProtectedRoute({ allowedRoles }: { allowedRoles?: readonly AppRo
   }, [key]);
 
   if (expired || !loadSession()) {
-    return <Navigate to="/login?reason=session-expired" replace state={{ from: location.pathname }} />;
+    return <Navigate to={expired || hadSession ? '/login?reason=session-expired' : '/login'} replace state={{ from: location.pathname }} />;
   }
   // Only the first check blocks rendering. Later checks (each navigation) run in the background so the
   // current screen stays mounted; a role change still redirects below once the new answer arrives.

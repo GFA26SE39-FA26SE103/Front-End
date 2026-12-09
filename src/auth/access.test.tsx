@@ -28,7 +28,8 @@ function session(user: AuthUser, expiresAt = '2099-01-01T00:00:00Z') {
   saveSession({ accessToken: 'signed-token', expiresAt, user }, true);
 }
 function Location() {
-  return <span data-testid="location">{useLocation().pathname}</span>;
+  const { pathname, search } = useLocation();
+  return <span data-testid="location">{pathname}{search}</span>;
 }
 function show(path: string) {
   return render(<MemoryRouter initialEntries={[path]}><App /><Location /></MemoryRouter>);
@@ -40,6 +41,27 @@ describe('role routing and authenticated access', () => {
     vi.mocked(signIn).mockReset();
   });
   afterEach(() => vi.useRealTimers());
+
+  it.each(['/', '/admin/users', '/manager/schedule', '/operator/floor-map'])(
+    'shows normal sign-in for a first-time visitor at %s without claiming the session expired', async (path) => {
+      show(path);
+      await screen.findByRole('heading', { name: /^Sign in$/ });
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/login$/);
+      expect(screen.queryByText('Session expired')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^Sign in$/ })).toBeInTheDocument();
+      expect(getCurrentUser).not.toHaveBeenCalled();
+      expect(loadSession()).toBeNull();
+    },
+  );
+
+  it('still reports an expired saved session when opening the site again', async () => {
+    session(makeUser(), '2000-01-01T00:00:00Z');
+    show('/');
+    await screen.findByText('Session expired');
+    expect(screen.getByTestId('location')).toHaveTextContent('/login?reason=session-expired');
+    expect(getCurrentUser).not.toHaveBeenCalled();
+    expect(loadSession()).toBeNull();
+  });
 
   it.each([
     ['ADMIN', '/admin/dashboard', 'Dashboard'],

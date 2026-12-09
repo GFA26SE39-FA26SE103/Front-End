@@ -18,6 +18,10 @@ export type AuthSession = {
 
 const SESSION_KEY = 'shepherd.auth.session';
 
+export function hasStoredSession(): boolean {
+  return sessionStorage.getItem(SESSION_KEY) !== null || localStorage.getItem(SESSION_KEY) !== null;
+}
+
 export function saveSession(session: AuthSession, remember: boolean): void {
   clearSession();
   const storage = remember ? localStorage : sessionStorage;
