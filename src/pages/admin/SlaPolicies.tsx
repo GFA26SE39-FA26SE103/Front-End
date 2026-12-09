@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/client';
-import { listStaffSpecialties } from '../../api/accounts';
+import { listStaffSpecialties, type StaffSpecialtyRecord } from '../../api/accounts';
 import { listIncidentTypes } from '../../api/monitoring';
-import { listTaskTypes } from '../../api/taskTypes';
+import { listTaskTypeSpecialtyRules, saveTaskTypeSpecialtyRule, type TaskTypeSpecialtyRule } from '../../api/taskTypes';
 import {
   getSlaEscalation, listOperationalEventSlaPolicies, listSlaPolicies, listTaskTypeSlaPolicies, saveOperationalEventSlaPolicy, saveSlaEscalation,
   saveSlaPolicy, saveTaskTypeSlaPolicy, slaPriorities, type EscalationRole, type SlaEscalation, type SlaPolicySummary, type SlaPriority, type SlaTimingSave,
@@ -14,7 +14,7 @@ import s from './SlaPolicies.module.css';
 
 /** L1: SLA timing (priority, response, resolution, offer timeout, warning %) and escalation routing for every SLA scope. */
 type Scope = 'EVENT' | 'TASK' | 'INCIDENT';
-type Row = { id: string; code: string; name: string; detail: string; policy: SlaPolicySummary | null; issues: string[]; specialty?: string };
+type Row = { id: string; code: string; name: string; detail: string; policy: SlaPolicySummary | null; issues: string[]; specialty?: string; rule?: TaskTypeSpecialtyRule };
 type Draft = { isEnabled: boolean; priorityCode: SlaPriority; responseTargetSec: string; resolutionTargetSec: string; offerTimeoutSec: string; warningPercent: string };
 const scopes: { id: Scope; label: string }[] = [
   { id: 'EVENT', label: 'Operational events' },
@@ -41,21 +41,26 @@ function problem(reason: unknown) {
   return reason instanceof Error ? reason.message : 'The request could not be completed.';
 }
 
-async function loadRows(signal?: AbortSignal): Promise<Record<Scope, Row[]>> {
-  const [events, tasks, incidentTypes, incidentPolicies, specialtiesByTask] = await Promise.all([
+export function specialtyLabel(rule: TaskTypeSpecialtyRule | undefined, catalog: StaffSpecialtyRecord[]) {
+  if (!rule) return 'Unavailable';
+  if (rule.anySpecialty) return 'Any specialty';
+  const names = rule.specialtyIds.map(id => catalog.find(item => item.specialtyId === id)).filter(item => !!item).map(item => `${item.name} (${item.code})`);
+  return names.length ? names.join(', ') : 'Unavailable';
+}
+
+type Loaded = Record<Scope, Row[]> & { specialties: StaffSpecialtyRecord[] };
+async function loadRows(signal?: AbortSignal): Promise<Loaded> {
+  const [events, tasks, incidentTypes, incidentPolicies, [rules, specialties]] = await Promise.all([
     listOperationalEventSlaPolicies(signal), listTaskTypeSlaPolicies(signal), listIncidentTypes(signal), listSlaPolicies(signal),
-    Promise.all([listTaskTypes(signal), listStaffSpecialties(signal)]).then(([taskTypes, specialties]) => {
-      const catalog = new Map(specialties.map(item => [item.specialtyId, item]));
-      return new Map(taskTypes.map(type => {
-        const specialty = catalog.get(type.requiredSpecialtyId);
-        return [type.taskTypeId, specialty ? `${specialty.name} (${specialty.code})` : 'Unavailable'] as const;
-      }));
-    }).catch(() => new Map<string, string>()),
+    Promise.all([listTaskTypeSpecialtyRules(signal), listStaffSpecialties(signal)])
+      .catch(() => [[], []] as [TaskTypeSpecialtyRule[], StaffSpecialtyRecord[]]),
   ]);
+  const ruleOf = new Map(rules.map(rule => [rule.taskTypeId, rule]));
   return {
     EVENT: events.map(row => ({ id: row.eventTypeId, code: row.code, name: row.name, detail: row.measurementType, policy: row.policy, issues: row.issues })),
+    specialties,
     TASK: tasks.map(row => ({ id: row.taskTypeId, code: row.code, name: row.name, detail: row.sourceCategory,
-      policy: row.policy, issues: row.issues, specialty: specialtiesByTask.get(row.taskTypeId) ?? 'Unavailable' })),
+      policy: row.policy, issues: row.issues, rule: ruleOf.get(row.taskTypeId), specialty: specialtyLabel(ruleOf.get(row.taskTypeId), specialties) })),
     INCIDENT: incidentTypes.filter(type => type.sourceType !== 'AI_DETECTED').map(type => {
       const matches = incidentPolicies.filter(policy => policy.incidentTypeId === type.incidentTypeId);
       const policy = matches.length === 1 ? matches[0] : null;
@@ -81,7 +86,7 @@ function save(scope: Scope, id: string, body: SlaTimingSave) {
 export default function SlaPolicies() {
   const [searchParams, setSearchParams] = useSearchParams();
   const scope = scopes.find(tab => tab.id.toLowerCase() === searchParams.get('scope'))?.id ?? 'EVENT';
-  const [rows, setRows] = useState<Record<Scope, Row[]>>();
+  const [rows, setRows] = useState<Loaded>();
   const [selected, setSelected] = useState<string>();
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [error, setError] = useState('');
@@ -146,7 +151,7 @@ export default function SlaPolicies() {
             <thead><tr><th>Type</th><th>Priority</th><th>Respond</th><th>Resolve</th><th>Status</th></tr></thead>
             <tbody>{visible.map(row => <tr key={row.id} className={row.id === selected ? s.selected : undefined} onClick={() => choose(row)}>
               <td><button type="button" className={s.link} onClick={() => choose(row)}>{row.name}</button>
-                {row.specialty && <small className={s.muted}>Required specialty · {row.specialty}</small>}
+                {row.specialty && <small className={s.muted}>Eligible staff · {row.specialty}</small>}
               </td>
               <td>{row.policy ? <Chip tone={row.policy.priorityCode === 'CRITICAL' ? 'danger' : row.policy.priorityCode === 'HIGH' ? 'warning' : 'neutral'}>{row.policy.priorityCode}</Chip> : '—'}</td>
               <td>{row.policy ? duration(row.policy.responseTargetSec) : '—'}</td><td>{row.policy ? duration(row.policy.resolutionTargetSec) : '—'}</td>
@@ -156,7 +161,6 @@ export default function SlaPolicies() {
         </Card>
         <Card className={s.drawer}>{chosen ? <>
           <CardHeader title={chosen.name} subtitle={chosen.policy ? `Policy v${chosen.policy.version}` : 'No policy yet'} />
-          {chosen.specialty && <p className={s.muted}>Required Staff specialty · {chosen.specialty}</p>}
           <fieldset className={s.form} disabled={busy}>
             <label>Priority<select value={draft.priorityCode} onChange={event => setDraft(d => ({ ...d, priorityCode: event.target.value as SlaPriority }))}>
               {slaPriorities.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
@@ -168,10 +172,41 @@ export default function SlaPolicies() {
           {chosen.policy ? <EscalationEditor key={`${chosen.policy.policyId}:${chosen.policy.version}`} policyId={chosen.policy.policyId}
             onSaved={async () => { await reload(); setNotice('Escalation saved.'); }} />
             : <p className={s.muted}>Create the policy first to configure who is notified at the warning milestone and at breach.</p>}
+          {chosen.rule && <SpecialtyEditor key={`${chosen.rule.taskTypeId}:${chosen.rule.updatedAt ?? 'default'}`} rule={chosen.rule}
+            specialties={rows?.specialties ?? []} onSaved={async () => { await reload(); setNotice('Eligible staff specialties saved. New dispatch uses them right away.'); }} />}
         </> : <p className={s.muted}>Select a type to create or edit its SLA policy.</p>}</Card>
       </div>
     </div>
   </AdminLayout>;
+}
+
+/** Which Staff specialties are offered and may be assigned this TaskType: a chosen set, or any specialty (as for a fallen person). */
+function SpecialtyEditor({ rule, specialties, onSaved }: { rule: TaskTypeSpecialtyRule; specialties: StaffSpecialtyRecord[]; onSaved: () => Promise<void> }) {
+  const [any, setAny] = useState(rule.anySpecialty);
+  const [chosen, setChosen] = useState<string[]>(rule.anySpecialty ? [] : rule.specialtyIds);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit() {
+    if (!any && chosen.length === 0) return setError('Choose at least one specialty, or allow any specialty.');
+    setBusy(true); setError('');
+    try {
+      await saveTaskTypeSpecialtyRule(rule.taskTypeId, { anySpecialty: any, specialtyIds: any ? [] : chosen });
+      await onSaved();
+    } catch (cause) { setError(problem(cause)); setBusy(false); }
+  }
+  return <section className={s.escalation} aria-label="Eligible staff">
+    <h3>Eligible staff</h3>
+    {rule.usesDefault && <p className={s.muted}>Using the catalogue default.</p>}
+    {error && <p className={s.error} role="alert">{error}</p>}
+    <fieldset className={s.form} disabled={busy}>
+      <label className={s.check}><input type="checkbox" checked={any} onChange={event => setAny(event.target.checked)} />Any specialty</label>
+      <div className={s.specialties}>{specialties.map(item => <label key={item.specialtyId} className={s.check}>
+        <input type="checkbox" disabled={any} checked={!any && chosen.includes(item.specialtyId)}
+          onChange={() => setChosen(list => list.includes(item.specialtyId) ? list.filter(id => id !== item.specialtyId) : [...list, item.specialtyId])} />
+        {item.name} ({item.code})</label>)}</div>
+      <Button variant="secondary" disabled={busy} onClick={() => void submit()}>{busy ? 'Saving…' : 'Save eligible staff'}</Button>
+    </fieldset>
+  </section>;
 }
 
 /** Who is notified when a Task/Incident on this policy reaches the warning milestone and when it breaches (BR-38–BR-41). */

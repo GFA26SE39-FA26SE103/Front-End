@@ -24,3 +24,4 @@
 .muted { color: var(--color-text-dim); font-size: 12px; margin: 0; }
 .error { color: var(--color-danger); font-size: 12px; margin: 0; }
 .success { color: var(--color-success); font-size: 12px; margin: 0; }
+.specialties { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow: auto; font-size: 12px; }

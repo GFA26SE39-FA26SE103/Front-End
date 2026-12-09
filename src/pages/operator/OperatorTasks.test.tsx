@@ -100,6 +100,15 @@ describe('Operator Task Board', () => {
     expect(screen.getByText('Wave 1 · same zone')).toBeInTheDocument();
     expect(listTaskOffers).toHaveBeenCalledWith({ taskId: 'task-1' }, expect.any(AbortSignal));
   });
+  it('says why the task needs assignment: nobody to offer it to, or every offer declined or expired', async () => {
+    vi.mocked(listTaskOffers).mockResolvedValue([]);
+    const view = page('/operator/tasks/task-1');
+    expect(await screen.findByText(/no eligible Staff member was checked in within the dispatch rings, so no offer was sent/)).toBeInTheDocument();
+    view.unmount();
+    vi.mocked(listTaskOffers).mockResolvedValue([{ ...offer, status: 'EXPIRED' }]);
+    page('/operator/tasks/task-1');
+    expect(await screen.findByText(/every eligible Staff member in the dispatch rings declined or let the offer expire/)).toBeInTheDocument();
+  });
   it('keeps an event-cleared in-progress task active and prevents reassignment', async () => {
     vi.mocked(getTask).mockResolvedValue({ ...task, status: 'IN_PROGRESS', assigneeUserId: 'staff-1', assigneeName: 'Linh', eventClearedAt: '2026-10-25T04:10:00Z' });
     page('/operator/tasks/task-1');

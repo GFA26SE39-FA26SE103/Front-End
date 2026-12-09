@@ -7,7 +7,7 @@ import {
 } from '../../api/slaPolicies';
 import { listIncidentTypes } from '../../api/monitoring';
 import { listStaffSpecialties } from '../../api/accounts';
-import { listTaskTypes } from '../../api/taskTypes';
+import { listTaskTypeSpecialtyRules, saveTaskTypeSpecialtyRule } from '../../api/taskTypes';
 import { saveSession } from '../../auth/session';
 import SlaPolicies from './SlaPolicies';
 
@@ -17,7 +17,7 @@ vi.mock('../../api/slaPolicies', () => ({
 }));
 vi.mock('../../api/monitoring', () => ({ listIncidentTypes: vi.fn() }));
 vi.mock('../../api/accounts', () => ({ listStaffSpecialties: vi.fn() }));
-vi.mock('../../api/taskTypes', () => ({ listTaskTypes: vi.fn() }));
+vi.mock('../../api/taskTypes', () => ({ listTaskTypeSpecialtyRules: vi.fn(), saveTaskTypeSpecialtyRule: vi.fn() }));
 
 const summary: SlaPolicySummary = { policyId: 'policy-1', isEnabled: true, version: 3, priorityCode: 'HIGH', responseTargetSec: 120, resolutionTargetSec: 1800,
   offerTimeoutSec: 60, warningPercent: 80, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z' };
@@ -33,11 +33,12 @@ describe('SLA policy administration', () => {
     vi.mocked(listOperationalEventSlaPolicies).mockResolvedValue([queue, crowd]);
     vi.mocked(listTaskTypeSlaPolicies).mockResolvedValue([{ taskTypeId: 'task-type-1', code: 'TT-11', name: 'Clean Affected Area', sourceCategory: 'Cleanliness Problems', policy: null, issues: ['POLICY_MISSING'] }]);
     vi.mocked(listIncidentTypes).mockResolvedValue([]);
-    vi.mocked(listTaskTypes).mockResolvedValue([
-      { taskTypeId: 'task-type-1', code: 'TT-11', name: 'Clean Affected Area', description: null, requiredSpecialtyId: 'cleaning' },
+    vi.mocked(listTaskTypeSpecialtyRules).mockResolvedValue([
+      { taskTypeId: 'task-type-1', code: 'TT-11', name: 'Clean Affected Area', requiredSpecialtyId: 'cleaning', anySpecialty: false, specialtyIds: ['cleaning'], usesDefault: true, updatedAt: null },
     ]);
     vi.mocked(listStaffSpecialties).mockResolvedValue([
       { specialtyId: 'cleaning', code: 'SPC-03', name: 'Cleaner', description: null },
+      { specialtyId: 'floor', code: 'SPC-02', name: 'Floor Staff', description: null },
     ]);
     vi.mocked(listSlaPolicies).mockResolvedValue([]);
     vi.mocked(getSlaEscalation).mockResolvedValue({ policyId: 'policy-1', problemDomain: 'OPERATIONAL_EVENT', version: 3, warningRoles: ['OPERATOR'], breachRoles: ['OPERATOR', 'MANAGER'], usesDefault: true });
@@ -81,11 +82,28 @@ describe('SLA policy administration', () => {
     vi.mocked(saveTaskTypeSlaPolicy).mockResolvedValue({ taskTypeId: 'task-type-1', code: 'TT-11', name: 'Clean Affected Area', sourceCategory: 'Cleanliness Problems', policy: summary, issues: [] });
     page();
     fireEvent.click(await screen.findByRole('tab', { name: 'Task types' }));
-    expect(await screen.findByText('Required specialty · Cleaner (SPC-03)')).toBeInTheDocument();
+    expect(await screen.findByText('Eligible staff · Cleaner (SPC-03)')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Clean Affected Area' }));
-    expect(screen.getByText('Required Staff specialty · Cleaner (SPC-03)')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Cleaner (SPC-03)' })).toBeChecked();
     fireEvent.click(screen.getByRole('button', { name: 'Create SLA policy' }));
     await waitFor(() => expect(saveTaskTypeSlaPolicy).toHaveBeenCalledWith('task-type-1', expect.objectContaining({ expectedVersion: null, priorityCode: 'HIGH' })));
+  });
+
+  it('lets the Admin swap the specialty that takes a TaskType, or open it to any specialty', async () => {
+    vi.mocked(saveTaskTypeSpecialtyRule).mockResolvedValue({ taskTypeId: 'task-type-1', code: 'TT-11', name: 'Clean Affected Area',
+      requiredSpecialtyId: 'cleaning', anySpecialty: false, specialtyIds: ['floor'], usesDefault: false, updatedAt: '2026-12-09T11:00:00Z' });
+    page();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Task types' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Clean Affected Area' }));
+    const section = screen.getByRole('region', { name: 'Eligible staff' });
+    fireEvent.click(within(section).getByRole('checkbox', { name: 'Cleaner (SPC-03)' }));
+    fireEvent.click(within(section).getByRole('button', { name: 'Save eligible staff' }));
+    expect(within(section).getByRole('alert')).toHaveTextContent('Choose at least one specialty, or allow any specialty.');
+    fireEvent.click(within(section).getByRole('checkbox', { name: 'Floor Staff (SPC-02)' }));
+    fireEvent.click(within(section).getByRole('button', { name: 'Save eligible staff' }));
+    await waitFor(() => expect(saveTaskTypeSpecialtyRule).toHaveBeenCalledWith('task-type-1', { anySpecialty: false, specialtyIds: ['floor'] }));
+    fireEvent.click(within(section).getByRole('checkbox', { name: 'Any specialty' }));
+    expect(within(section).getByRole('checkbox', { name: 'Floor Staff (SPC-02)' })).toBeDisabled();
   });
 
   it('opens the Incident types tab from a catalogue link', async () => {

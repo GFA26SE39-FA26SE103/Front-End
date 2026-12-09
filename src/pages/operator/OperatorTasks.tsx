@@ -87,6 +87,8 @@ function TaskDetail({ taskId }: { taskId: string }) {
   const load = useCallback((signal: AbortSignal) => getTask(taskId, signal), [taskId]);
   const { data: task, error, refresh } = useTaskPolling(load, assigning);
   const canAssign = loadSession()?.user.role === 'OPERATOR';
+  // null until the offers load; false when automatic dispatch never found anyone to offer the task to.
+  const [ringOffersSent, setRingOffersSent] = useState<boolean | null>(null);
   return <OperatorLayout title="Task detail">
     <div className={s.page}>
       <Link className={s.back} to={returnTo ?? '/operator/tasks'}>{returnTo ? '← Back to recommendation' : '← Task board'}</Link>
@@ -98,7 +100,9 @@ function TaskDetail({ taskId }: { taskId: string }) {
         <div className={s.badges}><Priority value={task.priority} /><TaskStatusBadges task={task} />{task.needsAssignment && <Chip tone="warning">Needs assignment</Chip>}<AssignmentFlags task={task} /></div>
         {task.needsAssignment && <p className={s.error}>Operator exception: {task.lastAssignmentEndReason === 'REJECTED_AFTER_REASSIGNMENT'
           ? 'the replacement Staff member\'s work was rejected, so automatic dispatch stopped.'
-          : 'every eligible Staff member in the dispatch rings declined or let the offer expire.'} Assign the task manually; it is assigned only after the Staff member accepts.</p>}
+          : ringOffersSent === false
+            ? 'no eligible Staff member was checked in within the dispatch rings, so no offer was sent.'
+            : 'every eligible Staff member in the dispatch rings declined or let the offer expire.'} Assign the task manually; it is assigned only after the Staff member accepts.</p>}
         {task.eventClearedAt && <p className={s.info}>The source event cleared at {date(task.eventClearedAt)}. Work already accepted remains with its assignee until the task workflow is completed.</p>}
         <div className={s.detail}><div className={s.stack}>
           <Card><CardHeader title="Work instructions" /><p className={s.instructions}>{task.instructions || 'No additional instructions.'}</p><dl className={s.kv}>
@@ -118,7 +122,7 @@ function TaskDetail({ taskId }: { taskId: string }) {
           <dl className={s.kv}><dt>Staff</dt><dd>{task.assigneeName ?? 'Unassigned'}</dd><dt>Method</dt><dd>{assignmentMethod(task)}</dd><dt>Verification</dt><dd>{task.verificationMode ? `${task.verificationMode}${task.verificationMethod ? ` · ${task.verificationMethod.replaceAll('_', ' ').toLowerCase()}` : ''}` : '—'}</dd><dt>Updated</dt><dd>{date(task.updatedAt)}</dd></dl>
           {canAssign && ['OFFERED', 'ACCEPTED'].includes(task.status) ? <Button disabled={!!error} onClick={() => setAssigning(true)}>{task.assigneeUserId ? 'Reassign task' : 'Assign task'}</Button>
             : <p className={s.muted}>{!canAssign ? 'Assignment actions require an Operator account.' : 'Assignment is available for offered or accepted tasks before work starts.'}</p>}
-        </Card><TaskOffers taskId={task.taskId} /></div></div>
+        </Card><TaskOffers taskId={task.taskId} onLoaded={setRingOffersSent} /></div></div>
         {assigning && <AssignDialog key={task.taskId} task={task} onClose={() => setAssigning(false)} onConflict={refresh} onSaved={saved => {
           setAssigning(false);
           setNotice(saved.assigneeUserId ? `Task assigned to ${saved.assigneeName ?? 'Staff'}.` : `Assignment request sent to ${saved.pendingManualStaffName ?? 'the Staff member'}. The task is assigned only after they accept.`);
@@ -129,9 +133,10 @@ function TaskDetail({ taskId }: { taskId: string }) {
   </OperatorLayout>;
 }
 
-function TaskOffers({ taskId }: { taskId: string }) {
+function TaskOffers({ taskId, onLoaded }: { taskId: string; onLoaded?: (ringOffersSent: boolean) => void }) {
   const load = useCallback((signal: AbortSignal) => listTaskOffers({ taskId }, signal), [taskId]);
   const { data: offers, error, checkedAt, refresh } = useTaskPolling(load);
+  useEffect(() => { if (offers) onLoaded?.(offers.some(offer => offer.dispatchScope !== 'MANUAL')); }, [offers, onLoaded]);
   return <Card><CardHeader title="Dispatch offers" />
     <div className={s.offerHeader}><span className={s.muted}>{checkedAt ? `Updated ${date(checkedAt.toISOString())}` : 'Waiting for backend'}</span><Button variant="secondary" onClick={refresh}>Refresh offers</Button></div>
     {error && <p className={s.error} role="alert">{error}</p>}
