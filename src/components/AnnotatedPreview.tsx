@@ -254,7 +254,7 @@ export function AnnotatedPreview({ cameraId, enabled, pollInterval = 0, zoneId, 
   const replayHint = purpose !== 'MONITORING' ? 'Stop then start to replay'
     : monitoringReplayAvailable ? 'Select Replay with AI' : 'Deactivate → Activate to replay monitoring';
   return (
-    <div className={s.preview} aria-live="polite">
+    <><div className={s.preview} aria-live="polite">
       {enabled && imageUrl && (
         <img
           className={s.image}
@@ -272,6 +272,9 @@ export function AnnotatedPreview({ cameraId, enabled, pollInterval = 0, zoneId, 
       {visibleState === 'live' && <span className={s.badge}>YOLO · BYTETRACK · LIVE{annotationContext ? ' · ' + annotationContext : ''}</span>}
       {visibleState === 'completed' && <span className={s.badge}>Video completed · {replayHint}{annotationContext ? ' · ' + annotationContext : ''}</span>}
     </div>
+    {enabled && imageUrl && zoneId && purpose === 'MONITORING' && <p className={s.sharedNote}>
+      Using live monitoring settings. Draft settings are not applied.
+    </p>}</>
   );
 }
 
@@ -302,6 +305,6 @@ function stateLabel(state: ViewState, errorCode: string | null): string {
     if (errorCode === 'AI_PREVIEW_CONFIGURATION_CONFLICT') return 'Close the other preview for this camera, then retry.';
     return 'AI preview is unavailable';
   }
-  if (state === 'monitoring-owned') return 'This camera is used by active monitoring in this or another Zone. Deactivate every active configuration using the camera, then retry.';
+  if (state === 'monitoring-owned') return 'Shared camera preview is unavailable. Refresh and retry.';
   return '';
 }

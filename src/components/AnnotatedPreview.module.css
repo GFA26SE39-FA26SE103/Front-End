@@ -61,3 +61,10 @@
   paint-order: stroke;
   font-weight: 700;
 }
+
+.sharedNote {
+  margin: 8px 0 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
