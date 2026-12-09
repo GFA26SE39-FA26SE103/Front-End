@@ -7,7 +7,7 @@ import {
 } from '../../api/slaPolicies';
 import { listIncidentTypes } from '../../api/monitoring';
 import { listStaffSpecialties } from '../../api/accounts';
-import { listTaskTypeSpecialtyRules, saveTaskTypeSpecialtyRule } from '../../api/taskTypes';
+import { listTaskTypes, listTaskTypeSpecialtyRules, saveTaskTypeSpecialtyRule } from '../../api/taskTypes';
 import { saveSession } from '../../auth/session';
 import SlaPolicies from './SlaPolicies';
 
@@ -17,7 +17,7 @@ vi.mock('../../api/slaPolicies', () => ({
 }));
 vi.mock('../../api/monitoring', () => ({ listIncidentTypes: vi.fn() }));
 vi.mock('../../api/accounts', () => ({ listStaffSpecialties: vi.fn() }));
-vi.mock('../../api/taskTypes', () => ({ listTaskTypeSpecialtyRules: vi.fn(), saveTaskTypeSpecialtyRule: vi.fn() }));
+vi.mock('../../api/taskTypes', () => ({ listTaskTypes: vi.fn(), listTaskTypeSpecialtyRules: vi.fn(), saveTaskTypeSpecialtyRule: vi.fn() }));
 
 const summary: SlaPolicySummary = { policyId: 'policy-1', isEnabled: true, version: 3, priorityCode: 'HIGH', responseTargetSec: 120, resolutionTargetSec: 1800,
   offerTimeoutSec: 60, warningPercent: 80, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z' };
@@ -104,6 +104,17 @@ describe('SLA policy administration', () => {
     await waitFor(() => expect(saveTaskTypeSpecialtyRule).toHaveBeenCalledWith('task-type-1', { anySpecialty: false, specialtyIds: ['floor'] }));
     fireEvent.click(within(section).getByRole('checkbox', { name: 'Any specialty' }));
     expect(within(section).getByRole('checkbox', { name: 'Floor Staff (SPC-02)' })).toBeDisabled();
+  });
+
+  it('still shows the catalogue specialty and explains why editing is off when the backend lacks the rules API', async () => {
+    vi.mocked(listTaskTypeSpecialtyRules).mockRejectedValue(new Error('Not Found'));
+    vi.mocked(listTaskTypes).mockResolvedValue([{ taskTypeId: 'task-type-1', code: 'TT-11', name: 'Clean Affected Area', description: null, requiredSpecialtyId: 'cleaning' }]);
+    page();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Task types' }));
+    expect(await screen.findByText('Eligible staff · Cleaner (SPC-03)')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Clean Affected Area' }));
+    expect(screen.getByText(/Restart or redeploy the backend/)).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Eligible staff' })).not.toBeInTheDocument();
   });
 
   it('opens the Incident types tab from a catalogue link', async () => {

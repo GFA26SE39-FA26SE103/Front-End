@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/client';
 import { listStaffSpecialties, type StaffSpecialtyRecord } from '../../api/accounts';
 import { listIncidentTypes } from '../../api/monitoring';
-import { listTaskTypeSpecialtyRules, saveTaskTypeSpecialtyRule, type TaskTypeSpecialtyRule } from '../../api/taskTypes';
+import { listTaskTypes, listTaskTypeSpecialtyRules, saveTaskTypeSpecialtyRule, type TaskTypeSpecialtyRule } from '../../api/taskTypes';
 import {
   getSlaEscalation, listOperationalEventSlaPolicies, listSlaPolicies, listTaskTypeSlaPolicies, saveOperationalEventSlaPolicy, saveSlaEscalation,
   saveSlaPolicy, saveTaskTypeSlaPolicy, slaPriorities, type EscalationRole, type SlaEscalation, type SlaPolicySummary, type SlaPriority, type SlaTimingSave,
@@ -48,17 +48,26 @@ export function specialtyLabel(rule: TaskTypeSpecialtyRule | undefined, catalog:
   return names.length ? names.join(', ') : 'Unavailable';
 }
 
-type Loaded = Record<Scope, Row[]> & { specialties: StaffSpecialtyRecord[] };
+type Loaded = Record<Scope, Row[]> & { specialties: StaffSpecialtyRecord[]; rulesUnavailable: boolean };
+/** Eligible-staff rules, or read-only catalogue specialties when the backend does not offer the rules API yet. */
+async function loadRules(signal?: AbortSignal): Promise<{ rules: TaskTypeSpecialtyRule[]; unavailable: boolean }> {
+  try { return { rules: await listTaskTypeSpecialtyRules(signal), unavailable: false }; }
+  catch (cause) {
+    if (signal?.aborted) throw cause;
+    const types = await listTaskTypes(signal).catch(() => []);
+    return { unavailable: true, rules: types.map(type => ({ taskTypeId: type.taskTypeId, code: type.code, name: type.name,
+      requiredSpecialtyId: type.requiredSpecialtyId, anySpecialty: false, specialtyIds: [type.requiredSpecialtyId], usesDefault: true, updatedAt: null })) };
+  }
+}
 async function loadRows(signal?: AbortSignal): Promise<Loaded> {
-  const [events, tasks, incidentTypes, incidentPolicies, [rules, specialties]] = await Promise.all([
+  const [events, tasks, incidentTypes, incidentPolicies, { rules, unavailable }, specialties] = await Promise.all([
     listOperationalEventSlaPolicies(signal), listTaskTypeSlaPolicies(signal), listIncidentTypes(signal), listSlaPolicies(signal),
-    Promise.all([listTaskTypeSpecialtyRules(signal), listStaffSpecialties(signal)])
-      .catch(() => [[], []] as [TaskTypeSpecialtyRule[], StaffSpecialtyRecord[]]),
+    loadRules(signal), listStaffSpecialties(signal).catch(() => [] as StaffSpecialtyRecord[]),
   ]);
   const ruleOf = new Map(rules.map(rule => [rule.taskTypeId, rule]));
   return {
     EVENT: events.map(row => ({ id: row.eventTypeId, code: row.code, name: row.name, detail: row.measurementType, policy: row.policy, issues: row.issues })),
-    specialties,
+    specialties, rulesUnavailable: unavailable,
     TASK: tasks.map(row => ({ id: row.taskTypeId, code: row.code, name: row.name, detail: row.sourceCategory,
       policy: row.policy, issues: row.issues, rule: ruleOf.get(row.taskTypeId), specialty: specialtyLabel(ruleOf.get(row.taskTypeId), specialties) })),
     INCIDENT: incidentTypes.filter(type => type.sourceType !== 'AI_DETECTED').map(type => {
@@ -172,7 +181,8 @@ export default function SlaPolicies() {
           {chosen.policy ? <EscalationEditor key={`${chosen.policy.policyId}:${chosen.policy.version}`} policyId={chosen.policy.policyId}
             onSaved={async () => { await reload(); setNotice('Escalation saved.'); }} />
             : <p className={s.muted}>Create the policy first to configure who is notified at the warning milestone and at breach.</p>}
-          {chosen.rule && <SpecialtyEditor key={`${chosen.rule.taskTypeId}:${chosen.rule.updatedAt ?? 'default'}`} rule={chosen.rule}
+          {chosen.rule && rows?.rulesUnavailable && <p className={s.error} role="alert">Eligible staff cannot be edited: the backend does not offer this setting yet. Restart or redeploy the backend.</p>}
+          {chosen.rule && !rows?.rulesUnavailable && <SpecialtyEditor key={`${chosen.rule.taskTypeId}:${chosen.rule.updatedAt ?? 'default'}`} rule={chosen.rule}
             specialties={rows?.specialties ?? []} onSaved={async () => { await reload(); setNotice('Eligible staff specialties saved. New dispatch uses them right away.'); }} />}
         </> : <p className={s.muted}>Select a type to create or edit its SLA policy.</p>}</Card>
       </div>
