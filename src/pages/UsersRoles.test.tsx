@@ -105,7 +105,7 @@ describe('Users & Roles account integration', () => {
     await user.type(screen.getByLabelText('Email'), 'new@example.test');
     await user.selectOptions(screen.getByLabelText('Role'), 'role-OPERATOR');
     await user.click(screen.getAllByRole('button', { name: 'Create account' })[1]);
-    await screen.findByText('Account invitation sent. The user must change their temporary password within 24 hours.');
+    await screen.findByText('Account invitation sent.');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(requests.find((request) => request.method === 'POST' && request.path === '/api/users')).toMatchObject({
       bearer: 'Bearer admin-token', body: { email: 'new@example.test', fullName: 'New Operator', roleId: 'role-OPERATOR', specialtyId: null },
@@ -137,7 +137,7 @@ describe('Users & Roles account integration', () => {
     await user.selectOptions(screen.getByLabelText('Staff specialty'), 'specialty-queue');
     expect(screen.queryByText('Please select a specialty')).not.toBeInTheDocument();
     await user.click(screen.getAllByRole('button', { name: 'Create account' })[1]);
-    await screen.findByText('Account invitation sent. The user must change their temporary password within 24 hours.');
+    await screen.findByText('Account invitation sent.');
     expect(requests.find((request) => request.method === 'POST' && request.path === '/api/users')).toMatchObject({
       body: { roleId: 'role-STAFF', specialtyId: 'specialty-queue' },
     });
@@ -205,7 +205,7 @@ describe('Users & Roles account integration', () => {
     await user.clear(screen.getByLabelText('Email'));
     await user.type(screen.getByLabelText('Email'), 'retry@example.test');
     await user.click(screen.getAllByRole('button', { name: 'Create account' })[1]);
-    await screen.findByText('Account invitation sent. The user must change their temporary password within 24 hours.');
+    await screen.findByText('Account invitation sent.');
   });
 
   it('resends invitations only for accounts still awaiting password setup', async () => {

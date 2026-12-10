@@ -158,7 +158,7 @@ export default function UsersRoles() {
   }
   function invitationNotice(user: AccountRecord) {
     return user.invitationEmailStatus === 'SENT'
-      ? 'Account invitation sent. The user must change their temporary password within 24 hours.'
+      ? 'Account invitation sent.'
       : 'Account created, but the invitation email is not confirmed. Open Edit to resend the invitation.';
   }
   async function resendInvitation() {
@@ -227,7 +227,7 @@ export default function UsersRoles() {
               <fieldset disabled={busy}>
                 <label>Full name<input autoComplete="name" required maxLength={150} value={editor.fullName} onChange={(event) => setEditor({ ...editor, fullName: event.target.value })} /></label>
                 <label>Email<input type="email" autoComplete="off" required maxLength={255} readOnly={Boolean(editor.userId)} value={editor.email} onChange={(event) => setEditor({ ...editor, email: event.target.value })} /></label>
-                {!editor.userId && <p className={s.note}>We will email a temporary password valid for 24 hours. The user must choose their own password before accessing the system.</p>}
+                {!editor.userId && <p className={s.note}>Temporary password will be emailed (valid for 24 hours).</p>}
                 <label>Role<select required value={editor.roleId} onChange={(event) => {
                   const roleId = event.target.value;
                   const nextRole = roles.find((role) => role.roleId === roleId);
