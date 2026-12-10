@@ -17,7 +17,16 @@ export type HistoricalRecommendationEvidence = {
   daysWithEvents: number;
   periodDays: number;
   evidenceVersion: string;
+  dataScope?: 'LIVE' | 'RECORDED' | 'LEGACY';
 };
+
+export type HistoricalSourceRecord = { recordId: string; source: HistoricalRecommendationSource; typeName: string;
+  zoneName: string; recordedAt: string; status: string; sourceKind: string };
+export type HistoricalAnalysisGroup = { evidence: HistoricalRecommendationEvidence; records: HistoricalSourceRecord[]; recurring: boolean };
+export type HistoricalAnalysisSummary = { from: string; to: string; timeZone: string; generatedAt: string; includesToday: boolean;
+  source: HistoricalRecommendationSource | 'BOTH'; dataScope: 'LIVE' | 'RECORDED';
+  events: { total: number; eligible: number }; incidents: { total: number; eligible: number };
+  excludedRecorded: number; excludedUnknown: number; recurringPatterns: number; groups: HistoricalAnalysisGroup[] };
 
 export type Recommendation = {
   recommendationId: string;
@@ -35,6 +44,7 @@ export type Recommendation = {
   historicalModel?: string | null;
   decisionReason?: string | null;
   reviewedByName?: string | null;
+  historicalRecords?: HistoricalSourceRecord[] | null;
   guidance: {
     rationale: string;
     immediateSteps: string[];
@@ -51,7 +61,7 @@ export type Recommendation = {
 };
 
 type RecommendationPage = { items: Recommendation[]; page: number; pageSize: number; hasMore: boolean };
-export type HistoricalGenerationResult = { recommendations: Recommendation[]; reason: string | null };
+export type HistoricalGenerationResult = { recommendations: Recommendation[]; reason: string | null; summary?: HistoricalAnalysisSummary };
 const base = (workspace: RecommendationWorkspace) => `/api/${workspace}/recommendations`;
 
 export function listRecommendations(workspace: RecommendationWorkspace, page: number, status: RecommendationStatus | '', signal: AbortSignal, zoneId?: string) {
@@ -71,5 +81,10 @@ export const decideRecommendation = (id: string, decision: RecommendationDecisio
 
 export const generateHistoricalRecommendations = (query: AnalyticsQuery & { source: HistoricalRecommendationSource }, signal: AbortSignal) =>
   apiFetch<HistoricalGenerationResult>(`${base('manager')}/generate-historical`, {
+    method: 'POST', body: JSON.stringify(query), timeoutMs: 125000, signal,
+  });
+
+export const analyzeRecommendations = (query: AnalyticsQuery & { source: HistoricalRecommendationSource | 'BOTH'; dataScope: 'LIVE' | 'RECORDED' }, signal: AbortSignal) =>
+  apiFetch<HistoricalGenerationResult>(`${base('manager')}/analyze`, {
     method: 'POST', body: JSON.stringify(query), timeoutMs: 125000, signal,
   });

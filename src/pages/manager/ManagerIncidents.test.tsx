@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import ManagerIncidents from './ManagerIncidents';
 import { apiFetch } from '../../api/client';
 import { getIncident, type IncidentRow } from '../../api/incidents';
@@ -20,7 +21,7 @@ beforeEach(() => {
 });
 
 it('filters loaded incidents by zone and date, and can clear the filters', () => {
-  render(<ManagerIncidents />);
+  render(<MemoryRouter><ManagerIncidents /></MemoryRouter>);
   expect(screen.getByRole('table', { name: 'Incident history' })).toHaveTextContent('Equipment fault');
   fireEvent.change(screen.getByLabelText('Zone'), { target: { value: 'zone-1' } });
   fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
@@ -33,7 +34,7 @@ it('filters loaded incidents by zone and date, and can clear the filters', () =>
 });
 
 it('opens a closable read-only detail panel with report data', async () => {
-  render(<ManagerIncidents />);
+  render(<MemoryRouter><ManagerIncidents /></MemoryRouter>);
   fireEvent.click(screen.getByRole('button', { name: 'View Spill' }));
   const panel = screen.getByRole('complementary', { name: 'Incident details' });
   expect(await within(panel).findByText('Spill report')).toBeInTheDocument();
@@ -47,9 +48,18 @@ it('opens a closable read-only detail panel with report data', async () => {
 
 it('hides stale records on load failure and offers retry', () => {
   mocks.error = 'Incident access denied (403).';
-  render(<ManagerIncidents />);
+  render(<MemoryRouter><ManagerIncidents /></MemoryRouter>);
   expect(screen.getByRole('alert')).toHaveTextContent('Incident access denied (403).');
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Retry incidents' }));
   expect(mocks.refresh).toHaveBeenCalledOnce();
+});
+
+it('opens the specific incident linked from recommendation evidence and can close it', async () => {
+  render(<MemoryRouter initialEntries={['/manager/incidents?incidentId=incident-1']}><ManagerIncidents /></MemoryRouter>);
+  const panel = screen.getByRole('complementary', { name: 'Incident details' });
+  expect(await within(panel).findByText('Spill report')).toBeInTheDocument();
+  expect(getIncident).toHaveBeenCalledWith('incident-1', expect.any(AbortSignal));
+  fireEvent.keyDown(panel, { key: 'Escape' });
+  expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
 });

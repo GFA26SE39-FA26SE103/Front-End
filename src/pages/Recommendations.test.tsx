@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Recommendation } from '../api/recommendations';
+import type { Recommendation, HistoricalAnalysisSummary } from '../api/recommendations';
 import { saveSession } from '../auth/session';
 import { OperatorNotifications } from './NotificationInbox';
 import { RecommendationDetail, Recommendations } from './Recommendations';
@@ -22,6 +22,9 @@ const row: Recommendation = { recommendationId: id, eventId: event.eventId, zone
   evidence: { observedAt: now, confidence: 'HIGH', slaPolicyVersion: 3, signal: { eventType: 'LONG_QUEUE', alertLevel: 'WARNING', metric: 7,
     unit: 'PEOPLE', warningThreshold: 5, criticalThreshold: 10, sustainSeconds: 30, slaPriority: 'MEDIUM' } } };
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
+const analysisSummary: HistoricalAnalysisSummary = { from: '2026-11-01', to: '2026-11-12', timeZone: 'Asia/Ho_Chi_Minh',
+  generatedAt: now, includesToday: true, source: 'BOTH', dataScope: 'LIVE', events: { total: 4, eligible: 2 },
+  incidents: { total: 3, eligible: 2 }, excludedRecorded: 2, excludedUnknown: 1, recurringPatterns: 0, groups: [] };
 
 function signIn(role: 'MANAGER' | 'OPERATOR') {
   saveSession({ accessToken: 'test-token', expiresAt: '2099-01-01T00:00:00Z', user: { userId: 'user', email: 'test@example.test',
@@ -54,11 +57,12 @@ describe('D14 recommendation screens', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, options) => options?.method === 'POST'
       ? json({ ...historical, status: 'ACCEPTED' }) : json(historical));
     view(`/manager/recommendations/${id}`);
-    expect(await screen.findByRole('heading', { name: 'Historical evidence' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'What happened' })).toBeInTheDocument();
     expect(screen.getByText(/Possible causes and improvements need human verification/)).toBeInTheDocument();
     expect(screen.getByText('Cleared events')).toBeInTheDocument();
     expect(screen.getByText('6', { selector: 'dd' })).toBeInTheDocument();
-    expect(screen.getByText('17:00–18:00')).toBeInTheDocument();
+    expect(screen.getByText('17:00–18:00', { selector: 'dd' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: /Accept suggestion/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
     expect(await screen.findByRole('link', { name: 'Open Schedule' })).toHaveAttribute('href', '/manager/schedule');
   });
@@ -107,8 +111,8 @@ describe('D14 recommendation screens', () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, options) => {
       const path = new URL(String(input)).pathname;
       if (path.endsWith('/zones')) return json([{ zoneId: 'zone-1', name: 'Checkout', status: 'ACTIVE' }]);
-      if (path.endsWith('/generate-historical')) {
-        expect(JSON.parse(String(options?.body))).toEqual({ from: '2026-11-01', to: '2026-11-12', zoneId: 'zone-1', source: 'INCIDENTS' });
+      if (path.endsWith('/analyze')) {
+        expect(JSON.parse(String(options?.body))).toEqual({ from: '2026-11-01', to: '2026-11-12', zoneId: 'zone-1', source: 'INCIDENTS', dataScope: 'LIVE' });
         return json({ recommendations: [{ ...row, recommendationType: 'REVIEW_HISTORICAL_INCIDENT_PREVENTION',
           historicalEvidence: { from: '2026-11-01', to: '2026-11-12', timeZone: 'Asia/Ho_Chi_Minh', zoneName: 'Checkout',
             eventTypeName: 'Spill', source: 'INCIDENTS', localHour: null, eventCount: 3, daysWithEvents: 2, periodDays: 12, evidenceVersion: 'historical-pattern-v1' } }], reason: null });
@@ -118,7 +122,7 @@ describe('D14 recommendation screens', () => {
     });
     view('/manager/recommendations?from=2026-11-01&to=2026-11-12&zoneId=zone-1&source=INCIDENTS');
     expect(screen.getByLabelText('From')).toHaveValue('2026-11-01');
-    await userEvent.click(screen.getByRole('button', { name: 'Generate recommendations' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
     expect(await screen.findByText('3 recorded incidents on 2 of 12 selected days, excluding dismissed incidents.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Review recommendation' })).toHaveAttribute('href', `/manager/recommendations/${id}`);
     await waitFor(() => expect(fetch.mock.calls.filter(([url]) => new URL(String(url)).pathname === '/api/manager/recommendations').length).toBe(2));
@@ -129,16 +133,17 @@ describe('D14 recommendation screens', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
       const path = new URL(String(input)).pathname;
       if (path.endsWith('/zones') || path === '/api/me/notifications') return json([]);
-      if (path.endsWith('/generate-historical')) return ++attempt === 1
-        ? json({ code: 'RECOMMENDATION_AI_UNAVAILABLE', detail: 'Model unavailable' }, 503)
-        : json({ recommendations: [], reason: 'NO_RECURRING_PATTERN' });
+      if (path.endsWith('/analyze')) return ++attempt === 1
+        ? json({ recommendations: [], reason: 'AI_UNAVAILABLE', summary: analysisSummary })
+        : json({ recommendations: [], reason: 'NO_RECURRING_PATTERN', summary: analysisSummary });
       return json({ items: [], page: 1, hasMore: false });
     });
     view('/manager/recommendations?from=2026-11-01&to=2026-11-12');
-    await userEvent.click(screen.getByRole('button', { name: 'Generate recommendations' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Model unavailable');
-    await userEvent.click(screen.getByRole('button', { name: 'Generate recommendations' }));
-    expect(await screen.findByText(/No recurring pattern was found/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
+    expect(await screen.findByText(/AI suggestions are temporarily unavailable/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Activity summary' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
+    expect(await screen.findByText(/There is not enough recurrence/)).toBeInTheDocument();
   });
 
   it('records an accepted prevention direction and shows the reviewer note without handoff', async () => {
@@ -150,8 +155,9 @@ describe('D14 recommendation screens', () => {
       : json(historical));
     view(`/manager/recommendations/${id}`);
     await userEvent.type(await screen.findByLabelText(/Reason/), 'Review site conditions');
+    await userEvent.click(screen.getByRole('radio', { name: /Accept suggestion/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
-    expect(await screen.findByText('Improvement direction accepted. Your decision has been recorded.')).toBeInTheDocument();
+    expect(await screen.findByText('Your decision has been recorded. You can arrange the next steps with your team.')).toBeInTheDocument();
     expect(screen.getByText('Review site conditions')).toBeInTheDocument();
     expect(screen.getByText('Demo Manager')).toBeInTheDocument();
     expect(screen.queryByText(/available for Operator review/)).not.toBeInTheDocument();
@@ -161,15 +167,15 @@ describe('D14 recommendation screens', () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, options) => options?.method === 'POST'
       ? json({ ...row, status: 'DEFERRED', reviewedAt: now }) : json(row));
     view(`/manager/recommendations/${id}`);
-    await userEvent.selectOptions(await screen.findByLabelText('Decision'), 'DEFERRED');
+    await userEvent.click(await screen.findByRole('radio', { name: /Review later/ }));
     const save = screen.getByRole('button', { name: 'Save decision' });
     expect(save).toBeDisabled();
     await userEvent.type(screen.getByLabelText(/Reason/), '  Review later  ');
     await userEvent.click(save);
-    expect(await screen.findByText('Deferred')).toBeInTheDocument();
+    expect(await screen.findByText('Review later')).toBeInTheDocument();
     const post = fetch.mock.calls.find(([, options]) => options?.method === 'POST');
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ decision: 'DEFERRED', reason: 'Review later' });
-    expect(screen.queryByRole('option', { name: 'Defer' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Review later/ })).not.toBeInTheDocument();
   });
 
   it('opens the accepted recommendation from the Operator inbox without Manager actions', async () => {
@@ -199,5 +205,96 @@ describe('D14 recommendation screens', () => {
     view('/operator/recommendations');
     expect(screen.getByRole('heading', { name: 'Recommendations are managed by the Manager' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Recommendations' })).not.toBeInTheDocument();
+  });
+
+  it('defaults to both record types and operational data, shows exclusions and clears stale results when filters change', async () => {
+    const calls: unknown[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, options) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith('/zones') || path === '/api/me/notifications') return json([]);
+      if (path.endsWith('/analyze')) {
+        const query = JSON.parse(String(options?.body)); calls.push(query);
+        return json({ recommendations: [], reason: 'NO_RECURRING_PATTERN', summary: { ...analysisSummary, dataScope: query.dataScope } });
+      }
+      return json({ items: [], page: 1, hasMore: false });
+    });
+    view('/manager/recommendations?from=2026-11-01&to=2026-11-12');
+    expect(screen.getByLabelText('Records')).toHaveValue('BOTH');
+    expect(screen.getByLabelText('Data source')).toHaveValue('LIVE');
+    await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
+    await screen.findByRole('heading', { name: 'Activity summary' });
+    expect(screen.getByText(/2 recorded-video records and 1 records with an unknown video source/)).toBeInTheDocument();
+    expect(screen.getByText(/More records may arrive/)).toBeInTheDocument();
+    expect(calls[0]).toMatchObject({ source: 'BOTH', dataScope: 'LIVE' });
+    await userEvent.selectOptions(screen.getByLabelText('Data source'), 'RECORDED');
+    expect(screen.queryByRole('heading', { name: 'Activity summary' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
+    expect(await screen.findByText(/video test results, not evidence/)).toBeInTheDocument();
+    expect(calls[1]).toMatchObject({ dataScope: 'RECORDED' });
+  });
+
+  it('allows a daily summary and distinguishes no data from missing recurrence', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith('/zones') || path === '/api/me/notifications') return json([]);
+      if (path.endsWith('/analyze')) return json({ recommendations: [], reason: 'PERIOD_TOO_SHORT',
+        summary: { ...analysisSummary, from: '2026-11-12', events: { total: 1, eligible: 1 } } });
+      return json({ items: [], page: 1, hasMore: false });
+    });
+    view('/manager/recommendations?from=2026-11-12&to=2026-11-12');
+    await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
+    expect(await screen.findByText(/Your daily summary is ready/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Activity summary' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('does not present a source excluded by the filter as zero activity', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith('/zones') || path === '/api/me/notifications') return json([]);
+      if (path.endsWith('/analyze')) return json({ recommendations: [], reason: 'NO_RECURRING_PATTERN',
+        summary: { ...analysisSummary, source: 'EVENTS', incidents: { total: 0, eligible: 0 } } });
+      return json({ items: [], page: 1, hasMore: false });
+    });
+    view('/manager/recommendations?from=2026-11-01&to=2026-11-12&source=EVENTS');
+    await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
+    expect(await screen.findByText('Not included in this analysis')).toBeInTheDocument();
+    expect(screen.getByText('—', { selector: 'dd' })).toBeInTheDocument();
+  });
+
+  it('links each snapshotted Incident and requires an explicit Manager decision', async () => {
+    const historical: Recommendation = { ...row, eventId: null, recommendationType: 'REVIEW_HISTORICAL_INCIDENT_PREVENTION',
+      historicalEvidence: { from: '2026-11-01', to: '2026-11-12', timeZone: 'Asia/Ho_Chi_Minh', zoneName: 'Checkout',
+        eventTypeName: 'Spill', source: 'INCIDENTS', localHour: null, eventCount: 2, daysWithEvents: 2, periodDays: 12,
+        evidenceVersion: 'historical-pattern-v2', dataScope: 'LIVE' },
+      historicalRecords: [{ recordId: 'incident-1', source: 'INCIDENTS', typeName: 'Spill', zoneName: 'Checkout',
+        recordedAt: now, status: 'DETECTED', sourceKind: 'STAFF_REPORT' }] };
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(historical));
+    view(`/manager/recommendations/${id}`);
+    const save = await screen.findByRole('button', { name: 'Save decision' });
+    expect(save).toBeDisabled();
+    await userEvent.click(screen.getByText('View supporting records (2)'));
+    expect(screen.getByRole('link', { name: 'Spill · Checkout' })).toHaveAttribute('href', '/manager/incidents?incidentId=incident-1');
+    expect(screen.getByText(/Showing the latest 1 of 2/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: /Do not accept/ }));
+    expect(save).toBeDisabled();
+    await userEvent.type(screen.getByLabelText(/Reason/), 'Already addressed');
+    expect(save).toBeEnabled();
+    expect(screen.getByText(/saving a decision does not create tasks or change schedules/)).toBeInTheDocument();
+  });
+
+  it('explains changed evidence and links back to analysis with the original dates and source', async () => {
+    const historical = { ...row, eventId: null, historicalEvidence: { from: '2026-11-01', to: '2026-11-12', timeZone: 'Asia/Ho_Chi_Minh',
+      zoneName: 'Checkout', eventTypeName: 'Long queue', source: 'EVENTS', localHour: 17, eventCount: 2, daysWithEvents: 2,
+      periodDays: 12, evidenceVersion: 'historical-pattern-v2', dataScope: 'RECORDED' } };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, options) => options?.method === 'POST'
+      ? json({ code: 'RECOMMENDATION_EVIDENCE_UNAVAILABLE', detail: 'internal detail' }, 409) : json(historical));
+    view(`/manager/recommendations/${id}`);
+    await userEvent.click(await screen.findByRole('radio', { name: /Accept suggestion/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The supporting records have changed. Update the analysis before deciding.');
+    expect(screen.getByRole('link', { name: 'Update analysis' })).toHaveAttribute('href',
+      '/manager/recommendations?from=2026-11-01&to=2026-11-12&zoneId=zone-1&source=EVENTS&dataScope=RECORDED');
+    expect(screen.queryByText('internal detail')).not.toBeInTheDocument();
   });
 });

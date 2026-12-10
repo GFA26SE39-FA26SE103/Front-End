@@ -38,11 +38,12 @@
 .facts dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .operatorPage { padding: 12px; } .reviewPlan { grid-template-columns: 1fr; } }
 
-.generationForm { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) minmax(180px, 1.4fr) minmax(150px, 1fr) auto; align-items: end; gap: 16px; margin: 18px 0 4px; }
+.generationForm { display: grid; grid-template-columns: repeat(2, minmax(130px, .8fr)) repeat(3, minmax(150px, 1fr)) auto; align-items: end; gap: 12px; margin: 18px 0 4px; }
 .generationForm .field { margin: 0; max-width: none; min-width: 0; }
 .field input { width: 100%; min-width: 0; padding: 8px 10px; color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 7px; font: inherit; font-weight: 400; }
 .generationForm select { width: 100%; min-width: 0; }
 .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr)); gap: 16px; }
+.results > h2 { grid-column: 1 / -1; margin: 8px 0 0; }
 .generatedEvidence { margin: 16px 0; display: grid; gap: 6px; font-size: 13px; }
 @media (max-width: 1450px) { .generationForm { grid-template-columns: repeat(2, minmax(0, 1fr)); } .generationForm button { justify-self: start; } }
 
@@ -90,3 +91,13 @@
 @media (min-width: 1800px) { .reviewLayout { grid-template-columns: minmax(0, 1fr) 380px; } }
 @media (max-width: 1180px) { .reviewLayout { grid-template-columns: minmax(0, 1fr); } .reviewSidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .reviewSidebar, .evidenceContext { grid-template-columns: minmax(0, 1fr); } .evidenceMetrics { grid-template-columns: minmax(0, 1fr); } .heroContext { padding-left: 0; } .heroHeading { flex-wrap: wrap; } }
+.patterns { display: grid; gap: 14px; }
+.pattern { display: grid; gap: 10px; border: 1px solid var(--color-border); border-radius: 9px; padding: 16px; font-size: 13px; }
+.decisions { display: grid; gap: 10px; border: 0; padding: 0; margin: 0 0 18px; min-width: 0; }
+.decisions legend { font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+.decisionChoice { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--color-border); border-radius: 8px; cursor: pointer; }
+.decisionChoice:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary-tint); }
+.decisionChoice input { margin: 3px 0 0; accent-color: var(--color-primary); }
+.decisionChoice span { display: grid; gap: 5px; font-size: 13px; }
+.decisionChoice small { font-size: 12px; line-height: 1.6; color: var(--color-text-muted); }
+@media (max-width: 720px) { .generationForm { grid-template-columns: minmax(0, 1fr); } .reviewCard { padding: 18px; } }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ApiError, apiFetch } from '../../api/client';
+import { useSearchParams } from 'react-router-dom';
 import { getIncident, listIncidents, type IncidentRow, type IncidentState } from '../../api/incidents';
 import { ManagerLayout } from '../../components/ManagerLayout';
 import { Button, Card, Chip } from '../../components/ui';
@@ -102,11 +103,17 @@ function IncidentDetail({ id, onClose }: { id: string; onClose: () => void }) {
 }
 
 export default function ManagerIncidents() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [draft, setDraft] = useState<Filters>(emptyFilters);
   const [filters, setFilters] = useState<Filters>(emptyFilters);
   const [filterError, setFilterError] = useState('');
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<string>();
+  const selected = searchParams.get('incidentId') || undefined;
+  const setSelected = (id: string | undefined) => setSearchParams(previous => {
+    const next = new URLSearchParams(previous);
+    if (id) next.set('incidentId', id); else next.delete('incidentId');
+    return next;
+  }, { replace: true });
   const trigger = useRef<HTMLButtonElement | null>(null);
   const { data, error, checkedAt, refresh } = useTaskPolling(loadIncidents, false);
   const zones = useMemo(() => [...new Map((data ?? []).map(row => [row.zoneId, row.zoneName])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [data]);
@@ -118,7 +125,10 @@ export default function ManagerIncidents() {
   }), [data, filters]);
   const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages);
-  const close = useCallback(() => { setSelected(undefined); trigger.current?.focus(); }, []);
+  const close = useCallback(() => {
+    setSearchParams(previous => { const next = new URLSearchParams(previous); next.delete('incidentId'); return next; }, { replace: true });
+    trigger.current?.focus();
+  }, [setSearchParams]);
   function apply(event: FormEvent) {
     event.preventDefault();
     if (draft.from && draft.to && draft.from > draft.to) { setFilterError('From date must not be later than To date.'); return; }
