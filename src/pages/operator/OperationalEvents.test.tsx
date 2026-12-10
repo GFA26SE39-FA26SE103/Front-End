@@ -111,7 +111,7 @@ describe('Operational Event history', () => {
     expect(screen.getByLabelText('Detected from')).toHaveValue('2026-11-01');
     fireEvent.click(screen.getByRole('link', { name: 'Long queue' }));
     await screen.findByText('Assist queue');
-    expect(screen.queryByRole('link', { name: 'Assist queue' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Assist queue' })).toHaveAttribute('href', '/manager/tasks/task-1');
     expect(screen.getByRole('link', { name: /Event history/ })).toHaveAttribute('href', '/manager/events?from=2026-11-01&to=2026-11-06&zoneId=zone-1');
   });
   it('does not show a stale table as a successful empty list when loading fails and retries', async () => {

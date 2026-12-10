@@ -21,6 +21,7 @@ export type NotificationItem = {
   severity: string | null;
   taskId: string | null;
   eventId: string | null;
+  incidentId?: string | null;
   createdAt: string;
   readAt: string | null;
 };

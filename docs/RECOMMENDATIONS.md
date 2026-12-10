@@ -2,7 +2,7 @@
 
 Updated 2026-12-10. This describes local implementation, not a Main deployment or an update to official reports/Figma.
 
-The Manager starts with **Analyze activity**, reviews **Activity summary** and **What happened**, opens supporting Event/Incident records, then reviews AI **Suggested improvements**. Default filters are the last seven calendar days, both record types and operational data. Seven-day and thirty-day presets include today; results explicitly flag today's incomplete day. A single-day summary is supported even though a recurring pattern requires two dates.
+The Manager selects **Period** and **Zone**, then **Analyze activity**. Suggestions appear immediately below a compact count/date bar. Each full-width card keeps the problem, recurrence facts, short advice, **View records** and **Review recommendation** together. **Analysis details** holds the longer summary and non-recurring groups; it starts collapsed. Previous recommendations collapse after analysis. Default filters are the last seven calendar days, both record types and operational data. Record-type/data-source filters are under **More filters**; custom From/To fields appear only for a custom period. Seven-day and thirty-day presets include today; results flag today's incomplete day. A single-day summary is supported even though a recurring pattern requires two dates.
 
 `POST /api/manager/recommendations/analyze` returns the authoritative summary independently of whether AI finds a useful suggestion. Empty scope, missing recurrence, daily-only summary, AI unavailable and changed evidence have distinct plain-language messages. Changing filters clears the previous analysis so results cannot appear to describe unapplied filters. A source excluded by the Events/Incidents filter displays as not analyzed rather than zero activity.
 
@@ -12,6 +12,10 @@ Counts, dates and record links come from Backend, not generated AI text. Event p
 
 New saved recommendations retain their supporting-record snapshots. Event links open Manager Event detail; Incident links use `/manager/incidents?incidentId=...` to open the existing read-only Incident panel. Old recommendations without saved record IDs offer a fresh analysis rather than fabricated links.
 
+Advice previews are capped at 220 characters with an ellipsis. Detail retains older longer advice behind **Read full suggestion** and shows compact **Evidence** beside the review. The matching Backend requests at most two short sentences and uses advice version `manager-prevention-v3`; historical saved text is not rewritten. Counts and supporting records remain available regardless of advice length.
+
 Manager must explicitly choose **Accept suggestion**, **Review later**, or **Do not accept** before saving. The latter two require a reason. Decisions retain the existing Backend lifecycle and audit. Acceptance records intent to consider an improvement; it does not complete work, create tasks, notify Operators, modify shifts or change policies. Accepted checkout suggestions link to Schedule for an authorized manual review. Changed evidence links back to analysis with dates, source, demo/operational scope and zone.
 
 Backend persists snapshots in the existing Recommendation JSON and retains original video source in new IncidentDetection metadata. This release requires matching Backend and Frontend, with no database migration or history rewrite. Live AI/provider and shared-database acceptance must be verified separately after deployment. The Manager web shell retains its existing desktop minimum width; this change does not introduce a phone layout for the web application.
+
+Local verification, 2026-12-10: final full Vitest run including Manager Tasks **559 passed**; TypeScript/Vite build passed. Playwright/Edge with fixture APIs at 1500×1050 confirmed the complete suggestion card and its record/review actions are visible in the first viewport. This is not a deployed-provider or shared-database acceptance test.

@@ -130,7 +130,7 @@ export default function Analytics() {
   const empty = summary && summary.events.total === 0 && summary.incidents.recorded === 0 && summary.tasks.total === 0;
   const eventFilters = period ? new URLSearchParams({ from: period.from, to: period.to, ...(period.zoneId ? { zoneId: period.zoneId } : {}) }) : null;
 
-  return <ManagerLayout title="Operational analytics">
+  return <ManagerLayout title="Dashboard & Analytics">
     <div className={s.page}>
       <Card>
         <form onSubmit={apply} className={s.filters} aria-label="Analytics filters">

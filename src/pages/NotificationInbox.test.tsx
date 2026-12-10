@@ -23,6 +23,9 @@ function show(role: 'MANAGER' | 'OPERATOR' | 'ADMIN', query = '') {
     <Route path="/manager/swaps" element={<p>Swap queue destination</p>} />
     <Route path="/manager/schedule" element={<p>Schedule destination</p>} />
     <Route path="/operator/tasks/:taskId" element={<p>Task detail destination</p>} />
+    <Route path="/manager/tasks/:taskId" element={<p>Manager task destination</p>} />
+    <Route path="/manager/incidents" element={<p>Manager incident destination</p>} />
+    <Route path="/manager/analytics" element={<p>Manager dashboard destination</p>} />
   </Routes></MemoryRouter>);
 }
 
@@ -110,5 +113,25 @@ describe('desktop notification inbox', () => {
     expect(within(table).queryByText('WARNING', { exact: true })).not.toBeInTheDocument();
     expect(within(table).getByRole('link', { name: 'View event: Operational warning' })).toHaveAttribute('href', '/operator/events/event-1');
     expect(within(table).getByRole('link', { name: 'View incidents: Incident closed' })).toHaveAttribute('href', '/operator/incidents');
+  });
+
+  it('opens SLA task alerts in Manager read-only detail and categorizes them as Tasks', async () => {
+    items = [note('sla-1', 'Task response SLA breached', 'SLA_RESPONSE_BREACH')];
+    show('MANAGER');
+    const link = await screen.findByRole('link', { name: 'View task: Task response SLA breached' });
+    expect(link).toHaveAttribute('href', '/manager/tasks/task-1');
+    expect(screen.getByRole('cell', { name: 'Tasks' })).toBeVisible();
+    await userEvent.click(link);
+    expect(await screen.findByText('Manager task destination')).toBeVisible();
+    expect(posts).toEqual(['/api/me/notifications/sla-1/read']);
+  });
+
+  it('opens the exact Incident from its SLA alert, and an unlinked alert never falls back to Schedule', async () => {
+    items = [{ ...note('sla-2', 'Incident overdue', 'INCIDENT_SLA_BREACH'), taskId: null, incidentId: 'incident-1' },
+      { ...note('sla-3', 'Old task alert', 'SLA_RESOLUTION_BREACH'), taskId: null, eventId: null }];
+    show('MANAGER');
+    expect(await screen.findByRole('link', { name: 'View incident: Incident overdue' })).toHaveAttribute('href', '/manager/incidents?incidentId=incident-1');
+    expect(screen.getByRole('link', { name: 'View dashboard: Old task alert' })).toHaveAttribute('href', '/manager/analytics');
+    expect(screen.queryByRole('link', { name: /View schedule:/ })).not.toBeInTheDocument();
   });
 });

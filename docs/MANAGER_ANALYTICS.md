@@ -1,5 +1,7 @@
 # Manager analytics integration — 2026-11-06
 
+Update 2026-12-10: the first Manager menu item and page title are **Dashboard & Analytics**. A dashboard provides a quick operational overview; this same page also supports deeper filters, charts and exports. The route remains `/manager/analytics`, with no duplicated dashboard page or change to analytics calculations.
+
 `/manager/analytics` is protected by the MANAGER route guard and appears in Manager navigation. `/manager/dashboard` redirects here; the existing Manager login destination remains Schedule. The implementation uses existing design tokens, Card/Button primitives and the Manager shell, without adding dependencies.
 
 ## Backend contract

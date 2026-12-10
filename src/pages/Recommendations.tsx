@@ -16,12 +16,12 @@ const statusLabels: Record<RecommendationStatus, string> = {
   AVAILABLE: 'Needs review', DEFERRED: 'Review later', ACCEPTED: 'Accepted', DISMISSED: 'Not accepted', EXPIRED: 'Expired',
 };
 const noRecommendation: Record<string, string> = {
-  NO_DATA: 'No matching records were found in this period. Try another period or area.',
-  PERIOD_TOO_SHORT: 'Your daily summary is ready. Select at least 2 days to look for recurring problems.',
-  NO_RECURRING_PATTERN: 'Your summary is ready. There is not enough recurrence to suggest an improvement yet.',
-  EVIDENCE_CHANGED: 'Records changed while the analysis was running. Update the analysis before reviewing suggestions.',
-  NO_SUPPORTED_RECOMMENDATION: 'Your summary is ready. AI did not find a useful next step supported by these records.',
-  AI_UNAVAILABLE: 'Your summary is ready, but AI suggestions are temporarily unavailable. Try the analysis again.',
+  NO_DATA: 'No matching records. Try another period or area.',
+  PERIOD_TOO_SHORT: 'Daily summary ready. Select 2 or more days for suggestions.',
+  NO_RECURRING_PATTERN: 'No recurring problem yet. Try a longer period.',
+  EVIDENCE_CHANGED: 'Records changed. Analyze again before reviewing.',
+  NO_SUPPORTED_RECOMMENDATION: 'No supported suggestion for these records.',
+  AI_UNAVAILABLE: 'AI suggestions unavailable. Your data summary is still available below.',
 };
 const date = (value: string | null) => value ? new Date(value).toLocaleString('en-GB', {
   timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'medium',
@@ -34,10 +34,13 @@ const message = (error: unknown) => error instanceof ApiError && error.status ==
   : 'Could not complete the request. Check your connection and try again.';
 const path = (workspace: RecommendationWorkspace) => `/${workspace}/recommendations`;
 const hour = (value: number) => `${String(value % 24).padStart(2, '0')}:00`;
-const scopeLabel = (scope?: string) => scope === 'LIVE' ? 'Operational data · Live cameras and staff reports'
-  : scope === 'RECORDED' ? 'Demo data · Recorded video' : 'Older analysis · Video source was not separated';
+const scopeLabel = (scope?: string) => scope === 'LIVE' ? 'Operational data'
+  : scope === 'RECORDED' ? 'Demo video' : 'Older analysis · Source not separated';
 const problemTitle = (item: Recommendation) => item.historicalEvidence
-  ? `${item.historicalEvidence.eventTypeName} recurring in ${item.historicalEvidence.zoneName}` : item.title;
+  ? `${item.historicalEvidence.eventTypeName} · ${item.historicalEvidence.zoneName}` : item.title;
+const concise = (value: string) => value.length <= 220 ? value : value.slice(0, 217).replace(/\s+\S*$/, '') + '…';
+const factLine = (evidence: HistoricalRecommendationEvidence) => `${evidence.eventCount} ${evidence.source === 'INCIDENTS'
+  ? evidence.eventCount === 1 ? 'incident' : 'incidents' : evidence.eventCount === 1 ? 'event' : 'events'} · ${evidence.daysWithEvents} ${evidence.daysWithEvents === 1 ? 'day' : 'days'}${evidence.localHour === null ? '' : ` · ${hour(evidence.localHour)}–${hour(evidence.localHour + 1)}`}`;
 
 function Layout({ workspace, detail, children }: { workspace: RecommendationWorkspace; detail?: boolean; children: ReactNode }) {
   const Shell = workspace === 'manager' ? ManagerLayout : OperatorLayout;
@@ -67,8 +70,7 @@ function AnalysisPattern({ group }: { group: HistoricalAnalysisSummary['groups']
   return <section className={s.pattern}>
     <div className={s.toolbar}><strong>{evidence.eventTypeName} · {evidence.zoneName}</strong>
       <Chip tone={group.recurring ? 'warning' : 'neutral'}>{group.recurring ? 'Recurring' : 'Not recurring yet'}</Chip></div>
-    <p>{evidence.eventCount} {evidence.source === 'INCIDENTS' ? 'eligible incidents' : 'cleared events'} on {evidence.daysWithEvents} dates
-      {evidence.localHour !== null ? ` · ${hour(evidence.localHour)}–${hour(evidence.localHour + 1)}` : ''}</p>
+    <p>{factLine(evidence)}</p>
     <SourceRecords records={group.records} total={evidence.eventCount} />
   </section>;
 }
@@ -76,8 +78,8 @@ function AnalysisPattern({ group }: { group: HistoricalAnalysisSummary['groups']
 function SourceRecords({ records, total }: { records?: HistoricalSourceRecord[] | null; total: number }) {
   if (!records?.length) return <p className={s.muted}>Record links were not saved with this older recommendation. Run a new analysis to view its supporting records.</p>;
   const visible = records.filter(record => record.recordId !== '00000000-0000-0000-0000-000000000000');
-  return <details className={s.evidence}><summary>View supporting records ({total})</summary>
-    <p className={s.muted}>Showing the latest {visible.length} of {total} records used in this analysis. Times are in Vietnam time.</p>
+  return <details className={s.evidence}><summary>View records ({total})</summary>
+    <p className={s.muted}>{visible.length} of {total} records · Vietnam time</p>
     <div className={s.tableWrap}><table className={s.table}><thead><tr><th>Recorded</th><th>Record</th><th>Source</th><th>Status at analysis</th></tr></thead>
       <tbody>{visible.map(record => <tr key={`${record.source}-${record.recordId}`}>
         <td>{date(record.recordedAt)}</td><td><Link to={record.source === 'EVENTS'
@@ -91,18 +93,18 @@ function SourceRecords({ records, total }: { records?: HistoricalSourceRecord[] 
 function AnalysisSummary({ summary }: { summary: HistoricalAnalysisSummary }) {
   return <Card className={s.reviewCard}>
     <div className={s.toolbar}><h2>Activity summary</h2><Chip tone={summary.dataScope === 'RECORDED' ? 'warning' : 'neutral'}>{scopeLabel(summary.dataScope)}</Chip></div>
-    <p className={s.muted}>{summary.from} — {summary.to} · Analyzed {date(summary.generatedAt)} · Active zones only</p>
-    {summary.includesToday && <p className={s.notice}>This period includes today. More records may arrive before the day ends.</p>}
-    {summary.dataScope === 'RECORDED' && <p className={s.notice}>These are video test results, not evidence of recurring problems in live store operations.</p>}
+    <p className={s.muted}>{summary.from} — {summary.to} · {date(summary.generatedAt)}</p>
+    {summary.includesToday && <p className={s.notice}>Today is incomplete.</p>}
+    {summary.dataScope === 'RECORDED' && <p className={s.notice}>Demo video results, not live store activity.</p>}
     <dl className={s.evidenceMetrics}>
       <div><dt>Events recorded</dt><dd>{summary.source === 'INCIDENTS' ? '—' : summary.events.total}</dd><span className={s.muted}>{summary.source === 'INCIDENTS'
-        ? 'Not included in this analysis' : `${summary.events.eligible} cleared and eligible for pattern analysis`}</span></div>
+        ? 'Not included in this analysis' : `${summary.events.eligible} cleared events used`}</span></div>
       <div><dt>Incidents recorded</dt><dd>{summary.source === 'EVENTS' ? '—' : summary.incidents.total}</dd><span className={s.muted}>{summary.source === 'EVENTS'
-        ? 'Not included in this analysis' : `${summary.incidents.eligible} eligible; dismissed incidents excluded`}</span></div>
+        ? 'Not included in this analysis' : `${summary.incidents.eligible} incidents used`}</span></div>
       <div><dt>Recurring patterns</dt><dd>{summary.recurringPatterns}</dd><span className={s.muted}>Same problem on at least 2 dates</span></div>
     </dl>
     {(summary.excludedRecorded > 0 || summary.excludedUnknown > 0) && <p className={s.muted}>
-      Excluded from this analysis: {summary.excludedRecorded} recorded-video records and {summary.excludedUnknown} records with an unknown video source.</p>}
+      Excluded: {summary.excludedRecorded} demo records · {summary.excludedUnknown} unknown-source records.</p>}
     <div className={s.patterns}><h3>What happened</h3>
       {!summary.groups.length ? <p className={s.muted}>{summary.events.total + summary.incidents.total === 0
         ? 'No matching records were found.' : 'Records are present, but none are eligible for recurrence analysis yet.'}</p>
@@ -113,32 +115,20 @@ function AnalysisSummary({ summary }: { summary: HistoricalAnalysisSummary }) {
       {summary.groups.length === 20 && <p className={s.muted}>Showing up to 20 patterns, ordered by affected dates and record count. Narrow the period or zone to explore more.</p>}
     </div>
     <details className={s.evidence}><summary>How this analysis works</summary><p className={s.muted}>
-      Counts come from saved records. Event patterns use cleared Long Queue, Excessive Wait, Checkout Capacity and Congestion events of the same type, zone and hour on at least 2 dates.
-      Incident patterns use the same type and zone on at least 2 dates. AI suggests next steps from these patterns; it does not establish their cause.
-      Days without records do not prove that monitoring was available or that no problem occurred.</p></details>
+      Suggestions need the same problem in the same zone on at least 2 dates. Events must also share the same hour.
+      Missing records do not prove a problem-free day; possible causes need checking.</p></details>
   </Card>;
 }
 
 function HistoricalEvidenceCard({ evidence, records }: { evidence: HistoricalRecommendationEvidence; records?: HistoricalSourceRecord[] | null }) {
-  const incident = evidence.source === 'INCIDENTS';
-  return <Card className={s.reviewCard}>
-    <div className={s.sectionHeading}><span className={s.sectionIcon}><Icon name="nav-chart" size={20} /></span>
-      <div><h3>What happened</h3><p className={s.muted}>Saved evidence behind this suggestion</p></div>
-    </div>
-    <dl className={s.evidenceMetrics}>
-      <div><dt>{incident ? 'Recorded incidents' : 'Cleared events'}</dt><dd>{evidence.eventCount.toLocaleString('en-GB')}</dd></div>
-      <div><dt>Days affected</dt><dd>{evidence.daysWithEvents}<span> / {evidence.periodDays} days</span></dd></div>
-      <div><dt>{incident ? 'Pattern' : 'Recurring time'}</dt><dd className={s.timeMetric}>{incident || evidence.localHour === null ? 'Across dates' : `${hour(evidence.localHour)}–${hour(evidence.localHour + 1)}`}</dd></div>
-    </dl>
-    <dl className={s.evidenceContext}>
-      <div><dt>Zone</dt><dd>{evidence.zoneName}</dd></div>
-      <div><dt>{incident ? 'Incident type' : 'Event type'}</dt><dd>{evidence.eventTypeName}</dd></div>
-      <div><dt>Analysis period</dt><dd>{evidence.from} — {evidence.to}</dd></div>
-      <div><dt>Source</dt><dd>{scopeLabel(evidence.dataScope)}<span className={s.contextHint}>Vietnam time</span></dd></div>
-    </dl>
+  return <div className={s.compactBasis}>
+    <h3>Evidence</h3><p>{factLine(evidence)}</p>
     <SourceRecords records={records} total={evidence.eventCount} />
-    <p className={s.evidenceFootnote}>These records show recurrence. Possible causes and improvements need human verification.</p>
-  </Card>;
+    <details className={s.evidence}><summary>Period and source</summary>
+      <p className={s.muted}>{evidence.from} — {evidence.to} · {scopeLabel(evidence.dataScope)} · Vietnam time</p>
+      <p className={s.muted}>Recurrence does not establish the cause.</p>
+    </details>
+  </div>;
 }
 
 function useResource<T>(load: (signal: AbortSignal) => Promise<T>) {
@@ -202,46 +192,61 @@ function ManagerRecommendations() {
   }
   return <Layout workspace="manager">
     <Card>
-      <h2>Review store activity</h2>
-      <p className={s.summary}>See what happened, review supporting records, then decide which improvements to consider.</p>
-      <label className={s.field}>Period<select value={period} disabled={busy} onChange={event => {
+      <div className={s.toolbar}><h2>Find improvements</h2><Chip tone={draft.dataScope === 'RECORDED' ? 'warning' : 'neutral'}>{scopeLabel(draft.dataScope)}</Chip></div>
+      <form className={s.generationForm} onSubmit={event => void generate(event)} aria-label="Activity analysis filters">
+        <label className={s.field}>Period<select value={period} disabled={busy} onChange={event => {
         const selected = event.target.value; setPeriod(selected);
         if (selected !== 'CUSTOM') update({ ...draft, to: today,
           from: new Date(Date.parse(`${today}T00:00:00Z`) - (Number(selected) - 1) * 86400000).toISOString().slice(0, 10) });
       }}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="CUSTOM">Custom period</option></select></label>
-      <form className={s.generationForm} onSubmit={event => void generate(event)} aria-label="Activity analysis filters">
-        <label className={s.field}>From<input type="date" required min="2000-01-01" max={today} value={draft.from} disabled={busy} onChange={event => { setPeriod('CUSTOM'); update({ ...draft, from: event.target.value }); }} /></label>
-        <label className={s.field}>To<input type="date" required min="2000-01-01" max={today} value={draft.to} disabled={busy} onChange={event => { setPeriod('CUSTOM'); update({ ...draft, to: event.target.value }); }} /></label>
         <label className={s.field}>Zone<select value={draft.zoneId} disabled={busy} onChange={event => update({ ...draft, zoneId: event.target.value })}>
           <option value="">All active zones</option>
           {draft.zoneId && !zones.value?.some(zone => zone.zoneId === draft.zoneId) && <option value={draft.zoneId}>Selected zone</option>}
           {zones.value?.filter(zone => zone.status === 'ACTIVE').map(zone => <option key={zone.zoneId} value={zone.zoneId}>{zone.name}</option>)}
         </select></label>
+        <Button type="submit" disabled={busy}>{busy ? 'Analyzing…' : 'Analyze activity'}</Button>
+        {period === 'CUSTOM' && <div className={s.customDates}>
+          <label className={s.field}>From<input type="date" required min="2000-01-01" max={today} value={draft.from} disabled={busy} onChange={event => update({ ...draft, from: event.target.value })} /></label>
+          <label className={s.field}>To<input type="date" required min="2000-01-01" max={today} value={draft.to} disabled={busy} onChange={event => update({ ...draft, to: event.target.value })} /></label>
+        </div>}
+        <details className={s.moreFilters}><summary>More filters</summary><div className={s.customDates}>
         <label className={s.field}>Records<select value={draft.source} disabled={busy} onChange={event => update({ ...draft, source: event.target.value as typeof draft.source })}>
           <option value="BOTH">Events and Incidents</option><option value="EVENTS">Events only</option><option value="INCIDENTS">Incidents only</option>
         </select></label>
         <label className={s.field}>Data source<select value={draft.dataScope} disabled={busy} onChange={event => update({ ...draft, dataScope: event.target.value as typeof draft.dataScope })}>
           <option value="LIVE">Operational data</option><option value="RECORDED">Recorded video (demo)</option>
         </select></label>
-        <Button type="submit" disabled={busy}>{busy ? 'Analyzing…' : 'Analyze activity'}</Button>
+        </div></details>
       </form>
       {zones.error && <p className={s.error} role="alert">Zone choices unavailable. <Button variant="secondary" onClick={zones.refresh}>Retry zones</Button></p>}
       {generationError && <p className={s.error} role="alert">{generationError}</p>}
-      {busy && <p className={s.muted} role="status">Summarizing saved records and preparing suggestions…</p>}
+      {busy && <p className={s.muted} role="status">Analyzing activity…</p>}
     </Card>
-    {generated?.summary && <AnalysisSummary summary={generated.summary} />}
+    {generated?.summary && <div className={s.analysisBar} aria-label="Analysis overview">
+      <span>{generated.summary.from} — {generated.summary.to}</span>
+      <strong>{[generated.summary.source !== 'INCIDENTS' ? `${generated.summary.events.total} Events` : null,
+        generated.summary.source !== 'EVENTS' ? `${generated.summary.incidents.total} ${generated.summary.incidents.total === 1 ? 'incident' : 'incidents'}` : null,
+        `${generated.recommendations.length} ${generated.recommendations.length === 1 ? 'suggestion' : 'suggestions'}`].filter(Boolean).join(' · ')}</strong>
+      {generated.summary.includesToday && <span className={s.muted}>Today incomplete</span>}
+    </div>}
     {generated?.reason && <p className={s.notice} role="status">{noRecommendation[generated.reason] ?? 'Your analysis is ready. No suggestion was added.'}</p>}
     {!!generated?.recommendations.length && <section className={s.results} aria-label="Generated recommendations">
-      <h2>Suggested improvements</h2>
-      {generated.recommendations.map(item => <Card key={item.recommendationId}>
+      <h2>Suggestions</h2>
+      {generated.recommendations.map(item => <Card className={s.suggestionCard} key={item.recommendationId}>
         <div className={s.toolbar}><h3>{problemTitle(item)}</h3><Status status={item.status} /></div>
-        <p className={s.muted}>{scopeLabel(item.historicalEvidence?.dataScope)}</p>
-        <p className={s.summary}>{item.description}</p>
-        {item.historicalEvidence && <div className={s.generatedEvidence}><HistoricalEvidenceSummary evidence={item.historicalEvidence} /></div>}
+        {item.historicalEvidence && <p className={s.basis}>{factLine(item.historicalEvidence)} · {scopeLabel(item.historicalEvidence.dataScope)}</p>}
+        <p className={s.suggestionText}>{concise(item.description)}</p>
+        <div className={s.cardActions}>
         <Link to={`/manager/recommendations/${encodeURIComponent(item.recommendationId)}`}>Review recommendation</Link>
+        {item.historicalEvidence && <SourceRecords records={item.historicalRecords} total={item.historicalEvidence.eventCount} />}
+        </div>
       </Card>)}
     </section>}
-    {!!generated?.summary && generated.summary.recurringPatterns > 8 && <p className={s.muted}>AI reviews up to 8 recurring patterns per analysis, prioritizing affected dates and record counts. Narrow the zone or period to explore others.</p>}
+    {generated?.summary && <details className={s.analysisDetails}><summary>Analysis details</summary>
+      <AnalysisSummary summary={generated.summary} />
+      {generated.summary.recurringPatterns > 8 && <p className={s.muted}>Showing up to 8 suggestions. Narrow the zone or period for more.</p>}
+    </details>}
+    <details className={s.analysisDetails} open={!generated}><summary>Previous recommendations</summary>
     <Card>
       <div className={s.toolbar}><h2>Recommendation history</h2><Button variant="secondary" onClick={refresh}>Refresh</Button></div>
       <label className={s.field}>Status<select value={status} onChange={event => { setStatus(event.target.value as RecommendationStatus | ''); setPage(1); }}>
@@ -262,6 +267,7 @@ function ManagerRecommendations() {
         </div></div>
       </>}
     </Card>
+    </details>
   </Layout>;
 }
 
@@ -301,11 +307,11 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
     </Card>
     <div className={s.reviewLayout}>
       <div className={s.reviewBody}>
-        {value.historicalEvidence && <HistoricalEvidenceCard evidence={value.historicalEvidence} records={value.historicalRecords} />}
         <Card className={s.reviewCard}>
           <div className={s.sectionHeading}><span className={s.sectionIcon}><Icon name="nav-recommendation" size={20} /></span><h3>Suggested next step</h3></div>
-          <p className={s.actionDescription}>{value.description}</p>
-          {historical && <p className={s.muted}>AI suggestion based on the records above. Check the situation before deciding how to act.</p>}
+          <p className={s.actionDescription}>{concise(value.description)}</p>
+          {value.description.length > 220 && <details className={s.evidence}><summary>Read full suggestion</summary><p className={s.actionDescription}>{value.description}</p></details>}
+          {value.historicalEvidence && <HistoricalEvidenceCard evidence={value.historicalEvidence} records={value.historicalRecords} />}
         {value.guidance && <div className={s.guidance}>
           <section aria-labelledby="recommendation-why"><h3 id="recommendation-why">Why this action</h3><p>{value.guidance.rationale}</p></section>
           <section aria-labelledby="recommendation-steps"><h3 id="recommendation-steps">Suggested checks</h3>
@@ -341,9 +347,9 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
         {workspace === 'manager' && value.status === 'ACCEPTED' && <Card className={s.reviewCard}>
           <div className={s.sectionHeading}><span className={`${s.sectionIcon} ${s.acceptedIcon}`}>✓</span><h3>Decision recorded</h3></div>
           {goesToSchedule
-            ? <><p className={s.reviewCopy} role="status">Your decision has been recorded. Review staffing in Schedule and arrange any changes yourself.</p><Link to="/manager/schedule" className={s.scheduleLink}>Open Schedule <span aria-hidden="true">→</span></Link></>
-            : <p className={s.reviewCopy} role="status">Your decision has been recorded. You can arrange the next steps with your team.</p>}
-          <p className={s.muted}>Acceptance does not mean the improvement has been completed. No tasks or schedule changes were created.</p>
+            ? <><p className={s.reviewCopy} role="status">Review staffing in Schedule.</p><Link to="/manager/schedule" className={s.scheduleLink}>Open Schedule <span aria-hidden="true">→</span></Link></>
+            : <p className={s.reviewCopy} role="status">Arrange the next steps with your team.</p>}
+          <p className={s.muted}>Follow-up is manual.</p>
         </Card>}
         {workspace === 'manager' && value.status === 'DISMISSED' && <Card><p role="status">Your decision has been recorded. This suggestion was not accepted.</p></Card>}
         <Card className={s.reviewCard}>
@@ -411,15 +417,15 @@ function DecisionForm({ item, onSaved }: { item: Recommendation; onSaved: (item:
     } finally { setBusy(false); }
   }
   return <Card className={s.reviewCard}><h3>Manager decision</h3>
-    <p className={s.muted}>Record your review. You arrange any follow-up; saving a decision does not create tasks or change schedules.</p>
-    {item.status === 'DEFERRED' && <p className={s.notice} role="status">Saved for later review. Return here when you are ready to decide.</p>}
+    <p className={s.muted}>Record your review. Tasks and schedules stay unchanged.</p>
+    {item.status === 'DEFERRED' && <p className={s.notice} role="status">Saved for later review.</p>}
     <form className={s.form} onSubmit={event => void submit(event)}>
       <fieldset className={s.decisions} disabled={busy}><legend>Your decision</legend>
         {([['ACCEPTED', 'Accept suggestion', 'Agree to consider this improvement.'],
           ...(item.status === 'AVAILABLE' ? [['DEFERRED', 'Review later', 'Keep this suggestion for another review.']] : []),
-          ['DISMISSED', 'Do not accept', 'This suggestion is not suitable.']] as const).map(([key, label, hint]) =>
+          ['DISMISSED', 'Do not accept', 'This suggestion is not suitable.']] as const).map(([key, label]) =>
           <label key={key} className={s.decisionChoice}><input type="radio" name="decision" value={key} checked={decision === key}
-            onChange={() => setDecision(key as RecommendationDecision)} /><span><strong>{label}</strong><small>{hint}</small></span></label>)}
+            onChange={() => setDecision(key as RecommendationDecision)} /><span><strong>{label}</strong></span></label>)}
       </fieldset>
       <label className={s.field}>Reason {needsReason ? '(required)' : '(optional)'}
         <textarea value={reason} onChange={event => setReason(event.target.value)} maxLength={2000} required={needsReason} disabled={busy} rows={3} />

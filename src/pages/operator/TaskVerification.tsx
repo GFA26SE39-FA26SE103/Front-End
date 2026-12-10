@@ -34,7 +34,7 @@ function EvidenceThumb({ photo }: { photo: EvidencePhoto }) {
   </figure>;
 }
 
-function Submission({ submission, awaitingAuto }: { submission: TaskSubmission; awaitingAuto?: boolean }) {
+export function TaskSubmissionSummary({ submission, awaitingAuto }: { submission: TaskSubmission; awaitingAuto?: boolean }) {
   return <div className={s.submission}>
     <div className={s.badges}><Chip tone={awaitingAuto ? 'primary' : reviewTone[submission.reviewStatus]}>{awaitingAuto ? 'Submitted' : reviewLabel[submission.reviewStatus]}</Chip>
       <span className={s.muted}>{submission.submittedByName ?? 'Staff'} · {date(submission.submittedAt)}</span></div>
@@ -108,7 +108,7 @@ export function TaskVerification({ task, canReview, onDecided }: { task: Operati
         {mode === 'MANUAL' && <Chip tone="purple">MANUAL verification</Chip>}
         {!evidence.requiresBeforePhoto && !evidence.requiresAfterPhoto && <Chip tone="neutral">{task.origin === 'INCIDENT' ? 'After photo or completion note · before photo optional' : 'Completion note required · photos optional'}</Chip>}
       </div>
-      <Submission submission={pending} awaitingAuto={awaitingAuto} />
+      <TaskSubmissionSummary submission={pending} awaitingAuto={awaitingAuto} />
       {awaitingAuto ? <p className={s.info}>{task.eventClearedAt
         ? 'Automatic verification is pending.'
         : 'Waiting for the source event to clear before automatic verification.'}</p> : <>
@@ -133,6 +133,6 @@ export function TaskVerification({ task, canReview, onDecided }: { task: Operati
       </>}
     </>}
     {earlier.length > 0 && <div className={s.stack}>{pending && <h3 className={s.subheading}>Earlier submissions</h3>}
-      {earlier.map(x => <Submission key={x.submissionId} submission={x} />)}</div>}
+      {earlier.map(x => <TaskSubmissionSummary key={x.submissionId} submission={x} />)}</div>}
   </Card>;
 }

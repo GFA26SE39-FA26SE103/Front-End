@@ -26,7 +26,7 @@ function category(item: NotificationItem) {
   if (item.type.startsWith('CAMERA_HEALTH_')) return 'System Health';
   if (/^(SWAP_|SHIFT_)/.test(item.type)) return 'Scheduling';
   if (item.type.startsWith('RECOMMENDATION_')) return 'Recommendations';
-  if (item.type.startsWith('TASK_')) return 'Tasks';
+  if (item.type.startsWith('TASK_') || item.type.startsWith('SLA_')) return 'Tasks';
   if (item.type.startsWith('INCIDENT_')) return 'Incidents';
   if (/^(EVENT_|OPERATIONAL_)/.test(item.type)) return 'Events';
   return 'General';
@@ -39,11 +39,14 @@ function destination(item: NotificationItem, role: InboxRole) {
     return `/${role}/recommendations${recommendationId ? `/${encodeURIComponent(recommendationId)}?from=notifications` : ''}`;
   if (role === 'manager' && item.type.startsWith('SWAP_')) return '/manager/swaps';
   if (role === 'manager' && item.type.startsWith('SHIFT_')) return '/manager/schedule';
+  if (role === 'manager' && item.type.startsWith('INCIDENT_') && item.incidentId)
+    return `/manager/incidents?incidentId=${encodeURIComponent(item.incidentId)}`;
+  if (role === 'manager' && item.taskId) return `/manager/tasks/${encodeURIComponent(item.taskId)}`;
   if (role === 'operator' && item.taskId) return `/operator/tasks/${encodeURIComponent(item.taskId)}`;
   if (item.type.startsWith('INCIDENT_')) return `/${role}/incidents`;
   if (item.eventId) return `/${role}/events/${encodeURIComponent(item.eventId)}`;
   if (category(item) === 'Events') return `/${role}/events`;
-  return role === 'manager' ? '/manager/schedule' : '/operator/tasks';
+  return role === 'manager' ? '/manager/analytics' : '/operator/tasks';
 }
 function actionLabel(item: NotificationItem, role: InboxRole) {
   const target = destination(item, role);
@@ -51,6 +54,8 @@ function actionLabel(item: NotificationItem, role: InboxRole) {
   if (target.includes('/recommendations')) return 'View recommendation';
   if (target.includes('/swaps')) return 'Review requests';
   if (target.includes('/schedule')) return 'View schedule';
+  if (target.includes('/analytics')) return 'View dashboard';
+  if (role === 'manager' && item.incidentId && target.includes('/incidents')) return 'View incident';
   if (target.includes('/incidents')) return 'View incidents';
   if (target.includes('/events')) return item.eventId ? 'View event' : 'View events';
   return item.taskId ? 'View task' : 'View tasks';

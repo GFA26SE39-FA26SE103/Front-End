@@ -17,6 +17,7 @@ export type OperationalTask = {
   rejectionCount?: number; pendingManualStaffUserId?: string | null; pendingManualStaffName?: string | null;
   /** Why the previous assignment ended, e.g. REJECTED_TWICE (auto re-dispatch) or REJECTED_AFTER_REASSIGNMENT (Operator). */
   lastAssignmentEndReason?: string | null;
+  detectionEvidence?: { priority: string; capturedAt: string; imageUrl: string }[];
 };
 export type VerificationMode = 'AUTO' | 'MANUAL';
 export type TaskOffer = {
@@ -38,6 +39,18 @@ export function listTasks(query: { status?: string; needsAssignment?: boolean } 
   return apiFetch<OperationalTask[]>(`/api/tasks${params.size ? `?${params}` : ''}`, { signal });
 }
 export const getTask = (id: string, signal?: AbortSignal) => apiFetch<OperationalTask>(taskPath(id), { signal });
+export type ManagerTaskView = { task: OperationalTask; eventId: string | null; incidentId: string | null;
+  verifiedAt: string | null; asOf: string; assignmentHistory: { assignmentId: string; staffName: string | null;
+    assignmentType: string; status: string; assignedAt: string; respondedAt: string | null; endedAt: string | null; reason: string | null }[] };
+export const getManagerTask = (id: string, signal?: AbortSignal) => apiFetch<ManagerTaskView>(`/api/manager/tasks/${encodeURIComponent(id)}`, { signal });
+export type ManagerTaskPage = { items: { task: OperationalTask; verifiedAt: string | null }[];
+  total: number; page: number; pageSize: number; asOf: string; zones: { zoneId: string; name: string }[] };
+export function listManagerTasks(query: { status: string; zoneId: string; search: string; page: number }, signal?: AbortSignal) {
+  const params = new URLSearchParams({ status: query.status, page: String(query.page) });
+  if (query.zoneId) params.set('zoneId', query.zoneId);
+  if (query.search) params.set('search', query.search);
+  return apiFetch<ManagerTaskPage>(`/api/manager/tasks?${params}`, { signal });
+}
 export function listTaskOffers(query: { status?: string; taskId?: string } = {}, signal?: AbortSignal) {
   const params = new URLSearchParams();
   if (query.status) params.set('status', query.status);

@@ -9,13 +9,14 @@ import { ShiftChangesBadge } from './ShiftChangesBadge';
 import s from './AdminLayout.module.css';
 
 const NAV = [
+  { to: '/manager/analytics', label: 'Dashboard & Analytics', icon: 'nav-chart', activeIcon: 'nav-chart-active' },
   { to: '/manager/schedule', label: 'Schedule', icon: 'nav-grid', activeIcon: 'nav-grid-active' },
   { to: '/manager/swaps', label: 'Shift changes', icon: 'nav-users', activeIcon: 'nav-users-active' },
   { to: '/manager/shifts', label: 'Work Shifts', icon: 'rule-clock' },
   { to: '/manager/floor-map', label: 'Floor map', icon: 'layers' },
   { to: '/manager/incidents', label: 'Incidents', icon: 'nav-incident', activeIcon: 'nav-incident-active' },
   { to: '/manager/events', label: 'Events', icon: 'nav-activity', activeIcon: 'nav-activity-active' },
-  { to: '/manager/analytics', label: 'Analytics', icon: 'nav-chart', activeIcon: 'nav-chart-active' },
+  { to: '/manager/tasks', label: 'Tasks', icon: 'nav-grid', activeIcon: 'nav-grid-active' },
   { to: '/manager/recommendations', label: 'Recommendations', icon: 'nav-recommendation', activeIcon: 'nav-recommendation-active' },
   { to: '/manager/notifications', label: 'Notifications', icon: 'nav-bell', activeIcon: 'nav-bell-active' },
 ];

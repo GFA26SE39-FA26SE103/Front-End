@@ -57,11 +57,8 @@ describe('D14 recommendation screens', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, options) => options?.method === 'POST'
       ? json({ ...historical, status: 'ACCEPTED' }) : json(historical));
     view(`/manager/recommendations/${id}`);
-    expect(await screen.findByRole('heading', { name: 'What happened' })).toBeInTheDocument();
-    expect(screen.getByText(/Possible causes and improvements need human verification/)).toBeInTheDocument();
-    expect(screen.getByText('Cleared events')).toBeInTheDocument();
-    expect(screen.getByText('6', { selector: 'dd' })).toBeInTheDocument();
-    expect(screen.getByText('17:00–18:00', { selector: 'dd' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Evidence' })).toBeInTheDocument();
+    expect(screen.getByText('6 events · 4 days · 17:00–18:00')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('radio', { name: /Accept suggestion/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
     expect(await screen.findByRole('link', { name: 'Open Schedule' })).toHaveAttribute('href', '/manager/schedule');
@@ -123,7 +120,7 @@ describe('D14 recommendation screens', () => {
     view('/manager/recommendations?from=2026-11-01&to=2026-11-12&zoneId=zone-1&source=INCIDENTS');
     expect(screen.getByLabelText('From')).toHaveValue('2026-11-01');
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    expect(await screen.findByText('3 recorded incidents on 2 of 12 selected days, excluding dismissed incidents.')).toBeInTheDocument();
+    expect(await screen.findByText(/3 incidents · 2 days/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Review recommendation' })).toHaveAttribute('href', `/manager/recommendations/${id}`);
     await waitFor(() => expect(fetch.mock.calls.filter(([url]) => new URL(String(url)).pathname === '/api/manager/recommendations').length).toBe(2));
   });
@@ -140,10 +137,11 @@ describe('D14 recommendation screens', () => {
     });
     view('/manager/recommendations?from=2026-11-01&to=2026-11-12');
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    expect(await screen.findByText(/AI suggestions are temporarily unavailable/)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Activity summary' })).toBeInTheDocument();
+    expect(await screen.findByText(/AI suggestions unavailable/)).toBeInTheDocument();
+    await userEvent.click(screen.getByText('Analysis details'));
+    expect(screen.getByRole('heading', { name: 'Activity summary' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    expect(await screen.findByText(/There is not enough recurrence/)).toBeInTheDocument();
+    expect(await screen.findByText(/No recurring problem yet/)).toBeInTheDocument();
   });
 
   it('records an accepted prevention direction and shows the reviewer note without handoff', async () => {
@@ -157,7 +155,7 @@ describe('D14 recommendation screens', () => {
     await userEvent.type(await screen.findByLabelText(/Reason/), 'Review site conditions');
     await userEvent.click(screen.getByRole('radio', { name: /Accept suggestion/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
-    expect(await screen.findByText('Your decision has been recorded. You can arrange the next steps with your team.')).toBeInTheDocument();
+    expect(await screen.findByText('Arrange the next steps with your team.')).toBeInTheDocument();
     expect(screen.getByText('Review site conditions')).toBeInTheDocument();
     expect(screen.getByText('Demo Manager')).toBeInTheDocument();
     expect(screen.queryByText(/available for Operator review/)).not.toBeInTheDocument();
@@ -222,14 +220,18 @@ describe('D14 recommendation screens', () => {
     expect(screen.getByLabelText('Records')).toHaveValue('BOTH');
     expect(screen.getByLabelText('Data source')).toHaveValue('LIVE');
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    await screen.findByRole('heading', { name: 'Activity summary' });
-    expect(screen.getByText(/2 recorded-video records and 1 records with an unknown video source/)).toBeInTheDocument();
-    expect(screen.getByText(/More records may arrive/)).toBeInTheDocument();
+    await screen.findByLabelText('Analysis overview');
+    await userEvent.click(screen.getByText('Analysis details'));
+    expect(screen.getByText(/2 demo records · 1 unknown-source records/)).toBeVisible();
+    expect(screen.getByText('Today is incomplete.')).toBeVisible();
     expect(calls[0]).toMatchObject({ source: 'BOTH', dataScope: 'LIVE' });
+    await userEvent.click(screen.getByText('More filters'));
     await userEvent.selectOptions(screen.getByLabelText('Data source'), 'RECORDED');
     expect(screen.queryByRole('heading', { name: 'Activity summary' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    expect(await screen.findByText(/video test results, not evidence/)).toBeInTheDocument();
+    await screen.findByLabelText('Analysis overview');
+    await userEvent.click(screen.getByText('Analysis details'));
+    expect(screen.getByText('Demo video results, not live store activity.')).toBeVisible();
     expect(calls[1]).toMatchObject({ dataScope: 'RECORDED' });
   });
 
@@ -243,8 +245,9 @@ describe('D14 recommendation screens', () => {
     });
     view('/manager/recommendations?from=2026-11-12&to=2026-11-12');
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    expect(await screen.findByText(/Your daily summary is ready/)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Activity summary' })).toBeInTheDocument();
+    expect(await screen.findByText(/Daily summary ready/)).toBeInTheDocument();
+    await userEvent.click(screen.getByText('Analysis details'));
+    expect(screen.getByRole('heading', { name: 'Activity summary' })).toBeVisible();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -273,14 +276,14 @@ describe('D14 recommendation screens', () => {
     view(`/manager/recommendations/${id}`);
     const save = await screen.findByRole('button', { name: 'Save decision' });
     expect(save).toBeDisabled();
-    await userEvent.click(screen.getByText('View supporting records (2)'));
+    await userEvent.click(screen.getByText('View records (2)'));
     expect(screen.getByRole('link', { name: 'Spill · Checkout' })).toHaveAttribute('href', '/manager/incidents?incidentId=incident-1');
-    expect(screen.getByText(/Showing the latest 1 of 2/)).toBeInTheDocument();
+    expect(screen.getByText('1 of 2 records · Vietnam time')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('radio', { name: /Do not accept/ }));
     expect(save).toBeDisabled();
     await userEvent.type(screen.getByLabelText(/Reason/), 'Already addressed');
     expect(save).toBeEnabled();
-    expect(screen.getByText(/saving a decision does not create tasks or change schedules/)).toBeInTheDocument();
+    expect(screen.getByText('Record your review. Tasks and schedules stay unchanged.')).toBeInTheDocument();
   });
 
   it('explains changed evidence and links back to analysis with the original dates and source', async () => {

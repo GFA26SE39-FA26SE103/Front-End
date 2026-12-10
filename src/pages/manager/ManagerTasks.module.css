@@ -1,0 +1,20 @@
+.page { width: 100%; min-width: 0; }
+.card { padding: 22px; gap: 22px; }
+.card h2, .card p { margin: 0; }
+.card h2 { font-size: 20px; }
+.toolbar, .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.toolbar { justify-content: space-between; }
+.filters { display: grid; grid-template-columns: 220px 240px minmax(180px, 1fr) auto; align-items: end; gap: 14px; }
+.filters label { display: grid; gap: 8px; font-size: 13px; font-weight: 500; }
+.filters select, .filters input { width: 100%; height: 40px; min-width: 0; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text); font: inherit; }
+.muted { color: var(--color-text-muted); font-size: 12px; line-height: 1.8; }
+.tableWrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+.table th, .table td { padding: 16px 10px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.table th { color: var(--color-text-muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.table a { color: var(--color-primary); font-weight: 600; }
+.table td:first-child { min-width: 200px; }
+.table td:nth-child(4), .table td:last-child { white-space: nowrap; }
+.empty { padding: 28px 0; color: var(--color-text-muted); font-size: 14px; }
+.error { padding: 12px; color: var(--color-danger); background: var(--color-danger-tint); border-radius: 8px; font-size: 13px; }
+@media(max-width: 1280px) { .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

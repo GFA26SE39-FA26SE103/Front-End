@@ -38,14 +38,14 @@
 .facts dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .operatorPage { padding: 12px; } .reviewPlan { grid-template-columns: 1fr; } }
 
-.generationForm { display: grid; grid-template-columns: repeat(2, minmax(130px, .8fr)) repeat(3, minmax(150px, 1fr)) auto; align-items: end; gap: 12px; margin: 18px 0 4px; }
+.generationForm { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) auto; align-items: end; gap: 12px; margin: 12px 0 0; }
 .generationForm .field { margin: 0; max-width: none; min-width: 0; }
 .field input { width: 100%; min-width: 0; padding: 8px 10px; color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 7px; font: inherit; font-weight: 400; }
 .generationForm select { width: 100%; min-width: 0; }
-.results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr)); gap: 16px; }
+.results { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .results > h2 { grid-column: 1 / -1; margin: 8px 0 0; }
 .generatedEvidence { margin: 16px 0; display: grid; gap: 6px; font-size: 13px; }
-@media (max-width: 1450px) { .generationForm { grid-template-columns: repeat(2, minmax(0, 1fr)); } .generationForm button { justify-self: start; } }
+@media (max-width: 1100px) { .generationForm { grid-template-columns: repeat(2, minmax(0, 1fr)); } .generationForm button { justify-self: start; } }
 
 .decisionNote { display: grid; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--color-border); }
 .decisionNote p { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--color-text-muted); line-height: 1.6; }
@@ -92,6 +92,20 @@
 @media (max-width: 1180px) { .reviewLayout { grid-template-columns: minmax(0, 1fr); } .reviewSidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .reviewSidebar, .evidenceContext { grid-template-columns: minmax(0, 1fr); } .evidenceMetrics { grid-template-columns: minmax(0, 1fr); } .heroContext { padding-left: 0; } .heroHeading { flex-wrap: wrap; } }
 .patterns { display: grid; gap: 14px; }
+.customDates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; grid-column: 1 / -1; }
+.moreFilters { grid-column: 1 / -1; font-size: 12px; color: var(--color-text-muted); }
+.moreFilters summary, .analysisDetails > summary { cursor: pointer; font-weight: 600; }
+.moreFilters[open] > div { margin-top: 10px; }
+.analysisBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--color-text-muted); padding: 0 2px; }
+.analysisBar strong { color: var(--color-text); font-weight: 500; }
+.analysisDetails { min-width: 0; font-size: 13px; }
+.analysisDetails > summary { padding: 12px 2px; color: var(--color-text-muted); }
+.suggestionCard { padding: 22px; gap: 12px; min-width: 0; }
+.basis { font-size: 13px; color: var(--color-text-muted); }
+.suggestionText { font-size: 15px; line-height: 1.7; max-width: 90ch; }
+.cardActions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 24px; margin-top: 4px; font-size: 13px; }
+.cardActions > details[open] { flex-basis: 100%; min-width: 0; }
+.compactBasis { display: grid; gap: 10px; border-top: 1px solid var(--color-border); padding-top: 16px; font-size: 13px; }
 .pattern { display: grid; gap: 10px; border: 1px solid var(--color-border); border-radius: 9px; padding: 16px; font-size: 13px; }
 .decisions { display: grid; gap: 10px; border: 0; padding: 0; margin: 0 0 18px; min-width: 0; }
 .decisions legend { font-size: 13px; font-weight: 600; margin-bottom: 10px; }

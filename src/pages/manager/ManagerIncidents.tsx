@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ApiError, apiFetch } from '../../api/client';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { getIncident, listIncidents, type IncidentRow, type IncidentState } from '../../api/incidents';
 import { ManagerLayout } from '../../components/ManagerLayout';
 import { Button, Card, Chip } from '../../components/ui';
@@ -69,6 +69,7 @@ function StaffReport({ reportId }: { reportId: string }) {
 }
 
 function IncidentDetail({ id, onClose }: { id: string; onClose: () => void }) {
+  const location = useLocation();
   const [incident, setIncident] = useState<IncidentRow>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -93,7 +94,8 @@ function IncidentDetail({ id, onClose }: { id: string; onClose: () => void }) {
           </dl>{incident.statusReason && <p className={s.note}>{incident.statusReason}</p>}
         </section>
         <section className={detail.section}><div className={s.heading}><h3>Linked tasks</h3><span className={s.note}>{incident.tasks.length}</span></div>
-          {incident.tasks.length ? <ul className={detail.tasks}>{incident.tasks.map(task => <li key={task.taskId}><strong>{task.title}</strong><Status status={task.status} />
+          {incident.tasks.length ? <ul className={detail.tasks}>{incident.tasks.map(task => <li key={task.taskId}><Link to={`/manager/tasks/${encodeURIComponent(task.taskId)}`}
+            state={{ managerTaskReturn: location.pathname + location.search }}>{task.title}</Link><Status status={task.status} />
             <span className={s.note}>{task.assigneeName ?? 'Unassigned'}{task.isMandatory ? ' · Mandatory' : ''}{task.isMitigation ? ' · Mitigation' : ''}</span>
           </li>)}</ul> : <p className={s.note}>No linked tasks.</p>}
         </section>
