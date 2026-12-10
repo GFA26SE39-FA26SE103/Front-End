@@ -55,6 +55,21 @@ it('hides stale records on load failure and offers retry', () => {
   expect(mocks.refresh).toHaveBeenCalledOnce();
 });
 
+it('keeps cancelled linked tasks visible on a dismissed incident', async () => {
+  mocks.rows[0] = { ...mocks.rows[0], status: 'DISMISSED', closedAt: '2026-01-01T01:00:00Z',
+    tasks: [{ taskId: 'cancelled-task', title: 'Cancelled cleanup', status: 'CANCELLED', isMandatory: true,
+      verificationMode: 'MANUAL', assigneeName: null, verifiedAt: null }] };
+  vi.mocked(getIncident).mockResolvedValue(mocks.rows[0]);
+  render(<MemoryRouter><ManagerIncidents /></MemoryRouter>);
+  fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'ended' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
+  fireEvent.click(screen.getByRole('button', { name: 'View Spill' }));
+  const panel = screen.getByRole('complementary', { name: 'Incident details' });
+  expect(await within(panel).findByText('Dismissed')).toBeInTheDocument();
+  expect(within(panel).getByText('Cancelled')).toBeInTheDocument();
+  expect(within(panel).getByRole('link', { name: 'Cancelled cleanup' })).toHaveAttribute('href', '/manager/tasks/cancelled-task');
+});
+
 it('opens the specific incident linked from recommendation evidence and can close it', async () => {
   render(<MemoryRouter initialEntries={['/manager/incidents?incidentId=incident-1']}><ManagerIncidents /></MemoryRouter>);
   const panel = screen.getByRole('complementary', { name: 'Incident details' });
