@@ -58,7 +58,7 @@ describe('Operator evidence verification', () => {
     vi.mocked(getTaskEvidence).mockResolvedValue({ ...evidence(), verificationMode: 'MANUAL', verificationMethod: 'OPERATOR_METRIC_EXCEPTION' });
     render(<TaskVerification task={{ ...task, origin: 'OPERATIONAL_EVENT', verificationMode: 'AUTO' }} canReview onDecided={vi.fn()} />);
 
-    expect(await screen.findByText(/switched this task to manual verification/)).toBeInTheDocument();
+    expect(await screen.findByText('Automatic verification failed. Operator review required.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Verify task' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Reject' })).toBeEnabled();
   });

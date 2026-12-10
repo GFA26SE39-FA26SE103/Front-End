@@ -136,7 +136,7 @@ describe('CheckoutCoverageEditor', () => {
       laneRoi: lane, staffRoi: staff, serviceRoi: service,
     }));
     await waitFor(() => expect(screen.getByLabelText('Counter name')).toHaveValue('New lane'));
-    expect(screen.queryByRole('link', { name: 'Configure checkout monitoring' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Configure checkout monitoring' })).toHaveAttribute('href', `/admin/ai-config?zoneId=${zone.zoneId}`);
     expect(saveCheckoutMapping).not.toHaveBeenCalled();
   });
 
@@ -191,13 +191,14 @@ describe('CheckoutCoverageEditor', () => {
     expect(screen.getByTestId('background-rois')).toHaveTextContent('Lane ROI');
     expect(screen.getByTestId('background-rois')).toHaveTextContent('Service ROI');
     expect(screen.getByRole('button', { name: 'Complete Staff ROI' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Save checkout mapping' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save coverage' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Save counter' })).toBeDisabled();
 
+    // Returning to the window re-checks monitoring, which unlocks editing once it is no longer active.
     vi.mocked(getMonitoring).mockResolvedValue({ ...config, status: 'INACTIVE' });
-    await user.click(screen.getByRole('button', { name: 'Reload saved checkout data' }));
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
     expect(await screen.findByRole('button', { name: 'Edit Staff ROI' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Save checkout mapping' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save coverage' })).toBeEnabled();
   });
 
   it('preserves the original exact mapping version and draft across 409 until an explicit reload', async () => {
