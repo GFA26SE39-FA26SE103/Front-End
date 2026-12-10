@@ -41,6 +41,12 @@ export default function Login() {
     setFormError('');
     setStatus('loading');
     const result = await signIn(email, password, remember);
+    if (result === 'password-change-required') { navigate('/first-password', { replace: true }); return; }
+    if (result === 'temporary-expired') {
+      setStatus('idle');
+      setFormError('Your temporary password has expired. Ask your administrator to resend the invitation, or use Forgot password.');
+      return;
+    }
     if (result === 'ok') {
       navigate(roleHome(loadSession()?.user.role ?? ''), { replace: true });
       return;

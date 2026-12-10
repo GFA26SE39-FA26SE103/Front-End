@@ -63,7 +63,7 @@ describe('Users & Roles account integration', () => {
         const specialty = specialties.find((item) => item.specialtyId === body.specialtyId);
         const created = {
           ...account('created', roles.find((role) => role.roleId === body.roleId)!.name),
-          email: String(body.email), fullName: String(body.fullName),
+          email: String(body.email), fullName: String(body.fullName), status: 'PENDING_ACTIVATION', mustChangePassword: true, invitationEmailStatus: 'SENT' as const,
           specialtyId: specialty?.specialtyId ?? null, specialtyCode: specialty?.code ?? null, specialtyName: specialty?.name ?? null,
         };
         users = [...users, created];
@@ -71,6 +71,11 @@ describe('Users & Roles account integration', () => {
       }
       const id = path.split('/')[3];
       const current = users.find((user) => user.userId === id);
+      if (current && method === 'POST' && path.endsWith('/resend-invitation')) {
+        const updated = { ...current, invitationEmailStatus: 'SENT' as const };
+        users = users.map(user => user.userId === id ? updated : user);
+        return json(updated);
+      }
       if (current && method === 'PATCH' && body) {
         const specialty = specialties.find((item) => item.specialtyId === body.specialtyId);
         const updated = {
@@ -89,7 +94,7 @@ describe('Users & Roles account integration', () => {
     });
   });
 
-  it('loads backend accounts/roles, creates with a password, and edits without resending it', async () => {
+  it('creates an invitation without a password and edits the existing account', async () => {
     const user = userEvent.setup();
     show();
     await screen.findByRole('button', { name: 'Edit operator@example.test' });
@@ -98,13 +103,12 @@ describe('Users & Roles account integration', () => {
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     await user.type(screen.getByLabelText('Full name'), 'New Operator');
     await user.type(screen.getByLabelText('Email'), 'new@example.test');
-    await user.type(screen.getByLabelText(/Password/), 'TestPassword123!');
     await user.selectOptions(screen.getByLabelText('Role'), 'role-OPERATOR');
     await user.click(screen.getAllByRole('button', { name: 'Create account' })[1]);
-    await screen.findByText('Account created. The user can now sign in.');
+    await screen.findByText('Account invitation sent. The user must change their temporary password within 24 hours.');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(requests.find((request) => request.method === 'POST' && request.path === '/api/users')).toMatchObject({
-      bearer: 'Bearer admin-token', body: { email: 'new@example.test', fullName: 'New Operator', password: 'TestPassword123!', roleId: 'role-OPERATOR', specialtyId: null },
+      bearer: 'Bearer admin-token', body: { email: 'new@example.test', fullName: 'New Operator', roleId: 'role-OPERATOR', specialtyId: null },
     });
     expect(screen.queryByLabelText(/Password/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Edit new@example.test' }));
@@ -126,7 +130,6 @@ describe('Users & Roles account integration', () => {
     expect(screen.getByLabelText('Staff specialty')).toBeVisible();
     await user.type(screen.getByLabelText('Full name'), 'Queue Staff');
     await user.type(screen.getByLabelText('Email'), 'queue.staff@example.test');
-    await user.type(screen.getByLabelText(/Password/), 'TestPassword123!');
     expect(screen.queryByText('Please select a specialty')).not.toBeInTheDocument();
     await user.click(screen.getAllByRole('button', { name: 'Create account' })[1]);
     expect(screen.getByText('Please select a specialty')).toBeVisible();
@@ -134,7 +137,7 @@ describe('Users & Roles account integration', () => {
     await user.selectOptions(screen.getByLabelText('Staff specialty'), 'specialty-queue');
     expect(screen.queryByText('Please select a specialty')).not.toBeInTheDocument();
     await user.click(screen.getAllByRole('button', { name: 'Create account' })[1]);
-    await screen.findByText('Account created. The user can now sign in.');
+    await screen.findByText('Account invitation sent. The user must change their temporary password within 24 hours.');
     expect(requests.find((request) => request.method === 'POST' && request.path === '/api/users')).toMatchObject({
       body: { roleId: 'role-STAFF', specialtyId: 'specialty-queue' },
     });
@@ -190,18 +193,32 @@ describe('Users & Roles account integration', () => {
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     await user.type(screen.getByLabelText('Full name'), 'Keep my draft');
     await user.type(screen.getByLabelText('Email'), 'admin@example.test');
-    await user.type(screen.getByLabelText(/Password/), 'TestPassword123!');
+    await user.selectOptions(screen.getByLabelText('Role'), 'role-OPERATOR');
     writeError = { code: 'DUPLICATE', detail: 'Duplicate account' };
     await user.click(screen.getAllByRole('button', { name: 'Create account' })[1]);
     expect(await screen.findByRole('alert')).toHaveTextContent('An account with this email already exists.');
     expect(screen.getByLabelText('Full name')).toHaveValue('Keep my draft');
-    expect(screen.getByLabelText(/Password/)).toHaveValue('TestPassword123!');
+    expect(screen.queryByLabelText(/Password/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit created@example.test' })).not.toBeInTheDocument();
     writeError = null;
     await user.clear(screen.getByLabelText('Email'));
     await user.type(screen.getByLabelText('Email'), 'retry@example.test');
     await user.click(screen.getAllByRole('button', { name: 'Create account' })[1]);
-    await screen.findByText('Account created. The user can now sign in.');
+    await screen.findByText('Account invitation sent. The user must change their temporary password within 24 hours.');
+  });
+
+  it('resends invitations only for accounts still awaiting password setup', async () => {
+    const user = userEvent.setup();
+    users.push({ ...account('pending', 'STAFF', 'PENDING_ACTIVATION'), mustChangePassword: true, invitationEmailStatus: 'UNCONFIRMED' });
+    show();
+    await screen.findByRole('button', { name: 'Edit pending@example.test' });
+    expect(screen.getByText('Pending activation')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Edit pending@example.test' }));
+    await user.click(screen.getByRole('button', { name: 'Resend account invitation' }));
+    await screen.findByText('A new account invitation was sent. The previous temporary password no longer works.');
+    expect(requests.find(request => request.path.endsWith('/resend-invitation'))?.bearer).toBe('Bearer admin-token');
+    await user.click(screen.getByRole('button', { name: 'Edit operator@example.test' }));
+    expect(screen.queryByRole('button', { name: 'Resend account invitation' })).not.toBeInTheDocument();
   });
 
   it('protects the last active Admin in the UI and handles a backend race rejection', async () => {
@@ -269,13 +286,12 @@ describe('Users & Roles account integration', () => {
     expect(screen.getByRole('heading', { name: 'Roles' })).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     await user.type(screen.getByLabelText('Full name'), 'Discard name');
-    await user.type(screen.getByLabelText(/Password/), 'DiscardPassword123!');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create account' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     expect(screen.getByLabelText('Full name')).toHaveValue('');
-    expect(screen.getByLabelText(/Password/)).toHaveValue('');
+    expect(screen.queryByLabelText(/Password/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await user.click(screen.getByRole('button', { name: 'Edit operator@example.test' }));
     expect(screen.getByRole('dialog', { name: 'Edit account' })).toBeVisible();

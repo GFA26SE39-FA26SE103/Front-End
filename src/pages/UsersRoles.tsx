@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { createAccount, listAccounts, listRoles, listStaffSpecialties, setAccountEnabled, updateAccount, type AccountRecord, type RoleRecord, type StaffSpecialtyRecord } from '../api/accounts';
+import { createAccount, listAccounts, listRoles, listStaffSpecialties, resendAccountInvitation, setAccountEnabled, updateAccount, type AccountRecord, type RoleRecord, type StaffSpecialtyRecord } from '../api/accounts';
 import { ApiError } from '../api/client';
 import { roleLabel } from '../auth/roles';
 import { clearSession, loadSession, updateSessionUser } from '../auth/session';
@@ -8,7 +8,7 @@ import { AdminLayout } from '../components/AdminLayout';
 import { Button, Card, CardHeader, Chip, type Tone } from '../components/ui';
 import s from './UsersRoles.module.css';
 
-type Editor = { userId: string | null; fullName: string; email: string; password: string; roleId: string; specialtyId: string };
+type Editor = { userId: string | null; fullName: string; email: string; roleId: string; specialtyId: string };
 const roleTone: Record<string, Tone> = { ADMIN: 'primary', OPERATOR: 'primary', MANAGER: 'purple', STAFF: 'warning' };
 const scopes: Record<string, string> = {
   ADMIN: 'Account administration and store, floor, zone and camera configuration.',
@@ -18,10 +18,10 @@ const scopes: Record<string, string> = {
 };
 
 function editUser(user: AccountRecord): Editor {
-  return { userId: user.userId, fullName: user.fullName, email: user.email, password: '', roleId: user.roleId, specialtyId: user.specialtyId ?? '' };
+  return { userId: user.userId, fullName: user.fullName, email: user.email, roleId: user.roleId, specialtyId: user.specialtyId ?? '' };
 }
 function newUser(roles: RoleRecord[]): Editor {
-  return { userId: null, fullName: '', email: '', password: '', roleId: roles.find((role) => role.name === 'STAFF')?.roleId ?? roles[0]?.roleId ?? '', specialtyId: '' };
+  return { userId: null, fullName: '', email: '', roleId: roles.find((role) => role.name === 'STAFF')?.roleId ?? roles[0]?.roleId ?? '', specialtyId: '' };
 }
 function errorMessage(reason: unknown): string {
   if (reason instanceof ApiError) {
@@ -140,8 +140,8 @@ export default function UsersRoles() {
       };
       const updated = editor.userId
         ? await updateAccount(editor.userId, request)
-        : await createAccount({ ...request, email: editor.email.trim(), password: editor.password });
-      accept(updated, editor.userId ? 'Account changes saved.' : 'Account created. The user can now sign in.');
+        : await createAccount({ ...request, email: editor.email.trim() });
+      accept(updated, editor.userId ? 'Account changes saved.' : invitationNotice(updated));
     } catch (reason) { setError(errorMessage(reason)); }
     finally { setBusy(false); }
   }
@@ -150,9 +150,25 @@ export default function UsersRoles() {
     setBusy(true);
     setError('');
     setNotice('');
-    const enabled = selected.status !== 'ACTIVE';
+    const enabled = selected.status === 'DISABLED';
     try {
       accept(await setAccountEnabled(selected.userId, enabled), enabled ? 'Account enabled.' : 'Account disabled. Its existing tokens are rejected by the backend.');
+    } catch (reason) { setError(errorMessage(reason)); }
+    finally { setBusy(false); }
+  }
+  function invitationNotice(user: AccountRecord) {
+    return user.invitationEmailStatus === 'SENT'
+      ? 'Account invitation sent. The user must change their temporary password within 24 hours.'
+      : 'Account created, but the invitation email is not confirmed. Open Edit to resend the invitation.';
+  }
+  async function resendInvitation() {
+    if (!selected || busy) return;
+    setBusy(true); setError('');
+    try {
+      const updated = await resendAccountInvitation(selected.userId);
+      accept(updated, updated.invitationEmailStatus === 'SENT'
+        ? 'A new account invitation was sent. The previous temporary password no longer works.'
+        : 'The invitation email is not confirmed. Wait a minute, then try sending it again.');
     } catch (reason) { setError(errorMessage(reason)); }
     finally { setBusy(false); }
   }
@@ -186,7 +202,7 @@ export default function UsersRoles() {
                     <td className={s.email}>{user.email}</td>
                     <td><Chip tone={roleTone[user.role] ?? 'neutral'} pill>{roleLabel(user.role)}</Chip></td>
                     <td className={s.specialty}>{user.role === 'STAFF' ? user.specialtyName || 'Not assigned' : '—'}</td>
-                    <td><Chip tone={user.status === 'ACTIVE' ? 'success' : 'neutral'}>{user.status === 'ACTIVE' ? 'Active' : 'Disabled'}</Chip></td>
+                    <td><Chip tone={user.status === 'DISABLED' ? 'neutral' : user.mustChangePassword ? 'warning' : 'success'}>{user.status === 'DISABLED' ? 'Disabled' : user.mustChangePassword ? 'Pending activation' : 'Active'}</Chip>{user.mustChangePassword && <p className={s.note}>{user.invitationEmailStatus === 'SENT' ? 'Invitation sent' : 'Email not confirmed'}</p>}</td>
                     <td><Button variant="secondary" disabled={busy} aria-label={`Edit ${user.email}`} onClick={() => choose(editUser(user))}>Edit</Button></td>
                   </tr>)}</tbody>
                 </table>
@@ -211,7 +227,7 @@ export default function UsersRoles() {
               <fieldset disabled={busy}>
                 <label>Full name<input autoComplete="name" required maxLength={150} value={editor.fullName} onChange={(event) => setEditor({ ...editor, fullName: event.target.value })} /></label>
                 <label>Email<input type="email" autoComplete="off" required maxLength={255} readOnly={Boolean(editor.userId)} value={editor.email} onChange={(event) => setEditor({ ...editor, email: event.target.value })} /></label>
-                {!editor.userId && <label>Password<input type="password" autoComplete="new-password" required minLength={8} maxLength={128} pattern=".*[^A-Za-z0-9\s].*" title="At least 8 characters and 1 special character" value={editor.password} onChange={(event) => setEditor({ ...editor, password: event.target.value })} /><span className={s.note}>At least 8 characters with 1 special character. Share the initial password with the account owner privately.</span></label>}
+                {!editor.userId && <p className={s.note}>We will email a temporary password valid for 24 hours. The user must choose their own password before accessing the system.</p>}
                 <label>Role<select required value={editor.roleId} onChange={(event) => {
                   const roleId = event.target.value;
                   const nextRole = roles.find((role) => role.roleId === roleId);
@@ -229,7 +245,8 @@ export default function UsersRoles() {
                   <Button variant="secondary" disabled={busy} onClick={closeEditor}>Cancel</Button>
                   <Button type="submit" disabled={busy || !roles.length}>{busy ? 'Saving…' : editor.userId ? 'Save changes' : 'Create account'}</Button>
                 </div>
-                {selected && <Button block variant={selected.status === 'ACTIVE' ? 'dangerGhost' : 'secondary'} disabled={busy || lastAdmin} onClick={() => void changeStatus()}>{selected.status === 'ACTIVE' ? 'Disable account' : 'Enable account'}</Button>}
+                {selected && <Button block variant={selected.status !== 'DISABLED' ? 'dangerGhost' : 'secondary'} disabled={busy || lastAdmin} onClick={() => void changeStatus()}>{selected.status !== 'DISABLED' ? 'Disable account' : 'Enable account'}</Button>}
+                {selected?.mustChangePassword && selected.status !== 'DISABLED' && <Button block variant="secondary" disabled={busy} onClick={() => void resendInvitation()}>Resend account invitation</Button>}
               </fieldset>
               {error && <p className={s.error} role="alert">{error}</p>}
             </form>

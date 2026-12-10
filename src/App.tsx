@@ -15,6 +15,7 @@ import OperatorTasks, { OperatorTaskDetail } from './pages/operator/OperatorTask
 import OperatorIncidents from './pages/operator/OperatorIncidents';
 import ManagerIncidents from './pages/manager/ManagerIncidents';
 import Login from './pages/auth/Login';
+import FirstPassword from './pages/auth/FirstPassword';
 import { ForgotPassword, PasswordUpdated, ResetLinkExpired, ResetLinkSent, SetNewPassword } from './pages/auth/Recovery';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import RoleWorkspace, { RoleRedirect } from './pages/RoleWorkspace';
@@ -32,6 +33,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/first-password" element={<FirstPassword />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/forgot-password/sent" element={<ResetLinkSent />} />
       <Route path="/reset-password" element={<SetNewPassword />} />
