@@ -33,7 +33,7 @@ const levelLabel = (level?: string | null) => level === 'CRITICAL' ? 'Critical' 
 const levelTone = (level?: string | null): Tone => level === 'CRITICAL' ? 'danger' : level === 'WARNING' ? 'warning' : 'neutral';
 const unitLabel = (unit: string) => unit === 'PEOPLE' ? 'people' : unit;
 const metricName = (mode: string) => mode === 'PEOPLE_COUNT' ? 'People in ROI' : queueModes.has(mode) ? 'Queue length' : mode.replaceAll('_', ' ');
-const ended = (status: string) => ['CLOSED', 'DISMISSED', 'CANCELLED'].includes(status);
+const ended = (incident: IncidentFeedItem) => !!incident.closedAt || ['CLOSED', 'DISMISSED'].includes(incident.status);
 
 export type CoveredZone = { zoneId: string; name: string; coverage?: { label: string; tone: Tone } };
 export function CameraMonitoringPanel({ state, canDismiss = false, eventsBase, tasksBase, zones, zonesNote }: {
@@ -160,7 +160,7 @@ export function CameraMonitoringPanel({ state, canDismiss = false, eventsBase, t
       </p>}
       {incident.mitigatedAt && <p>Mitigated at {date(incident.mitigatedAt)}</p>}
       {incident.triggerCameraId && incident.triggerCameraId !== runtime?.cameraId && <p className={s.muted}>Trigger camera: {incident.triggerCameraName ?? '—'}</p>}
-      {canDismiss && !ended(incident.status) && <Button variant="dangerGhost" aria-label={`Dismiss ${incident.incidentName} incident`} onClick={() => { setTarget(incident); setReason(''); setDismissError(''); }}>Dismiss incident</Button>}
+      {canDismiss && !ended(incident) && <Button variant="dangerGhost" aria-label={`Dismiss ${incident.incidentName} incident`} onClick={() => { setTarget(incident); setReason(''); setDismissError(''); }}>Dismiss incident</Button>}
     </article>)}
     {feed?.hasMore && <p className={s.muted}>Showing the 20 newest incidents.</p>}
   </section>
