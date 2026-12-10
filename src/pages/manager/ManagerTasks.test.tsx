@@ -39,6 +39,7 @@ it('has a dedicated sidebar page and read-only rows with assignee and resolution
   expect(await screen.findByRole('link', { name: 'Clear checkout queue' })).toHaveAttribute('href', '/manager/tasks/task-1');
   expect(screen.getByRole('link', { name: 'Tasks' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByText('Floor Staff')).toBeVisible();
+  expect(screen.queryByText(/read.only/i)).not.toBeInTheDocument();
   expect(screen.getByText('Overdue by 5 min')).toBeVisible();
   expect(screen.queryByRole('button', { name: /Assign|Verify|Create task/i })).not.toBeInTheDocument();
   expect(calls.some(url => url.pathname.includes('operator') || url.pathname.includes('assignable-staff'))).toBe(false);

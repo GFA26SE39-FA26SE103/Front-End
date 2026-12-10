@@ -28,7 +28,7 @@ export default function ManagerTasks() {
   const { data, error, refresh } = useTaskPolling(load);
   const visible = error ? undefined : data;
   const changePage = (value: number) => { const next = new URLSearchParams(params); next.set('page', String(value)); setParams(next); };
-  return <ManagerLayout title="Tasks" subtitle="Read-only"><div className={s.page}>
+  return <ManagerLayout title="Tasks"><div className={s.page}>
     <Card className={s.card}>
       <div className={s.toolbar}><h2>Tasks</h2><Button variant="secondary" onClick={refresh}>Refresh tasks</Button></div>
       <Filters key={location.search} status={status} zoneId={zoneId} search={search} zones={visible?.zones ?? []}

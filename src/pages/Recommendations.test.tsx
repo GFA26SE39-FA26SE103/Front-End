@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,7 +44,11 @@ function view(initial: string) {
 }
 
 describe('D14 recommendation screens', () => {
-  beforeEach(() => { signIn('MANAGER'); });
+  beforeEach(() => {
+    signIn('MANAGER');
+    HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+    HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+  });
 
   it('shows historical evidence and directs accepted coverage advice to Schedule', async () => {
     const historical: Recommendation = {
@@ -58,7 +62,7 @@ describe('D14 recommendation screens', () => {
       ? json({ ...historical, status: 'ACCEPTED' }) : json(historical));
     view(`/manager/recommendations/${id}`);
     expect(await screen.findByRole('heading', { name: 'Evidence' })).toBeInTheDocument();
-    expect(screen.getByText('6 events · 4 days · 17:00–18:00')).toBeInTheDocument();
+    expect(screen.getByText('6 events on 4 different days, between 17:00 and 18:00.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('radio', { name: /Accept suggestion/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
     expect(await screen.findByRole('link', { name: 'Open Schedule' })).toHaveAttribute('href', '/manager/schedule');
@@ -120,7 +124,7 @@ describe('D14 recommendation screens', () => {
     view('/manager/recommendations?from=2026-11-01&to=2026-11-12&zoneId=zone-1&source=INCIDENTS');
     expect(screen.getByLabelText('From')).toHaveValue('2026-11-01');
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    expect(await screen.findByText(/3 incidents · 2 days/)).toBeInTheDocument();
+    expect(await screen.findByText('3 incidents on 2 different days.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Review recommendation' })).toHaveAttribute('href', `/manager/recommendations/${id}`);
     await waitFor(() => expect(fetch.mock.calls.filter(([url]) => new URL(String(url)).pathname === '/api/manager/recommendations').length).toBe(2));
   });
@@ -138,10 +142,9 @@ describe('D14 recommendation screens', () => {
     view('/manager/recommendations?from=2026-11-01&to=2026-11-12');
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
     expect(await screen.findByText(/AI suggestions unavailable/)).toBeInTheDocument();
-    await userEvent.click(screen.getByText('Analysis details'));
     expect(screen.getByRole('heading', { name: 'Activity summary' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    expect(await screen.findByText(/No recurring problem yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/No problem has repeated across different days yet/)).toBeInTheDocument();
   });
 
   it('records an accepted prevention direction and shows the reviewer note without handoff', async () => {
@@ -205,7 +208,7 @@ describe('D14 recommendation screens', () => {
     expect(screen.queryByRole('link', { name: 'Recommendations' })).not.toBeInTheDocument();
   });
 
-  it('defaults to both record types and operational data, shows exclusions and clears stale results when filters change', async () => {
+  it('uses store activity even for old demo URLs and keeps the summary visible without expanders', async () => {
     const calls: unknown[] = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, options) => {
       const path = new URL(String(input)).pathname;
@@ -216,23 +219,22 @@ describe('D14 recommendation screens', () => {
       }
       return json({ items: [], page: 1, hasMore: false });
     });
-    view('/manager/recommendations?from=2026-11-01&to=2026-11-12');
+    view('/manager/recommendations?from=2026-11-01&to=2026-11-12&dataScope=RECORDED');
     expect(screen.getByLabelText('Records')).toHaveValue('BOTH');
-    expect(screen.getByLabelText('Data source')).toHaveValue('LIVE');
+    expect(screen.queryByLabelText('Data source')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    await screen.findByLabelText('Analysis overview');
-    await userEvent.click(screen.getByText('Analysis details'));
-    expect(screen.getByText(/2 demo records · 1 unknown-source records/)).toBeVisible();
-    expect(screen.getByText('Today is incomplete.')).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Activity summary' })).toBeVisible();
+    expect(screen.getByText('Demo videos and records with no known source are excluded.')).toBeVisible();
+    expect(screen.getByText("Today's figures are as of 16:00.")).toBeVisible();
+    expect(screen.queryByLabelText('Analysis overview')).not.toBeInTheDocument();
+    expect(screen.queryByText('More filters')).not.toBeInTheDocument();
+    expect(screen.queryByText('Analysis details')).not.toBeInTheDocument();
     expect(calls[0]).toMatchObject({ source: 'BOTH', dataScope: 'LIVE' });
-    await userEvent.click(screen.getByText('More filters'));
-    await userEvent.selectOptions(screen.getByLabelText('Data source'), 'RECORDED');
+    await userEvent.selectOptions(screen.getByLabelText('Records'), 'EVENTS');
     expect(screen.queryByRole('heading', { name: 'Activity summary' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    await screen.findByLabelText('Analysis overview');
-    await userEvent.click(screen.getByText('Analysis details'));
-    expect(screen.getByText('Demo video results, not live store activity.')).toBeVisible();
-    expect(calls[1]).toMatchObject({ dataScope: 'RECORDED' });
+    await screen.findByRole('heading', { name: 'Activity summary' });
+    expect(calls[1]).toMatchObject({ source: 'EVENTS', dataScope: 'LIVE' });
   });
 
   it('allows a daily summary and distinguishes no data from missing recurrence', async () => {
@@ -245,8 +247,7 @@ describe('D14 recommendation screens', () => {
     });
     view('/manager/recommendations?from=2026-11-12&to=2026-11-12');
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    expect(await screen.findByText(/Daily summary ready/)).toBeInTheDocument();
-    await userEvent.click(screen.getByText('Analysis details'));
+    expect(await screen.findByText(/Choose at least 2 days to look for repeated problems/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Activity summary' })).toBeVisible();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
@@ -279,11 +280,43 @@ describe('D14 recommendation screens', () => {
     await userEvent.click(screen.getByText('View records (2)'));
     expect(screen.getByRole('link', { name: 'Spill · Checkout' })).toHaveAttribute('href', '/manager/incidents?incidentId=incident-1');
     expect(screen.getByText('1 of 2 records · Vietnam time')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
     await userEvent.click(screen.getByRole('radio', { name: /Do not accept/ }));
     expect(save).toBeDisabled();
     await userEvent.type(screen.getByLabelText(/Reason/), 'Already addressed');
     expect(save).toBeEnabled();
     expect(screen.getByText('Record your review. Tasks and schedules stay unchanged.')).toBeInTheDocument();
+  });
+
+  it('shows every problem group in plain sentences and opens its records without expanding the page', async () => {
+    const groups = Array.from({ length: 7 }, (_, index) => ({ recurring: index === 0,
+      evidence: { from: '2026-11-01', to: '2026-11-12', timeZone: 'Asia/Ho_Chi_Minh', zoneName: `Aisle ${index}`,
+        eventTypeName: 'Spill', source: 'INCIDENTS' as const, localHour: null, eventCount: 2,
+        daysWithEvents: index === 0 ? 2 : 1, periodDays: 12, evidenceVersion: 'historical-pattern-v2' },
+      records: [{ recordId: `incident-${index}`, source: 'INCIDENTS' as const, typeName: 'Spill', zoneName: `Aisle ${index}`,
+        recordedAt: now, status: 'DETECTED', sourceKind: 'STAFF_REPORT' }] }));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith('/zones') || path === '/api/me/notifications') return json([]);
+      if (path.endsWith('/analyze')) return json({ recommendations: [], reason: 'AI_UNAVAILABLE', summary: { ...analysisSummary, groups } });
+      return json({ items: [], page: 1, hasMore: false });
+    });
+    view('/manager/recommendations');
+    await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
+    const table = await screen.findByRole('table', { name: 'Activity by problem' });
+    expect(within(table).getAllByRole('row')).toHaveLength(8);
+    expect(within(table).getByText('2 incidents on 2 different days.')).toBeVisible();
+    expect(within(table).getAllByText('2 incidents on 1 day.')).toHaveLength(6);
+    expect(screen.queryByText('Recurring', { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Show \d+ more patterns/)).not.toBeInTheDocument();
+    const lastRow = within(table).getAllByRole('row').at(-1)!;
+    const records = within(lastRow).getByRole('button', { name: 'View records (2)' });
+    await userEvent.click(records);
+    expect(screen.getByRole('dialog', { name: 'Source records' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Spill · Aisle 6' })).toHaveAttribute('href', '/manager/incidents?incidentId=incident-6');
+    await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    expect(records).toHaveFocus();
+    expect(within(table).getByText('Aisle 6')).toBeVisible();
   });
 
   it('explains changed evidence and links back to analysis with the original dates and source', async () => {

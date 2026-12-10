@@ -63,7 +63,7 @@ function TaskDetail({ taskId }: { taskId: string }) {
   }, [taskId]);
   const { data, error, refresh } = useTaskPolling(load);
   const visible = error ? undefined : data;
-  return <ManagerLayout title="Task detail" subtitle="Manager · Read-only"><div className={s.page}>
+  return <ManagerLayout title="Task detail"><div className={s.page}>
     <div className={s.toolbar}><Link to={back}>← Back to {back.includes('/events/') ? 'event' : back.includes('/incidents') ? 'incident' : back.includes('/tasks') ? 'tasks' : 'notifications'}</Link>
       <Button variant="secondary" onClick={refresh}>Refresh task</Button></div>
     {error && <p className={s.error} role="alert">{error}</p>}
@@ -82,7 +82,7 @@ function TaskSummary({ detail }: { detail: ManagerTaskView }) {
   return <>
     <Card className={s.card}><div className={s.toolbar}><h2>{task.title}</h2><div className={s.badges}>
       <Chip tone={task.priority === 'CRITICAL' ? 'danger' : 'neutral'}>{task.slaPriorityCode ?? task.priority}</Chip>
-      <Chip tone={task.status === 'VERIFIED' ? 'success' : 'primary'}>{labels[task.status] ?? task.status}</Chip><Chip tone="neutral">Read-only</Chip>
+      <Chip tone={task.status === 'VERIFIED' ? 'success' : 'primary'}>{labels[task.status] ?? task.status}</Chip>
     </div></div><p className={s.muted}>{task.zoneName} · {origin[task.origin] ?? task.origin} · {task.sourceCode}</p>
       {explanation && <p>{explanation}</p>}
       {(response.startsWith('Overdue') || resolution.startsWith('Overdue')) && <p className={s.notice}>SLA overdue. Ask the Operator to review progress and coordinate the next action.</p>}

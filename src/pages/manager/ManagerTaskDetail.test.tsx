@@ -34,6 +34,7 @@ it('shows current status, separate SLA clocks and source links using only readab
   show();
   await screen.findByRole('heading', { name: 'Clear queue' });
   expect(screen.getByText('Floor Staff')).toBeVisible();
+  expect(screen.queryByText(/read.only/i)).not.toBeInTheDocument();
   expect(screen.getByText('Met')).toBeVisible();
   expect(screen.getByText('Overdue by 5 min')).toBeVisible();
   expect(screen.getByText('Waiting for Operator verification.')).toBeVisible();

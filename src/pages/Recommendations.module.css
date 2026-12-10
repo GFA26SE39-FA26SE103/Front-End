@@ -38,7 +38,7 @@
 .facts dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .operatorPage { padding: 12px; } .reviewPlan { grid-template-columns: 1fr; } }
 
-.generationForm { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) auto; align-items: end; gap: 12px; margin: 12px 0 0; }
+.generationForm { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) minmax(180px, 1fr) auto; align-items: end; gap: 12px; margin: 12px 0 0; }
 .generationForm .field { margin: 0; max-width: none; min-width: 0; }
 .field input { width: 100%; min-width: 0; padding: 8px 10px; color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 7px; font: inherit; font-weight: 400; }
 .generationForm select { width: 100%; min-width: 0; }
@@ -62,6 +62,7 @@
 .reviewLayout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); align-items: start; gap: 20px; }
 .reviewBody, .reviewSidebar { display: grid; gap: 20px; min-width: 0; }
 .reviewCard { padding: 24px; gap: 22px; min-width: 0; }
+.summaryCard { gap: 16px; }
 .page .reviewCard h3 { font-size: 16px; line-height: 1.5; }
 .sectionHeading { gap: 12px; min-width: 0; }
 .sectionHeading > div { display: grid; gap: 4px; }
@@ -93,15 +94,10 @@
 @media (max-width: 720px) { .reviewSidebar, .evidenceContext { grid-template-columns: minmax(0, 1fr); } .evidenceMetrics { grid-template-columns: minmax(0, 1fr); } .heroContext { padding-left: 0; } .heroHeading { flex-wrap: wrap; } }
 .patterns { display: grid; gap: 14px; }
 .customDates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; grid-column: 1 / -1; }
-.moreFilters { grid-column: 1 / -1; font-size: 12px; color: var(--color-text-muted); }
-.moreFilters summary, .analysisDetails > summary { cursor: pointer; font-weight: 600; }
-.moreFilters[open] > div { margin-top: 10px; }
-.analysisBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--color-text-muted); padding: 0 2px; }
-.analysisBar strong { color: var(--color-text); font-weight: 500; }
-.analysisDetails { min-width: 0; font-size: 13px; }
-.analysisDetails > summary { padding: 12px 2px; color: var(--color-text-muted); }
+.period { font-size: 14px; color: var(--color-text-muted); line-height: 1.6; }
+.recordsDialog { width: min(1000px, calc(100vw - 80px)); max-width: 1000px; }
 .suggestionCard { padding: 22px; gap: 12px; min-width: 0; }
-.basis { font-size: 13px; color: var(--color-text-muted); }
+.basis { font-size: 14px; color: var(--color-text-muted); }
 .suggestionText { font-size: 15px; line-height: 1.7; max-width: 90ch; }
 .cardActions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 24px; margin-top: 4px; font-size: 13px; }
 .cardActions > details[open] { flex-basis: 100%; min-width: 0; }
