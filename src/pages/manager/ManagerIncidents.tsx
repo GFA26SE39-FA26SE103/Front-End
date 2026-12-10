@@ -14,7 +14,7 @@ const emptyFilters: Filters = { state: 'all', zone: '', from: '', to: '', search
 const PAGE_SIZE = 20;
 const date = (value: string | null | undefined) => value ? new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short' }) : '—';
 const localDay = (value: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
-const ended = (row: IncidentRow) => !!row.closedAt || ['CLOSED', 'DISMISSED', 'CANCELLED'].includes(row.status);
+const ended = (row: IncidentRow) => !!row.closedAt || ['CLOSED', 'DISMISSED'].includes(row.status);
 const label = (value: string) => value.replaceAll('_', ' ').toLowerCase().replace(/^./, c => c.toUpperCase());
 function problem(error: unknown) {
   if (error instanceof ApiError) {

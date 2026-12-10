@@ -11,7 +11,7 @@ import s from './OperatorTasks.module.css';
 /** L3: Incidents with mandatory-Task progress, mitigation and closure; Operator may dismiss with an audited reason (BR-19, BR-20). */
 const date = (value: string | null) => value ? new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short' }) : '—';
 const problem = (error: unknown) => error instanceof Error ? error.message : 'The request could not be completed.';
-const statusTone = (row: IncidentRow) => row.status === 'CLOSED' ? 'success' : row.status === 'DISMISSED' || row.status === 'CANCELLED' ? 'neutral' : 'warning';
+const statusTone = (row: IncidentRow) => row.status === 'CLOSED' ? 'success' : row.status === 'DISMISSED' ? 'neutral' : 'warning';
 
 export default function OperatorIncidents() {
   const [state, setState] = useState<IncidentState>('open');
