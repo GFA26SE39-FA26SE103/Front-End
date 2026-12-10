@@ -179,6 +179,42 @@ describe('D14 recommendation screens', () => {
     expect(screen.queryByRole('radio', { name: /Review later/ })).not.toBeInTheDocument();
   });
 
+  it.each([['ACCEPTED', 'Accept suggestion'], ['DISMISSED', 'Do not accept']] as const)(
+    'finds saved-for-later historical advice in history and finalizes it as %s', async (decision, label) => {
+      let saved: Recommendation = { ...row, eventId: null, expiresAt: null, status: 'DEFERRED', guidance: null,
+        title: 'Congestion in Aisle', reviewedByName: 'Demo Manager', reviewedByUserId: 'manager', reviewedAt: now,
+        decisionReason: 'Discuss the aisle layout', recommendationType: 'INSPECT_HISTORICAL_CONGESTION',
+        historicalEvidence: { from: '2026-11-12', to: '2026-11-12', timeZone: 'Asia/Ho_Chi_Minh', zoneName: 'Aisle',
+          eventTypeName: 'Congestion', source: 'EVENTS', localHour: null, eventCount: 2, daysWithEvents: 1, periodDays: 1,
+          evidenceVersion: 'historical-pattern-v3', ruleVersion: 'historical-pattern-v3', dataScope: 'LIVE' } };
+      const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, options) => {
+        const path = new URL(String(url)).pathname;
+        if (options?.method === 'POST') {
+          const body = JSON.parse(String(options.body));
+          saved = { ...saved, status: body.decision, decisionReason: body.reason };
+          return json(saved);
+        }
+        if (path.endsWith(`/recommendations/${id}`)) return json(saved);
+        if (path.endsWith('/recommendations')) return json({ items: [saved], page: 1, pageSize: 20, hasMore: false });
+        return json([]);
+      });
+      view('/manager/recommendations');
+      await screen.findByRole('heading', { name: 'Recommendation history' });
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'DEFERRED');
+      await waitFor(() => expect(fetch.mock.calls.some(([url]) => new URL(String(url)).searchParams.get('status') === 'DEFERRED')).toBe(true));
+      const history = screen.getByRole('table', { name: 'Recommendations' });
+      await userEvent.click(within(history).getByRole('link', { name: 'Congestion · Aisle' }));
+      expect(await screen.findByText('Saved for later review.')).toBeInTheDocument();
+      expect(screen.getByText('Discuss the aisle layout')).toBeInTheDocument();
+      expect(screen.queryByRole('radio', { name: 'Review later' })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('radio', { name: label }));
+      await userEvent.type(screen.getByLabelText(/Reason/), 'Reviewed with the team');
+      await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+      await waitFor(() => expect(saved.status).toBe(decision));
+      expect(await screen.findByText('Reviewed with the team')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Save decision' })).not.toBeInTheDocument();
+    });
+
   it('opens the accepted recommendation from the Operator inbox without Manager actions', async () => {
     signIn('OPERATOR');
     vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
