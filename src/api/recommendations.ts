@@ -18,6 +18,7 @@ export type HistoricalRecommendationEvidence = {
   periodDays: number;
   evidenceVersion: string;
   dataScope?: 'LIVE' | 'RECORDED' | 'LEGACY';
+  ruleVersion?: string | null;
 };
 
 export type HistoricalSourceRecord = { recordId: string; source: HistoricalRecommendationSource; typeName: string;

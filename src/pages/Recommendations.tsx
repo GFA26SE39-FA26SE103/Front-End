@@ -18,8 +18,7 @@ const statusLabels: Record<RecommendationStatus, string> = {
 };
 const noRecommendation: Record<string, string> = {
   NO_DATA: 'No matching records. Try another period or area.',
-  PERIOD_TOO_SHORT: 'Choose at least 2 days to look for repeated problems.',
-  NO_RECURRING_PATTERN: 'No problem has repeated across different days yet. Try a longer period.',
+  NO_RECURRING_PATTERN: 'No problem has occurred in 2 separate episodes in this area yet. Try another period or area.',
   EVIDENCE_CHANGED: 'Records changed. Analyze again before reviewing.',
   NO_SUPPORTED_RECOMMENDATION: 'No supported suggestion for these records.',
   AI_UNAVAILABLE: 'AI suggestions unavailable. Your data summary is still available below.',
@@ -91,7 +90,7 @@ function AnalysisSummary({ summary, suggestions }: { summary: HistoricalAnalysis
     {(summary.excludedRecorded > 0 || summary.excludedUnknown > 0) && <p className={s.muted}>
       Demo videos and records with no known source are excluded.</p>}
     <div className={s.patterns}><h3>What happened</h3>
-      <p className={s.muted}>Suggestions need the same problem on at least 2 different days. Camera events must also be in the same time slot.</p>
+      <p className={s.muted}>Suggestions use 2 or more separate occurrences of the same problem in the same area. They can happen on the same day.</p>
       {!summary.groups.length ? <p className={s.muted}>{summary.events.total + summary.incidents.total === 0
         ? 'No matching records were found.' : 'Records are present, but none are eligible for recurrence analysis yet.'}</p>
         : <div className={s.tableWrap}><table className={s.table} aria-label="Activity by problem"><thead><tr><th>Problem / area</th><th>What we found</th><th>Records</th></tr></thead>

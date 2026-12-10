@@ -144,7 +144,7 @@ describe('D14 recommendation screens', () => {
     expect(await screen.findByText(/AI suggestions unavailable/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Activity summary' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    expect(await screen.findByText(/No problem has repeated across different days yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/No problem has occurred in 2 separate episodes/)).toBeInTheDocument();
   });
 
   it('records an accepted prevention direction and shows the reviewer note without handoff', async () => {
@@ -241,15 +241,36 @@ describe('D14 recommendation screens', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
       const path = new URL(String(input)).pathname;
       if (path.endsWith('/zones') || path === '/api/me/notifications') return json([]);
-      if (path.endsWith('/analyze')) return json({ recommendations: [], reason: 'PERIOD_TOO_SHORT',
+      if (path.endsWith('/analyze')) return json({ recommendations: [], reason: 'NO_RECURRING_PATTERN',
         summary: { ...analysisSummary, from: '2026-11-12', events: { total: 1, eligible: 1 } } });
       return json({ items: [], page: 1, hasMore: false });
     });
     view('/manager/recommendations?from=2026-11-12&to=2026-11-12');
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    expect(await screen.findByText(/Choose at least 2 days to look for repeated problems/)).toBeInTheDocument();
+    expect(await screen.findByText(/No problem has occurred in 2 separate episodes/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Activity summary' })).toBeVisible();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it.each([['EVENTS', 2], ['EVENTS', 7], ['INCIDENTS', 2]] as const)('can analyze and review %s with %i independent occurrences on one day', async (source, count) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, options) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith('/zones') || path === '/api/me/notifications') return json([]);
+      if (path.endsWith('/analyze')) {
+        expect(JSON.parse(String(options?.body))).toEqual({ from: '2026-11-12', to: '2026-11-12', source, dataScope: 'LIVE' });
+        return json({ reason: null, summary: { ...analysisSummary, from: '2026-11-12', to: '2026-11-12', source },
+          recommendations: [{ ...row, eventId: null, historicalEvidence: { from: '2026-11-12', to: '2026-11-12', timeZone: 'Asia/Ho_Chi_Minh',
+            zoneName: 'Checkout', eventTypeName: 'Problem', localHour: null, source, eventCount: count, daysWithEvents: 1, periodDays: 1,
+            evidenceVersion: 'historical-pattern-v3', ruleVersion: 'historical-pattern-v3', dataScope: 'LIVE' } }] });
+      }
+      return json({ items: [], page: 1, hasMore: false });
+    });
+    view(`/manager/recommendations?from=2026-11-12&to=2026-11-12&source=${source}`);
+    await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
+    const results = await screen.findByRole('region', { name: 'Generated recommendations' });
+    expect(within(results).getByText(`${count} ${source === 'EVENTS' ? 'events' : 'incidents'} on 1 day.`)).toBeVisible();
+    expect(within(results).getByRole('link', { name: 'Review recommendation' })).toHaveAttribute('href', `/manager/recommendations/${id}`);
+    expect(screen.queryByText(/Choose at least 2 days|across different days yet|must also be in the same time slot/)).not.toBeInTheDocument();
   });
 
   it('does not present a source excluded by the filter as zero activity', async () => {
