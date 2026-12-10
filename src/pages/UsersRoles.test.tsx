@@ -191,6 +191,8 @@ describe('Users & Roles account integration', () => {
     await user.type(screen.getByLabelText('Full name'), 'Keep my draft');
     await user.type(screen.getByLabelText('Email'), 'admin@example.test');
     await user.type(screen.getByLabelText(/Password/), 'TestPassword123!');
+    // A new account defaults to Staff, which needs a specialty before the form submits.
+    await user.selectOptions(screen.getByLabelText('Staff specialty'), 'specialty-queue');
     writeError = { code: 'DUPLICATE', detail: 'Duplicate account' };
     await user.click(screen.getAllByRole('button', { name: 'Create account' })[1]);
     expect(await screen.findByRole('alert')).toHaveTextContent('An account with this email already exists.');

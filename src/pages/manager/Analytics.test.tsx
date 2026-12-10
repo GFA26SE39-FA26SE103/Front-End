@@ -47,7 +47,7 @@ beforeEach(() => {
       { zoneId: 'checkout', zoneName: 'Checkout', summary: stats },
       { zoneId: 'old-zone', zoneName: 'Old zone (inactive)', summary: stats },
     ].filter(zone => !metadata.zoneId || zone.zoneId === metadata.zoneId) });
-    if (url.pathname.endsWith('/export')) return new Response(new Blob(['report']), { headers: { 'Content-Type': 'application/octet-stream' } });
+    if (url.pathname.endsWith('/export')) return new Response('report', { headers: { 'Content-Type': 'application/octet-stream' } });
     return json({}, 404);
   });
 });

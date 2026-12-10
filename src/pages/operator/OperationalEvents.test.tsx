@@ -35,7 +35,7 @@ describe('Operational Event history', () => {
       const url = new URL(String(input)); calls.push(url);
       if (url.pathname.endsWith('/evidence/WARNING')) {
         expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer operator-token');
-        return new Response(new Blob(['jpeg'], { type: 'image/jpeg' }), { headers: { 'Content-Type': 'image/jpeg' } });
+        return new Response('jpeg', { headers: { 'Content-Type': 'image/jpeg' } });
       }
       return json({ event, tasks: [], hasMoreTasks: false, evidence: [{ priority: 'WARNING', cameraId: event.cameraId, capturedAt: event.detectedAt }] });
     });
