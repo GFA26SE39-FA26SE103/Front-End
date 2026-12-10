@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { Icon } from './Icon';
 import { BrandMark } from './BrandMark';
-import { AccountMenu } from './AccountMenu';
+import { SidebarAccount } from './AccountMenu';
 import { ThemeToggle } from './ThemeToggle';
 import { NotificationBadge, NotificationToasts } from './NotificationToasts';
 import { ShiftChangesBadge } from './ShiftChangesBadge';
@@ -45,6 +45,9 @@ export function ManagerLayout({ title, subtitle, actions, children }: { title: s
             )}
           </NavLink>
         ))}
+        <div className={s.navFooter}>
+          <SidebarAccount />
+        </div>
       </nav>
       <div className={s.main}>
         <header className={s.header}>
@@ -55,7 +58,6 @@ export function ManagerLayout({ title, subtitle, actions, children }: { title: s
           <div style={{ flex: 1 }} />
           {actions}
           <ThemeToggle />
-          <AccountMenu />
         </header>
         <main className={s.content}>{children}</main>
       </div>
