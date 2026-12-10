@@ -1,13 +1,14 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AuthLayout } from '../../components/AuthLayout';
 import { Icon } from '../../components/Icon';
-import { requestReset } from '../../data/mockAuth';
+import { invalidResetLink, recoveryError, requestPasswordReset, resetPassword, validateResetToken } from '../../api/passwordRecovery';
+import { clearSession } from '../../auth/session';
 import s from './auth.module.css';
 
 function Shell({ children, gap = 14 }: { children: ReactNode; gap?: number }) {
   return (
-    <AuthLayout plain>
+    <AuthLayout>
       <div className={`${s.form} ${s.wide}`} style={{ gap }}>
         <Link to="/login" className={`${s.link} ${s.back}`}>←&nbsp;&nbsp;Back to sign in</Link>
         {children}
@@ -35,8 +36,14 @@ export function ForgotPassword() {
     e.preventDefault();
     if (!email.includes('@')) return setError('Enter the email of your operations account.');
     setSending(true);
-    await requestReset(); // TODO: POST /auth/forgot-password
-    navigate(`/forgot-password/sent?email=${encodeURIComponent(email)}`);
+    try {
+      await requestPasswordReset(email);
+      navigate(`/forgot-password/sent?email=${encodeURIComponent(email.trim())}`);
+    } catch (err) {
+      setError(recoveryError(err));
+    } finally {
+      setSending(false);
+    }
   }
 
   return (
@@ -47,7 +54,7 @@ export function ForgotPassword() {
         <label className={`${s.label} ${s.labelStrong}`}>
           Email
           <span className={`${s.inputBox} ${error ? s.inputError : ''}`}>
-            <input type="email" autoComplete="username" placeholder="you@store.com" value={email} onChange={(e) => { setEmail(e.target.value); setError(''); }} />
+            <input type="email" autoComplete="username" maxLength={255} placeholder="you@store.com" value={email} onChange={(e) => { setEmail(e.target.value); setError(''); }} />
           </span>
         </label>
         {error && <p className={s.errorText} role="alert">{error}</p>}
@@ -57,7 +64,7 @@ export function ForgotPassword() {
         <p className={s.overline}>WHAT HAPPENS NEXT</p>
         <p className={s.bullet}><i style={{ background: 'var(--color-success)' }} />The reset link expires after 15 minutes.</p>
         <p className={s.bullet}><i style={{ background: 'var(--color-success)' }} />Check your spam folder if it does not arrive.</p>
-        <p className={s.bullet}><i style={{ background: 'var(--color-warning)' }} />Contact an administrator if your account is locked.</p>
+        <p className={s.bullet}><i style={{ background: 'var(--color-warning)' }} />Disabled accounts must be re-enabled by an administrator.</p>
       </div>
       <p className={s.center}>For security, we will not confirm whether an email is registered.</p>
     </Shell>
@@ -67,67 +74,133 @@ export function ForgotPassword() {
 /* ---------- 2. Reset link sent ---------- */
 export function ResetLinkSent() {
   const [params] = useSearchParams();
-  const email = params.get('email') || 'your account email';
+  const email = params.get('email') || '';
   const [resent, setResent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [cooldown, setCooldown] = useState(60);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const timer = window.setInterval(() => setCooldown((value) => Math.max(0, value - 1)), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  async function resend() {
+    setSending(true);
+    setError('');
+    try {
+      await requestPasswordReset(email);
+      setResent(true);
+      setCooldown(60);
+    } catch (err) {
+      setError(recoveryError(err));
+    } finally {
+      setSending(false);
+    }
+  }
 
   return (
     <Shell>
       <Circle size={56}><Icon name="auth-check-lg" size={26} /></Circle>
       <h2 className={s.title} style={{ margin: 0 }}>Check your inbox</h2>
-      <p className={s.hint}>If an account exists for {email}, we sent a secure password reset link.</p>
+      <p className={s.hint}>If {email || 'your email'} belongs to an eligible account, you will receive a password reset link.</p>
       <div className={s.panel} style={{ gap: 8 }}>
         <p className={s.overline} style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--color-primary)' }}>
-          <Icon name="auth-mail-primary" size={18} />RESET LINK SENT
+          <Icon name="auth-mail-primary" size={18} />REQUEST RECEIVED
         </p>
-        <p style={{ fontSize: 14, fontWeight: 600 }}>{email}</p>
+        <p style={{ fontSize: 14, fontWeight: 600 }}>{email || 'Your account email'}</p>
         <p style={{ fontSize: 11 }}>The secure link expires in 15 minutes.</p>
       </div>
       <Link to="/login" className={s.primary} style={{ textDecoration: 'none' }}>Back to sign in</Link>
-      <button type="button" className={`${s.outline} ${s.outlineNeutral}`} onClick={async () => { await requestReset(); setResent(true); }} disabled={resent}>
-        {resent ? 'Email sent again' : 'Resend email'}
+      <button type="button" className={`${s.outline} ${s.outlineNeutral}`} onClick={resend} disabled={!email || sending || cooldown > 0}>
+        {sending ? 'Requesting…' : cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend email'}
       </button>
+      {resent && <p role="status">Your request has been received.</p>}
+      {error && <p className={s.errorText} role="alert">{error}</p>}
       <p className={s.center}>Didn’t receive it? Check your spam folder before requesting another link.</p>
-      <p className={s.center}>
-        Demo: <Link className={s.link} style={{ fontSize: 10 }} to="/reset-password">open the reset link</Link> · <Link className={s.link} style={{ fontSize: 10 }} to="/reset-password/expired">open an expired link</Link>
-      </p>
     </Shell>
   );
 }
 
 /* ---------- 3. Set a new password ---------- */
 const rules = [
-  { label: 'At least 8 characters', test: (p: string) => p.length >= 8 },
-  { label: 'One number', test: (p: string) => /\d/.test(p) },
-  { label: 'One uppercase letter', test: (p: string) => /[A-Z]/.test(p) },
-  { label: 'One special character', test: (p: string) => /[^A-Za-z0-9]/.test(p) },
+  { label: '8–128 characters', test: (p: string) => p.length >= 8 && p.length <= 128 },
+  { label: 'At least one special character', test: (p: string) => /[^\p{L}\p{Nd}\s]/u.test(p) },
 ];
-const strengthLabel = ['Too weak', 'Weak', 'Fair', 'Good', 'Strong'];
-const strengthColor = ['var(--color-danger)', 'var(--color-danger)', 'var(--color-warning)', 'var(--color-warning)', 'var(--color-success)'];
+const strengthLabel = ['Not met', 'Not met', 'Met'];
+const strengthColor = ['var(--color-danger)', 'var(--color-warning)', 'var(--color-success)'];
 
 export function SetNewPassword() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [token] = useState(() => new URLSearchParams(location.hash.slice(1)).get('token') || '');
   const [pw, setPw] = useState('');
   const [confirm, setConfirm] = useState('');
   const [show, setShow] = useState(false);
   const [error, setError] = useState('');
-  const [left, setLeft] = useState(12 * 60 + 42);
+  const [left, setLeft] = useState<number | null>(null);
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    if (left <= 0) {
-      navigate('/reset-password/expired');
+    // Keep the token in this component only; remove it from the address bar/history entry.
+    if (location.hash) navigate(location.pathname, { replace: true });
+  }, [location.hash, location.pathname, navigate]);
+
+  useEffect(() => {
+    if (!token) {
+      navigate('/reset-password/expired', { replace: true });
       return;
     }
-    const t = window.setTimeout(() => setLeft((v) => v - 1), 1000);
-    return () => window.clearTimeout(t);
-  }, [left, navigate]);
+    const controller = new AbortController();
+    validateResetToken(token, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      const remaining = Date.parse(result.expiresAt) - Date.parse(result.serverTime);
+      if (!Number.isFinite(remaining) || remaining <= 0) {
+        navigate('/reset-password/expired', { replace: true });
+        return;
+      }
+      setDeadline(performance.now() + remaining);
+      setLeft(Math.ceil(remaining / 1000));
+    }).catch((err) => {
+      if (controller.signal.aborted) return;
+      if (invalidResetLink(err)) navigate('/reset-password/expired', { replace: true });
+      else setError(recoveryError(err));
+    }).finally(() => { if (!controller.signal.aborted) setChecking(false); });
+    return () => controller.abort();
+  }, [token, navigate, retry]);
+
+  useEffect(() => {
+    if (deadline === null) return;
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+      setLeft(remaining);
+      if (remaining === 0) navigate('/reset-password/expired', { replace: true });
+    };
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [deadline, navigate]);
 
   const passed = rules.filter((r) => r.test(pw)).length;
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
+    if (checking || saving || deadline === null) return;
     if (passed < rules.length) return setError('The password does not meet all requirements yet.');
     if (pw !== confirm) return setError('The two passwords do not match.');
-    navigate('/reset-password/done'); // TODO: POST /auth/reset-password
+    setSaving(true);
+    setError('');
+    try {
+      await resetPassword(token, pw, confirm);
+      clearSession();
+      navigate('/reset-password/done', { replace: true });
+    } catch (err) {
+      if (invalidResetLink(err)) navigate('/reset-password/expired', { replace: true });
+      else setError(recoveryError(err));
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -142,14 +215,14 @@ export function SetNewPassword() {
           <label key={f.label} className={`${s.label} ${s.labelStrong}`}>
             {f.label}
             <span className={s.inputBox}>
-              <input type={show ? 'text' : 'password'} autoComplete={f.auto} value={f.value} onChange={(e) => { f.set(e.target.value); setError(''); }} />
+              <input type={show ? 'text' : 'password'} autoComplete={f.auto} maxLength={128} disabled={checking || saving || deadline === null} value={f.value} onChange={(e) => { f.set(e.target.value); setError(''); }} />
               <button type="button" aria-label={show ? 'Hide passwords' : 'Show passwords'} onClick={() => setShow((v) => !v)}><Icon name="auth-eye-lg" size={20} /></button>
             </span>
           </label>
         ))}
         <div className={s.strength}>
           <p className={s.row} style={{ fontSize: 10, fontWeight: 600 }}>
-            <span style={{ color: 'var(--color-text-muted)' }}>Password strength</span>
+            <span style={{ color: 'var(--color-text-muted)' }}>Password requirements</span>
             <span style={{ color: strengthColor[passed] }}>{pw ? strengthLabel[passed] : '—'}</span>
           </p>
           <div className={s.meter}>
@@ -159,7 +232,7 @@ export function SetNewPassword() {
         <div className={s.panel} style={{ padding: '12px 16px' }}>
           <p className={s.overline} style={{ color: 'var(--color-text-muted)' }}>PASSWORD MUST INCLUDE</p>
           <div className={s.reqGrid}>
-            {[rules[0], rules[1], rules[2], rules[3]].map((r) => (
+            {rules.map((r) => (
               <span key={r.label} className={`${s.req} ${r.test(pw) ? '' : s.reqOff}`}>
                 {r.test(pw) ? <Icon name="auth-check-sm" size={13} /> : <span style={{ width: 13, textAlign: 'center' }}>·</span>}
                 {r.label}
@@ -168,9 +241,10 @@ export function SetNewPassword() {
           </div>
         </div>
         {error && <p className={s.errorText} role="alert">{error}</p>}
-        <button type="submit" className={s.primary}>Update password</button>
+        <button type="submit" className={s.primary} disabled={checking || saving || deadline === null}>{checking ? 'Checking link…' : saving ? 'Updating…' : 'Update password'}</button>
       </form>
-      <p className={s.center}>Reset link expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</p>
+      {!checking && deadline === null && <button type="button" className={s.outline} onClick={() => { setChecking(true); setError(''); setRetry((value) => value + 1); }}>Retry checking link</button>}
+      {left !== null && <p className={s.center}>Reset link expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</p>}
     </Shell>
   );
 }
