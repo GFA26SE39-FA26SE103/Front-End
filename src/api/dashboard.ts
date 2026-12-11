@@ -1,5 +1,8 @@
 import { apiFetch } from './client';
 
+export type DashboardCamera = { cameraId: string; code: string; name: string; floorId: string; floorName: string;
+  healthStatus: string; lastSeenAt: string | null; isPlaced: boolean; status?: string };
+
 export type ManagerDashboard = {
   asOf: string; timeZone: string;
   summary: { activeEvents: number; criticalEvents: number; openIncidents: number; activeTasks: number;
@@ -9,8 +12,8 @@ export type ManagerDashboard = {
     createdAt: string; responseOverdue: boolean; resolutionOverdue: boolean }[];
   openIssues: { id: string; kind: 'EVENT' | 'INCIDENT'; title: string; zoneName: string; status: string;
     alertLevel: string | null; since: string }[];
-  cameraAttention: { cameraId: string; code: string; name: string; floorId: string; floorName: string;
-    healthStatus: string; lastSeenAt: string | null; isPlaced: boolean }[];
+  cameraAttention: DashboardCamera[];
+  cameras?: DashboardCamera[];
 };
 
 export const getManagerDashboard = (signal?: AbortSignal) => apiFetch<ManagerDashboard>('/api/manager/dashboard', { signal });

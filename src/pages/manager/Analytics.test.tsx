@@ -24,6 +24,8 @@ let calls: { url: URL; headers: Headers; signal: AbortSignal | null | undefined 
 let downloaded: { url: string; name: string }[];
 
 beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
   fail = '';
   stats = summary();
   calls = [];
@@ -127,14 +129,20 @@ describe('Manager analytics', () => {
     fireEvent.change(screen.getByLabelText('Zone'), { target: { value: 'checkout' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
     await waitFor(() => expect(calls).toHaveLength(6));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Export report' })).toBeEnabled());
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-02' } });
+    expect(screen.getByLabelText('Applied filters')).toHaveTextContent('Changes not applied');
+    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export report' }));
+    expect(screen.getByRole('dialog', { name: 'Export report' })).toHaveTextContent('Checkout');
     fireEvent.change(screen.getByLabelText('Export format'), { target: { value: 'pdf' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Export report' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
     await waitFor(() => expect(downloaded).toEqual([{ url: 'blob:analytics-report', name: 'operational-analytics-2026-11-01-to-2026-11-04.pdf' }]));
     const request = calls.at(-1)!;
     expect(request.url.pathname).toBe('/api/manager/analytics/export');
     expect(Object.fromEntries(request.url.searchParams)).toEqual({ format: 'pdf', from: '2026-11-01', to: '2026-11-04', zoneId: 'checkout' });
     expect(request.headers.get('Authorization')).toBe('Bearer manager-token');
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:analytics-report');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Daily activity' })).toBeInTheDocument();
   });
 
@@ -142,8 +150,23 @@ describe('Manager analytics', () => {
     show(); await screen.findByRole('heading', { name: 'Daily activity' });
     fail = '/export';
     fireEvent.click(screen.getByRole('button', { name: 'Export report' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not export the report');
     expect(screen.getByRole('heading', { name: 'Daily activity' })).toBeInTheDocument();
+    expect(downloaded).toHaveLength(0);
+  });
+
+  it('keeps the applied period inside the filter card and lets Export be cancelled without a request', async () => {
+    show(); await screen.findByRole('heading', { name: 'Daily activity' });
+    const applied = screen.getByLabelText('Applied filters');
+    expect(applied.closest('section')).toContainElement(screen.getByRole('form', { name: 'Analytics filters' }));
+    expect(applied).toHaveTextContent('Showing');
+    expect(applied).toHaveTextContent('All zones');
+    expect(screen.queryByLabelText('Export format')).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export report' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(calls).toHaveLength(3);
     expect(downloaded).toHaveLength(0);
   });
 

@@ -6,7 +6,7 @@ import { useTaskPolling } from '../operator/useTaskPolling';
 import s from './Dashboard.module.css';
 
 const statuses: Record<string, string> = { OFFERED: 'Awaiting acceptance', ACCEPTED: 'Accepted', IN_PROGRESS: 'In progress', SUBMITTED: 'Awaiting verification' };
-const health: Record<string, string> = { OFFLINE: 'Offline', DEGRADED: 'Degraded', UNAVAILABLE: 'Status unavailable' };
+const health: Record<string, string> = { ONLINE: 'Online', OFFLINE: 'Offline', DEGRADED: 'Degraded', UNAVAILABLE: 'Status unavailable' };
 const count = (value: number) => value.toLocaleString('en-GB');
 const date = (value: string, timeZone: string) => new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 
@@ -27,6 +27,7 @@ export default function Dashboard() {
 function Snapshot({ data }: { data: ManagerDashboard }) {
   const { summary, cameraSummary: cameras } = data;
   const camerasNeedingAttention = cameras.offline + cameras.degraded + cameras.unavailable;
+  const cameraList = data.cameras ?? data.cameraAttention;
   return <>
     <div className={s.kpis}>
       <Link to="/manager/events?status=ACTIVE" className={s.kpi}><span>Active events</span><strong>{count(summary.activeEvents)}</strong><small>{count(summary.criticalEvents)} critical</small></Link>
@@ -35,7 +36,7 @@ function Snapshot({ data }: { data: ManagerDashboard }) {
       <a href="#dashboard-task-attention" className={`${s.kpi} ${summary.overdueTasks ? s.urgent : ''}`}><span>Overdue tasks</span><strong>{count(summary.overdueTasks)}</strong><small>Response or resolution deadline passed</small></a>
       <Link to="/manager/floor-map" className={s.kpi}><span>Cameras online</span><strong>{count(cameras.online)}<em> / {count(cameras.active)}</em></strong><small>{cameras.active ? `${count(camerasNeedingAttention)} need attention` : 'No active cameras'}</small></Link>
     </div>
-    <div className={s.sections}>
+    <div className={`${s.sections} ${cameraList.length < 3 || data.attentionTasks.length < 3 ? s.stacked : ''}`}>
       <Card><div className={s.sectionHeading}><h2 id="dashboard-task-attention">Tasks needing attention</h2><Link to="/manager/tasks">View all tasks →</Link></div>
         <p className={s.muted}>{count(summary.awaitingVerification)} awaiting verification</p>
         {!data.attentionTasks.length ? <p className={s.empty}>No tasks need attention right now.</p>
@@ -47,17 +48,17 @@ function Snapshot({ data }: { data: ManagerDashboard }) {
             </tr>)}</tbody></table></div>
             <p className={s.footnote}>Showing {data.attentionTasks.length} of {count(summary.tasksNeedingAttention)}. Overdue first.</p></>}
       </Card>
-      <Card><div className={s.sectionHeading}><h2>Camera status</h2><Link to="/manager/floor-map">Floor map →</Link></div>
+      <Card className={s.cameraCard}><div className={s.sectionHeading}><h2>Camera status</h2><Link to="/manager/floor-map">Floor map →</Link></div>
         <div className={s.health}><span><i className={s.online} />{count(cameras.online)} online</span><span>{count(cameras.offline)} offline</span>
           <span>{count(cameras.degraded)} degraded</span><span>{count(cameras.unavailable)} unavailable</span></div>
         <p className={s.muted}>Latest reported health. {count(cameras.inactive)} inactive.</p>
-        {!data.cameraAttention.length ? <p className={s.empty}>{cameras.active ? 'No camera issues reported.' : 'No active cameras configured.'}</p>
-          : <ul className={s.cameraList}>{data.cameraAttention.map(camera => <li key={camera.cameraId}>
-            <div className={s.cameraHeading}><Link to={`/manager/floor-map?floor=${encodeURIComponent(camera.floorId)}&camera=${encodeURIComponent(camera.cameraId)}`}>{camera.name || camera.code}</Link><Chip tone={camera.healthStatus === 'OFFLINE' ? 'danger' : 'warning'}>{health[camera.healthStatus] ?? camera.healthStatus}</Chip></div>
+        {!cameraList.length ? <p className={s.empty}>{data.cameras ? 'No cameras configured.' : cameras.active ? 'No camera issues reported.' : 'No active cameras configured.'}</p>
+          : <ul className={s.cameraList}>{cameraList.map(camera => <li key={camera.cameraId}>
+            <div className={s.cameraHeading}><Link to={`/manager/floor-map?floor=${encodeURIComponent(camera.floorId)}&camera=${encodeURIComponent(camera.cameraId)}`}>{camera.name || camera.code}</Link><Chip tone={camera.status === 'INACTIVE' ? 'neutral' : camera.healthStatus === 'ONLINE' ? 'success' : camera.healthStatus === 'OFFLINE' ? 'danger' : 'warning'}>{camera.status === 'INACTIVE' ? 'Inactive' : health[camera.healthStatus] ?? camera.healthStatus}</Chip></div>
             <p className={s.muted}>{camera.floorName} · {camera.code}</p><p className={s.muted}>Last seen: {camera.lastSeenAt ? date(camera.lastSeenAt, data.timeZone) : 'Not available'}</p>
             {camera.isPlaced === false && <p className={s.muted}>Not placed on floor plan</p>}
           </li>)}</ul>}
-        {camerasNeedingAttention > data.cameraAttention.length && <p className={s.footnote}>Showing {data.cameraAttention.length} of {count(camerasNeedingAttention)} cameras needing attention.</p>}
+        {data.cameras && cameras.active + cameras.inactive > cameraList.length && <p className={s.footnote}>Showing {cameraList.length} of {count(cameras.active + cameras.inactive)} cameras.</p>}
       </Card>
     </div>
     <Card><div className={s.sectionHeading}><h2>Recent open issues</h2><div className={s.links}><Link to="/manager/events?status=ACTIVE">Events →</Link><Link to="/manager/incidents">Incidents →</Link></div></div>

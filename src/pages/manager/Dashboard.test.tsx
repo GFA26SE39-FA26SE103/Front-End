@@ -89,6 +89,20 @@ it('never adds an Incident severity from an Event alert level', async () => {
   expect(within(screen.getByRole('row', { name: /Liquid spill/ })).queryByText('CRITICAL')).not.toBeInTheDocument();
 });
 
+it('shows registered online and inactive cameras by their saved names, including the recording source', async () => {
+  const first = current.cameraAttention[0];
+  current.cameras = [first,
+    { ...first, cameraId: 'recording', name: 'Recorded video', code: 'cam record', healthStatus: 'ONLINE', status: 'ACTIVE' },
+    { ...first, cameraId: 'inactive', name: 'Archive camera', code: 'ARCHIVE', healthStatus: 'ONLINE', status: 'INACTIVE' }];
+  show();
+  expect(await screen.findByRole('link', { name: 'Recorded video' })).toHaveAttribute('href', '/manager/floor-map?floor=floor-1&camera=recording');
+  expect(screen.getByText('Online')).toBeInTheDocument();
+  expect(screen.getByText('Inactive')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Archive camera' })).toBeInTheDocument();
+  expect(screen.queryByText('Backup video')).not.toBeInTheDocument();
+  expect(screen.getByText('Showing 3 of 6 cameras.')).toBeInTheDocument();
+});
+
 it('aborts pending dashboard reads when leaving the page', async () => {
   vi.mocked(fetch).mockImplementation((input, init) => {
     const path = new URL(String(input)).pathname;

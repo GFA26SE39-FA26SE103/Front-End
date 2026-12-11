@@ -8,6 +8,7 @@ import {
   type AnalyticsTrends, type AnalyticsZones,
 } from '../../api/analytics';
 import { ManagerLayout } from '../../components/ManagerLayout';
+import { Dialog } from '../../components/Dialog';
 import { Button, Card } from '../../components/ui';
 import s from './Analytics.module.css';
 
@@ -19,6 +20,11 @@ const statusLabels: Record<string, string> = { OFFERED: 'Offered', ACCEPTED: 'Ac
 const number = (value: number) => value.toLocaleString('en-GB');
 const percent = (value: number | null) => value === null ? '—' : `${value.toFixed(1)}%`;
 const dateLabel = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+function periodLabel(from: string, to: string) {
+  const format = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+  const start = new Date(`${from}T00:00:00Z`), end = new Date(`${to}T00:00:00Z`);
+  return from === to ? format.format(start) : format.formatRange(start, end);
+}
 function duration(value: AnalyticsDuration) {
   if (value.averageSeconds === null) return '—';
   const seconds = value.averageSeconds;
@@ -59,6 +65,7 @@ export default function Analytics() {
   const [exportFormat, setExportFormat] = useState<AnalyticsExportFormat>('xlsx');
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
+  const [exportOpen, setExportOpen] = useState(false);
   const key = JSON.stringify([query, revision]);
   const loading = result?.key !== key;
   const data = loading ? undefined : result?.data;
@@ -113,6 +120,7 @@ export default function Analytics() {
       } finally {
         URL.revokeObjectURL(url);
       }
+      setExportOpen(false);
     } catch (reason: unknown) {
       setExportError(errorMessage(reason));
     } finally {
@@ -129,8 +137,10 @@ export default function Analytics() {
   const selectedZone = zoneOptions.find(zone => zone.zoneId === query.zoneId)?.zoneName ?? 'All zones';
   const empty = summary && summary.events.total === 0 && summary.incidents.recorded === 0 && summary.tasks.total === 0;
   const eventFilters = period ? new URLSearchParams({ from: period.from, to: period.to, ...(period.zoneId ? { zoneId: period.zoneId } : {}) }) : null;
+  const filtersChanged = period && (draft.from !== period.from || draft.to !== period.to || draft.zoneId !== (period.zoneId ?? ''));
 
-  return <ManagerLayout title="Operational analytics" updatedAt={period?.generatedAt} timeZone={period?.timeZone}>
+  return <ManagerLayout title="Operational analytics" updatedAt={period?.generatedAt} timeZone={period?.timeZone}
+    actions={<Button disabled={!data || exporting} onClick={() => { setExportError(''); setExportOpen(true); }}>Export report</Button>}>
     <div className={s.page}>
       <Card>
         <form onSubmit={apply} className={s.filters} aria-label="Analytics filters">
@@ -142,22 +152,14 @@ export default function Analytics() {
           <Button disabled={loading} type="submit">Apply filters</Button>
         </form>
         {validation && <p className={s.error} role="alert">{validation}</p>}
+        {period && <p className={s.appliedFilters} aria-label="Applied filters">Showing <strong>{periodLabel(period.from, period.to)}</strong> · {selectedZone}
+          {filtersChanged && <span className={s.pendingFilters}> · Changes not applied</span>}</p>}
       </Card>
 
       {loading && <Card><p className={s.loading} role="status">Loading analytics…</p></Card>}
       {error && <Card><div className={s.errorPanel} role="alert"><div><h2>Analytics unavailable</h2><p>{error}</p><p>Figures are hidden until the data can be refreshed.</p></div><Button variant="secondary" onClick={() => setRevision(value => value + 1)}>Retry analytics</Button></div></Card>}
 
       {data && summary && period && <>
-        <div className={s.context}>
-          <p><strong>{period.from} — {period.to}</strong><span> · {selectedZone}</span></p>
-          <div className={s.contextActions}>
-            <label className={s.exportFormat}>Export format<select aria-label="Export format" value={exportFormat} disabled={exporting} onChange={event => setExportFormat(event.target.value as AnalyticsExportFormat)}>
-              <option value="xlsx">Excel (.xlsx)</option><option value="pdf">PDF</option><option value="csv">CSV</option>
-            </select></label>
-            <Button type="button" disabled={loading || exporting} onClick={() => void downloadReport()}>{exporting ? 'Exporting…' : 'Export report'}</Button>
-          </div>
-        </div>
-        {exportError && <p className={s.error} role="alert">Could not export the report. {exportError}</p>}
         {empty && <p className={s.emptyNotice} role="status">No records in this period. Try a different date range or zone. Missing averages and SLA rates appear as —.</p>}
         <div className={s.kpis}>
           <Card className={s.kpi}><p>Events detected</p><strong><Link className={s.eventLink} to={`/manager/events?${eventFilters}`} aria-label={`View ${summary.events.total} events in this period`}>{number(summary.events.total)}</Link></strong><span>{number(summary.events.active)} currently active · {number(summary.events.latestCritical)} latest critical</span></Card>
@@ -196,6 +198,17 @@ export default function Analytics() {
           <div className={s.tableScroll}><table><caption className={s.srOnly}>Zone analytics</caption><thead><tr><th scope="col">Zone</th><th scope="col">Events</th><th scope="col">Active events</th><th scope="col">Incidents</th><th scope="col">Tasks</th><th scope="col">Verified</th><th scope="col">Response SLA</th></tr></thead><tbody>{data.zones.zones.map(zone => <tr key={zone.zoneId}><th scope="row">{zone.zoneName}</th><td>{number(zone.summary.events.total)}</td><td>{number(zone.summary.events.active)}</td><td>{number(zone.summary.incidents.total)}</td><td>{number(zone.summary.tasks.total)}</td><td>{number(zone.summary.tasks.byStatus.VERIFIED ?? 0)}</td><td>{percent(zone.summary.tasks.responseSla.metPercent)}</td></tr>)}{data.zones.zones.length === 0 && <tr><td colSpan={7}>No zones are configured.</td></tr>}</tbody></table></div>
         </Card>
       </>}
+      {exportOpen && period && <Dialog title="Export report" busy={exporting} onClose={() => setExportOpen(false)}>
+        <div className={s.exportBody}>
+          <p>{periodLabel(period.from, period.to)} · {selectedZone}</p>
+          <label className={s.exportFormat}>Format<select aria-label="Export format" value={exportFormat} disabled={exporting} onChange={event => setExportFormat(event.target.value as AnalyticsExportFormat)}>
+            <option value="xlsx">Excel (.xlsx)</option><option value="pdf">PDF</option><option value="csv">CSV</option>
+          </select></label>
+          {exportError && <p className={s.error} role="alert">Could not export the report. {exportError}</p>}
+          <div className={s.exportActions}><Button variant="secondary" disabled={exporting} onClick={() => setExportOpen(false)}>Cancel</Button>
+            <Button disabled={exporting} onClick={() => void downloadReport()}>{exporting ? 'Exporting…' : 'Download'}</Button></div>
+        </div>
+      </Dialog>}
     </div>
   </ManagerLayout>;
 }
