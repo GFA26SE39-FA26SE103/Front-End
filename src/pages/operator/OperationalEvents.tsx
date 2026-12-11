@@ -69,7 +69,7 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
   }
   const pageCount = visible ? Math.max(1, Math.ceil(visible.totalCount / visible.pageSize)) : 1;
   return <Layout workspace={workspace}><div className={s.workspace}><div className={`${s.page} ${workspace === 'manager' ? s.managerPage : ''}`}>
-    <div className={s.heading}><div><h2>Event history</h2></div><Button variant="secondary" onClick={refresh}>Refresh events</Button></div>
+    <div className={s.heading}><div><h2>Event history</h2></div></div>
     <Card>
       <Filters key={search} query={query} zones={zones} onApply={apply} />
       {zoneError && !error && <div className={s.catalogError} role="alert">Zone choices unavailable. {zoneError}<Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>Retry zones</Button></div>}
@@ -103,7 +103,7 @@ export function OperationalEventDetail({ workspace = 'operator' }: { workspace?:
   const event = visible?.event;
   const [evidenceOf, setEvidenceOf] = useState<EventEvidence>();
   return <Layout workspace={workspace} detail><div className={`${s.page} ${workspace === 'manager' ? s.managerPage : ''}`}>
-    <div className={s.heading}><Link to={returnTo ?? `/${workspace}/events${params.size ? `?${params}` : ''}`}>{returnTo ? '← Back to recommendation' : '← Event history'}</Link><Button variant="secondary" onClick={refresh}>Refresh event</Button></div>
+    <div className={s.heading}><Link to={returnTo ?? `/${workspace}/events${params.size ? `?${params}` : ''}`}>{returnTo ? '← Back to recommendation' : '← Event history'}</Link></div>
     {error && <Card><p className={s.error} role="alert">{error}</p><Button variant="secondary" onClick={refresh}>Retry event</Button></Card>}
     {!data && !error && <p role="status">Loading event…</p>}
     {visible && event && <>

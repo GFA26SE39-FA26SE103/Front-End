@@ -85,7 +85,8 @@ describe('Manager analytics', () => {
     expect(screen.getByRole('table', { name: 'Zone analytics' })).toHaveTextContent('Old zone (inactive)');
     fireEvent.click(screen.getByText('View daily data'));
     expect(screen.getByRole('table', { name: /Daily records/ })).toHaveTextContent('2026-10-31');
-    expect(screen.getByRole('link', { name: 'Dashboard & Analytics' })).toHaveAttribute('href', '/manager/analytics');
+    expect(screen.getByRole('link', { name: 'Analytics' })).toHaveAttribute('href', '/manager/analytics');
+    expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/manager/dashboard');
     expect(screen.getByRole('link', { name: 'View 12 events in this period' })).toHaveAttribute('href', '/manager/events?from=2026-10-31&to=2026-11-06');
   });
 
@@ -144,10 +145,10 @@ describe('Manager analytics', () => {
     expect(downloaded).toHaveLength(0);
   });
 
-  it('hides earlier figures when any refresh endpoint fails and restores them only after retry succeeds', async () => {
+  it('reloads unchanged filters, hides figures on failure and restores them after retry succeeds', async () => {
     show(); await screen.findByRole('heading', { name: 'Daily activity' });
     fail = '/trends';
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
     await screen.findByRole('alert');
     expect(screen.queryByText('83.3%')).not.toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Zone analytics' })).not.toBeInTheDocument();
@@ -171,7 +172,7 @@ describe('Manager analytics', () => {
     expect(response).not.toHaveTextContent('0.0%');
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
     stats.tasks.responseTime = { samples: 1, averageSeconds: 0 };
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
     expect(await screen.findByText('0 sec')).toBeInTheDocument();
   });
 

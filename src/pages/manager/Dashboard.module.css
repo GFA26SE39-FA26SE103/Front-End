@@ -1,0 +1,38 @@
+.page { display: grid; gap: 18px; width: 100%; min-width: 0; padding-bottom: 20px; }
+.page h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.page p { margin: 0; }
+.heading, .sectionHeading, .cameraHeading, .failure { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.heading p, .failure p { margin-top: 7px; color: var(--color-text-muted); font-size: 13px; }
+.page a { color: var(--color-primary); text-underline-offset: 3px; }
+.link, .sectionHeading a { font-size: 12px; white-space: nowrap; }
+.updated, .muted, .footnote { color: var(--color-text-muted); font-size: 12px; line-height: 1.5; }
+.updated { text-align: right; }
+.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.page .kpi { display: flex; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); text-decoration: none; color: var(--color-text); }
+.kpi:hover { border-color: var(--color-primary); }
+.kpi:focus-visible, .page a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.kpi span { font-size: 13px; color: var(--color-text-muted); }
+.kpi strong { font-size: 32px; font-weight: 600; }
+.kpi em { font-size: 18px; font-style: normal; color: var(--color-text-muted); }
+.kpi small { color: var(--color-text-muted); font-size: 11px; line-height: 1.5; }
+.kpi.urgent strong { color: var(--color-danger); }
+.sections { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); gap: 18px; align-items: start; }
+.sectionHeading { margin-bottom: 14px; }
+.tableWrap { overflow-x: auto; margin-top: 12px; }
+.page table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
+.page th, .page td { padding: 13px 10px; border-bottom: 1px solid var(--color-border); }
+.page th { background: var(--color-surface-2); color: var(--color-text-muted); font-weight: 500; }
+.page td { vertical-align: top; line-height: 1.6; }
+.page tr:last-child td { border-bottom: 0; }
+.badges, .links, .health { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.badges { margin-top: 4px; }
+.health { gap: 12px; font-size: 12px; margin-bottom: 10px; }
+.health span { display: inline-flex; align-items: center; gap: 5px; }
+.online { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--color-primary); }
+.cameraList { list-style: none; margin: 16px 0 0; padding: 0; }
+.cameraList li { padding: 13px 0; border-top: 1px solid var(--color-border); }
+.cameraHeading { margin-bottom: 6px; font-size: 13px; }
+.footnote { margin-top: 12px !important; font-size: 11px; }
+.empty { padding: 24px 0; color: var(--color-text-muted); font-size: 13px; }
+@media (max-width: 1250px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .sections { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .heading, .sectionHeading, .failure { align-items: flex-start; flex-wrap: wrap; } .updated { text-align: left; } }

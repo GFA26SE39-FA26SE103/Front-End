@@ -11,6 +11,7 @@ import { clearSession, loadSession, saveSession, type AuthUser } from './session
 vi.mock('../api/auth', () => ({ getCurrentUser: vi.fn(), signIn: vi.fn(), MAX_FAILED_ATTEMPTS: 5, LOCK_SECONDS: 900 }));
 vi.mock('../pages/SetupHealth', () => ({ default: () => <AdminLayout title="Dashboard" subtitle="Setup"><p>Admin dashboard content</p></AdminLayout> }));
 vi.mock('../pages/UsersRoles', () => ({ default: () => <p>Account admin content</p> }));
+vi.mock('../pages/manager/Dashboard', () => ({ default: () => <h1>Manager dashboard screen</h1> }));
 vi.mock('../pages/admin/ResponsePolicies', () => ({ default: () => <h1>Response policies screen</h1> }));
 vi.mock('../pages/operator/OperatorFloorMap', () => ({
   default: ({ workspace = 'operator' }: { workspace?: string }) => (
@@ -66,7 +67,7 @@ describe('role routing and authenticated access', () => {
   it.each([
     ['ADMIN', '/admin/dashboard', 'Dashboard'],
     ['OPERATOR', '/operator/floor-map', 'Floor map screen'],
-    ['MANAGER', '/manager/schedule', 'Schedule'],
+    ['MANAGER', '/manager/dashboard', 'Manager dashboard screen'],
     ['STAFF', '/staff/dashboard', 'Staff workspace'],
   ])('sends %s login to its own workspace', async (role, path, heading) => {
     const user = userEvent.setup();

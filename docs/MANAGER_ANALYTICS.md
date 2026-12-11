@@ -1,8 +1,8 @@
 # Manager analytics integration — 2026-11-06
 
-Update 2026-12-10: the first Manager menu item and page title are **Dashboard & Analytics**. A dashboard provides a quick operational overview; this same page also supports deeper filters, charts and exports. The route remains `/manager/analytics`, with no duplicated dashboard page or change to analytics calculations.
+Update 2026-12-11: **Dashboard** (`/manager/dashboard`) and **Analytics** (`/manager/analytics`, page title Operational analytics) have separate menu entries. Manager login opens Dashboard. Dashboard reads the Manager-only `/api/manager/dashboard` endpoint for current outstanding work across all dates, distinct overdue Tasks and latest reported camera health; it refreshes while visible, hides stale figures on error and offers read-view links only. Analytics retains date/Zone filters, charts and exports; its calculations are unchanged. Neither page grants Manager operational Task actions or live-camera access.
 
-`/manager/analytics` is protected by the MANAGER route guard and appears in Manager navigation. `/manager/dashboard` redirects here; the existing Manager login destination remains Schedule. The implementation uses existing design tokens, Card/Button primitives and the Manager shell, without adding dependencies.
+Both routes are protected by the MANAGER route guard. The implementation uses existing design tokens, Card/Button primitives and the Manager shell, without adding dependencies.
 
 ## Backend contract
 
@@ -21,7 +21,7 @@ API types are in `src/api/analytics.ts`. KPI formulas and nullable duration/rate
 - Four top-level KPI cards: detected Event episodes, non-dismissed Incidents, created Tasks and response SLA compliance.
 - Daily metric selector and bar chart; expandable daily table supplies full values for keyboard/screen-reader users and longer date ranges.
 - Current Task status breakdown; response/resolution SLA sections with met, breached, pending and unavailable counts; averages display their sample counts.
-- Zone table uses the same applied date/Zone filter. Editing form values does not change displayed query context until Apply; Refresh reloads the last applied query.
+- Zone table uses the same applied date/Zone filter. Editing form values does not change displayed query context until Apply; Apply filters can also reload the current selection. The redundant Refresh control was removed. Polling pages retain automatic updates and error-only Retry controls; the Work Shift duration helper was removed without changing duration validation.
 - Data is recorded business history with latest status, not historical end-of-day snapshots or proof of camera uptime. The on-screen method explanation states these limits. Incident dismissals and cancelled SLA records are excluded according to the contract.
 - `null` averages/rates display `—`; a genuine zero-second sample displays `0 sec`. Empty cohorts have a distinct notice. Partial endpoint failures hide all earlier figures and offer Retry; no mock fallback, stale successful summary or manufactured zero is displayed.
 - All requests abort on unmount/query replacement. The three endpoints are not a single transactional snapshot.

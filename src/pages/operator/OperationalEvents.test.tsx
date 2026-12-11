@@ -116,7 +116,7 @@ describe('Operational Event history', () => {
   });
   it('does not show a stale table as a successful empty list when loading fails and retries', async () => {
     show(); await screen.findByRole('link', { name: 'Long queue' }); fail = true;
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh events' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
     await screen.findByRole('alert');
     expect(screen.queryByRole('table', { name: 'Operational event history' })).not.toBeInTheDocument();
     fail = false;

@@ -139,7 +139,7 @@ export default function ManagerIncidents() {
   }
   return <ManagerLayout title="Incidents"><div className={selected && !error ? s.withPanel : detail.workspace}>
     <div className={`${s.page} ${s.managerPage}`}>
-      <div className={s.heading}><h2>Incident history</h2><Button variant="secondary" onClick={refresh}>Refresh incidents</Button></div>
+      <div className={s.heading}><h2>Incident history</h2></div>
       <Card><form onSubmit={apply} className={s.filters} aria-label="Incident filters">
         <label>Search<input type="search" placeholder="Title, type or zone" maxLength={200} value={draft.search} onChange={e => setDraft({ ...draft, search: e.target.value })} /></label>
         <label>Status<select value={draft.state} onChange={e => setDraft({ ...draft, state: e.target.value as IncidentState })}><option value="all">All statuses</option><option value="open">Open incidents</option><option value="ended">Closed or dismissed</option></select></label>

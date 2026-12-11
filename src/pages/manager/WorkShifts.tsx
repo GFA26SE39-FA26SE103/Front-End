@@ -148,9 +148,6 @@ function WorkShiftDialog({ workShift, week, onClose, onDone }: { workShift: Work
           <label className={s.grow}>Start<input type="time" value={start} onChange={(e) => setStart(e.target.value)} disabled={busy || timesLocked} /></label>
           <label className={s.grow}>End<input type="time" value={end} onChange={(e) => setEnd(e.target.value)} disabled={busy || timesLocked} /></label>
         </div>
-        <p className={lengthOk ? s.note : s.error}>
-          {hours} hours{end <= start ? ', ends the next day' : ''}. {lengthOk ? '' : 'Active shifts must last exactly 4 hours.'}
-        </p>
         {timesLocked && <p className={s.error} role="alert">Shift times are locked while Staff are assigned.</p>}
         {workShift && (
           <label className={s.checkRow}>

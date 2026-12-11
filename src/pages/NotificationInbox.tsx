@@ -46,7 +46,7 @@ function destination(item: NotificationItem, role: InboxRole) {
   if (item.type.startsWith('INCIDENT_')) return `/${role}/incidents`;
   if (item.eventId) return `/${role}/events/${encodeURIComponent(item.eventId)}`;
   if (category(item) === 'Events') return `/${role}/events`;
-  return role === 'manager' ? '/manager/analytics' : '/operator/tasks';
+  return role === 'manager' ? '/manager/dashboard' : '/operator/tasks';
 }
 function actionLabel(item: NotificationItem, role: InboxRole) {
   const target = destination(item, role);
@@ -54,7 +54,7 @@ function actionLabel(item: NotificationItem, role: InboxRole) {
   if (target.includes('/recommendations')) return 'View recommendation';
   if (target.includes('/swaps')) return 'Review requests';
   if (target.includes('/schedule')) return 'View schedule';
-  if (target.includes('/analytics')) return 'View dashboard';
+  if (target.includes('/dashboard')) return 'View dashboard';
   if (role === 'manager' && item.incidentId && target.includes('/incidents')) return 'View incident';
   if (target.includes('/incidents')) return 'View incidents';
   if (target.includes('/events')) return item.eventId ? 'View event' : 'View events';

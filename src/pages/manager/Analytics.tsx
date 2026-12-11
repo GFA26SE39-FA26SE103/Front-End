@@ -130,7 +130,7 @@ export default function Analytics() {
   const empty = summary && summary.events.total === 0 && summary.incidents.recorded === 0 && summary.tasks.total === 0;
   const eventFilters = period ? new URLSearchParams({ from: period.from, to: period.to, ...(period.zoneId ? { zoneId: period.zoneId } : {}) }) : null;
 
-  return <ManagerLayout title="Dashboard & Analytics">
+  return <ManagerLayout title="Operational analytics">
     <div className={s.page}>
       <Card>
         <form onSubmit={apply} className={s.filters} aria-label="Analytics filters">
@@ -140,7 +140,6 @@ export default function Analytics() {
             <option value="">All zones</option>{zoneOptions.map(zone => <option key={zone.zoneId} value={zone.zoneId}>{zone.zoneName}</option>)}
           </select></label>
           <Button disabled={loading} type="submit">Apply filters</Button>
-          <Button variant="secondary" disabled={loading} onClick={() => setRevision(value => value + 1)}>Refresh</Button>
         </form>
         {validation && <p className={s.error} role="alert">{validation}</p>}
       </Card>

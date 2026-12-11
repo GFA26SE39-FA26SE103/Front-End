@@ -41,8 +41,8 @@ function DetectionImage({ imageUrl, label }: { imageUrl: string; label: string }
 function CompletionEvidence({ task }: { task: OperationalTask }) {
   const load = useCallback((signal: AbortSignal) => getTaskEvidence(task.taskId, signal), [task.taskId]);
   const { data, error, refresh } = useTaskPolling(load);
-  return <Card className={s.card}><div className={s.toolbar}><h3>Completion evidence</h3><Button variant="secondary" onClick={refresh}>Refresh evidence</Button></div>
-    {error ? <p role="alert">Completion evidence unavailable. Try refreshing.</p> : !data ? <p role="status">Loading submissions…</p>
+  return <Card className={s.card}><div className={s.toolbar}><h3>Completion evidence</h3></div>
+    {error ? <p role="alert">Completion evidence unavailable. <Button variant="secondary" onClick={refresh}>Retry evidence</Button></p> : !data ? <p role="status">Loading submissions…</p>
       : !data.submissions.length ? <p className={s.muted}>No completion submission yet.</p>
         : data.submissions.map(submission => <TaskSubmissionSummary key={submission.submissionId} submission={submission} />)}
   </Card>;
@@ -56,7 +56,7 @@ export default function ManagerTaskDetail() {
 function TaskDetail({ taskId }: { taskId: string }) {
   const location = useLocation();
   const requested = (location.state as { managerTaskReturn?: unknown } | null)?.managerTaskReturn;
-  const back = typeof requested === 'string' && /^\/manager\/(notifications|incidents|tasks|events\/[^/?#]+)(\?[^#]*)?$/.test(requested)
+  const back = typeof requested === 'string' && /^\/manager\/(dashboard|notifications|incidents|tasks|events\/[^/?#]+)(\?[^#]*)?$/.test(requested)
     ? requested : '/manager/tasks';
   const load = useCallback(async (signal: AbortSignal) => {
     try { return await getManagerTask(taskId, signal); } catch (cause) { throw new Error(problem(cause)); }
@@ -64,9 +64,8 @@ function TaskDetail({ taskId }: { taskId: string }) {
   const { data, error, refresh } = useTaskPolling(load);
   const visible = error ? undefined : data;
   return <ManagerLayout title="Task detail"><div className={s.page}>
-    <div className={s.toolbar}><Link to={back}>← Back to {back.includes('/events/') ? 'event' : back.includes('/incidents') ? 'incident' : back.includes('/tasks') ? 'tasks' : 'notifications'}</Link>
-      <Button variant="secondary" onClick={refresh}>Refresh task</Button></div>
-    {error && <p className={s.error} role="alert">{error}</p>}
+    <div className={s.toolbar}><Link to={back}>← Back to {back.includes('/dashboard') ? 'dashboard' : back.includes('/events/') ? 'event' : back.includes('/incidents') ? 'incident' : back.includes('/tasks') ? 'tasks' : 'notifications'}</Link></div>
+    {error && <p className={s.error} role="alert">{error} <Button variant="secondary" onClick={refresh}>Retry task</Button></p>}
     {!visible && !error && <p role="status">Loading task…</p>}
     {visible && <TaskSummary detail={visible} />}
   </div></ManagerLayout>;
