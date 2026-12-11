@@ -51,7 +51,7 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
   const [replayError, setReplayError] = useState('');
   const map = useFloorMap(floor);
   const monitoring = useCameraMonitoring(cameraId, Boolean(camera), 1000, workspace === 'operator');
-  const watching = monitoringStatus(monitoring.runtime);
+  const watching = monitoringStatus(monitoring.runtime, monitoring.runtimeError);
   const canReplay = workspace === 'operator' && monitoring.runtime?.videoSourceType === 'RECORDED';
   const showReplay = canReplay && replayId !== null;
   // The recorded video can be restarted mid-way, not only after it finished playing.

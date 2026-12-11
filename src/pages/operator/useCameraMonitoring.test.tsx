@@ -31,6 +31,7 @@ describe('camera monitoring polling', () => {
     vi.mocked(getCameraMonitoringRuntime).mockRejectedValue(new Error('Runtime unavailable'));
     await waitFor(() => expect(result.current.runtimeError).toBe('Runtime unavailable'));
     expect(result.current.runtime?.cameraId).toBe('a');
+    expect(monitoringStatus(result.current.runtime, result.current.runtimeError)?.label).toBe('Status unavailable');
     expect(result.current.feed).toEqual(feed);
     expect(result.current.feedError).toBe('');
     expect(result.current.events?.map(event => event.eventId)).toEqual(['e']);

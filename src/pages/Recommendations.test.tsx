@@ -62,6 +62,8 @@ describe('D14 recommendation screens', () => {
       ? json({ ...historical, status: 'ACCEPTED' }) : json(historical));
     view(`/manager/recommendations/${id}`);
     expect(await screen.findByRole('heading', { name: 'Evidence' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: historical.title })).toBeVisible();
+    expect(screen.getByText('test-model')).toBeVisible();
     expect(screen.getByText('6 events on 4 different days, between 17:00 and 18:00.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('radio', { name: /Accept suggestion/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
@@ -144,7 +146,7 @@ describe('D14 recommendation screens', () => {
     expect(await screen.findByText(/AI suggestions unavailable/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Activity summary' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    expect(await screen.findByText(/No problem has occurred in 2 separate episodes/)).toBeInTheDocument();
+    expect(await screen.findByText(/No recurring pattern was found/)).toBeInTheDocument();
   });
 
   it('records an accepted prevention direction and shows the reviewer note without handoff', async () => {
@@ -283,7 +285,7 @@ describe('D14 recommendation screens', () => {
     });
     view('/manager/recommendations?from=2026-11-12&to=2026-11-12');
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    expect(await screen.findByText(/No problem has occurred in 2 separate episodes/)).toBeInTheDocument();
+    expect(await screen.findByText(/No recurring pattern was found/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Activity summary' })).toBeVisible();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });

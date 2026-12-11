@@ -4,6 +4,7 @@ import { CAMERA_HEALTH_POLL_MS, checkCameraHealth, getSetupOverview, type SetupC
 import { AdminLayout } from '../components/AdminLayout';
 import { Button, Chip, type Tone } from '../components/ui';
 import s from './SetupHealth.module.css';
+import ServiceHealthPanel from './ServiceHealthPanel';
 
 const time = (value: string | null) => value ? new Date(value).toLocaleString() : 'No frame received yet';
 const cameraLink = (cameraId: string) => '/admin/cameras?cameraId=' + encodeURIComponent(cameraId);
@@ -67,14 +68,15 @@ export default function SystemHealth() {
   return <AdminLayout title="System health"
     actions={<><span className={s.updated}>{data ? 'Fetched ' + time(data.generatedAt) : 'Loading system health'}</span><Button variant="secondary" disabled={refreshing || checking !== null} onClick={() => setRefreshKey(key => key + 1)}>{refreshing ? 'Refreshing…' : 'Refresh'}</Button></>}>
     <div className={s.page}>
+      <ServiceHealthPanel />
       {error && <div className={s.alert} role="alert">{error}{data && <p>Showing the last successful snapshot. Status may have changed.</p>}<Button variant="secondary" disabled={refreshing} onClick={() => setRefreshKey(key => key + 1)}>Retry loading health</Button></div>}
       {!data && refreshing && <p role="status">Loading camera and processing health…</p>}
       {data && <>
         <div className={s.stats}>
-          <Stat label="Overall status" value={overall} note={data.totals.unresolvedHealthEventCount + ' unresolved camera alerts'} />
+          <Stat label="Camera status" value={overall} note={data.totals.unresolvedHealthEventCount + ' unresolved camera alerts'} />
           <Stat label="Camera connectivity" value={data.totals.onlineCameraCount + ' / ' + enabled.length + ' online'} note={data.totals.cameraCount + ' registered'} />
           <Stat label="Monitoring readiness" value={ready + ' / ' + enabled.length + ' ready'} />
-          <Stat label="Active health alerts" value={String(data.totals.unresolvedHealthEventCount)} />
+          <Stat label="Active camera alerts" value={String(data.totals.unresolvedHealthEventCount)} />
         </div>
 
         <section className={s.panel}>

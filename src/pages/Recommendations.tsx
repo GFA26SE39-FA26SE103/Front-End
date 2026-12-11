@@ -18,7 +18,7 @@ const statusLabels: Record<RecommendationStatus, string> = {
 };
 const noRecommendation: Record<string, string> = {
   NO_DATA: 'No matching records. Try another period or area.',
-  NO_RECURRING_PATTERN: 'No problem has occurred in 2 separate episodes in this area yet. Try another period or area.',
+  NO_RECURRING_PATTERN: 'No recurring pattern was found. Try another period or area.',
   EVIDENCE_CHANGED: 'Records changed. Analyze again before reviewing.',
   NO_SUPPORTED_RECOMMENDATION: 'No supported suggestion for these records.',
   AI_UNAVAILABLE: 'AI suggestions unavailable. Your data summary is still available below.',
@@ -103,11 +103,12 @@ function AnalysisSummary({ summary, suggestions }: { summary: HistoricalAnalysis
   </Card>;
 }
 
-function HistoricalEvidenceCard({ evidence, records }: { evidence: HistoricalRecommendationEvidence; records?: HistoricalSourceRecord[] | null }) {
+function HistoricalEvidenceCard({ evidence, records, model }: { evidence: HistoricalRecommendationEvidence; records?: HistoricalSourceRecord[] | null; model?: string | null }) {
   return <div className={s.compactBasis}>
     <h3>Evidence</h3><p>{factLine(evidence)}</p>
     <SourceRecords records={records} total={evidence.eventCount} />
     <p className={s.period}>{periodText(evidence.from, evidence.to)}</p>
+    {model && <p className={s.muted}>Model: <span>{model}</span></p>}
     {evidence.dataScope !== 'LIVE' && <p className={s.muted}>{scopeLabel(evidence.dataScope)}</p>}
   </div>;
 }
@@ -275,9 +276,9 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
     <div className={s.reviewLayout}>
       <div className={s.reviewBody}>
         <Card className={s.reviewCard}>
-          <div className={s.sectionHeading}><span className={s.sectionIcon}><Icon name="nav-recommendation" size={20} /></span><h3>Suggested next step</h3></div>
+          <div className={s.sectionHeading}><span className={s.sectionIcon}><Icon name="nav-recommendation" size={20} /></span><h3>{value.historicalEvidence ? value.title : 'Suggested next step'}</h3></div>
           <p className={s.actionDescription}>{value.description}</p>
-          {value.historicalEvidence && <HistoricalEvidenceCard evidence={value.historicalEvidence} records={value.historicalRecords} />}
+          {value.historicalEvidence && <HistoricalEvidenceCard evidence={value.historicalEvidence} records={value.historicalRecords} model={value.historicalModel} />}
         {value.guidance && <div className={s.guidance}>
           <section aria-labelledby="recommendation-why"><h3 id="recommendation-why">Why this action</h3><p>{value.guidance.rationale}</p></section>
           <section aria-labelledby="recommendation-steps"><h3 id="recommendation-steps">Suggested checks</h3>

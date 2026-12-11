@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getCameraPreview, listCameras, type CameraRecord } from '../../api/cameras';
 import type { FloorRecord, ZoneRecord } from '../../api/floors';
+import { CAMERA_HEALTH_POLL_MS } from '../../api/setup';
 import { AdminLayout } from '../../components/AdminLayout';
 import { FloorPlanView } from '../../components/FloorPlanView';
 import { ManagerLayout } from '../../components/ManagerLayout';
@@ -23,7 +24,6 @@ import {
 } from './operatorData';
 import s from './OperatorFloorMap.module.css';
 
-const HEALTH_REFRESH_MS = 30_000;
 const SNAPSHOT_REFRESH_MS = 10_000;
 const emptyDetails: FloorDetails = { zones: [], cameras: [], mappings: [], checkoutMappings: [], checkoutCoverageUnavailable: false };
 
@@ -81,13 +81,17 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
   useEffect(() => {
     if (!selectedFloorId) return;
     const controller = new AbortController();
+    let inFlight = false;
     const timer = window.setInterval(() => {
+      if (document.hidden || inFlight) return;
+      inFlight = true;
       listCameras(selectedFloorId, controller.signal)
         .then((cameras) => setLoaded((current) => (current?.floorId === selectedFloorId
           ? { floorId: current.floorId, details: { ...current.details, cameras } }
           : current)))
-        .catch(() => undefined);
-    }, HEALTH_REFRESH_MS);
+        .catch(() => undefined)
+        .finally(() => { inFlight = false; });
+    }, CAMERA_HEALTH_POLL_MS);
     return () => {
       controller.abort();
       window.clearInterval(timer);

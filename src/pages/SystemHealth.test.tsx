@@ -22,7 +22,10 @@ describe('System health', () => {
     data = overview(); calls = [];
     saveSession({ accessToken: 'admin-token', expiresAt: '2099-01-01T00:00:00Z', user: { userId: 'admin', email: 'admin@test.example', fullName: 'Admin', roleId: 'role', role: 'ADMIN', status: 'ACTIVE' } }, true);
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const path = new URL(String(input)).pathname; const method = init?.method ?? 'GET'; calls.push({ path, method });
+      const path = new URL(String(input)).pathname; const method = init?.method ?? 'GET';
+      // The service-health panel has its own suite; keep these assertions about camera calls only.
+      if (path === '/api/admin/service-health') return json({ services: [], issues: [], historyAvailable: true });
+      calls.push({ path, method });
       if (path === '/api/setup/overview') return json(data);
       if (path === '/api/cameras/camera-1/health/check' && method === 'POST') {
         data.cameras[0].healthStatus = 'ONLINE'; data.cameras[0].monitoringReadiness = 'READY'; data.cameras[0].processingAvailability = 'AVAILABLE';

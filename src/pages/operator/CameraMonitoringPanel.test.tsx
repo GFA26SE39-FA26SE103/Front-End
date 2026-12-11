@@ -25,6 +25,22 @@ describe('live monitoring and incidents', () => {
     expect(screen.getByText('Warning').closest('p')).toHaveTextContent('Warning · 1 ≤ x < 2');
   });
 
+  it('shows two people in a measured zone, hides the stalled count and displays the next reading', () => {
+    const runtime = state.runtime!;
+    const zone = runtime.zones[0];
+    const panel = (count: number | null, isStale: boolean) => <CameraMonitoringPanel state={{
+      ...state, runtime: { ...runtime, isStale, zones: [{ ...zone, peopleCount: count,
+        rules: [{ ...zone.rules[0], mode: 'PEOPLE_COUNT', metricValue: count }] }] },
+    }} />;
+    const { rerender } = render(panel(2, false));
+    expect(screen.getByLabelText(/People in ROI 2 people/)).toBeVisible();
+    rerender(panel(null, true));
+    expect(screen.getByText('No reading')).toBeVisible();
+    expect(screen.queryByLabelText(/People in ROI/)).toBeNull();
+    rerender(panel(1, false));
+    expect(screen.getByLabelText(/People in ROI 1 people/)).toBeVisible();
+  });
+
   it('does not imply the source is released while deactivation is pending', () => {
     render(<CameraMonitoringPanel state={{ ...state, runtime: { ...state.runtime!, state: 'STOPPING', reason: 'MONITORING_STOP_PENDING', zones: [] } }} />);
     expect(screen.getByText(/Wait for STOPPED before reactivating/)).toBeInTheDocument();

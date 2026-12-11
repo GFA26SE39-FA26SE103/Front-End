@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -135,6 +135,21 @@ describe('OperatorFloorMap', () => {
 
     await user.click(within(popup).getByRole('button', { name: 'Open live' }));
     expect(screen.getByText('Live page')).toBeInTheDocument();
+  });
+
+  it('refreshes changed camera health within the ten-second dashboard window', async () => {
+    vi.useFakeTimers();
+    try {
+      renderPage();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      const region = screen.getByRole('region', { name: 'Live cameras' });
+      expect(within(region).getByRole('button', { name: 'Open CAM-01 live' })).toBeVisible();
+      vi.mocked(listCameras).mockResolvedValue([camera('cam-1', 'CAM-01', 'OFFLINE')]);
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(within(region).queryByRole('button', { name: 'Open CAM-01 live' })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('opens an online camera directly from the live cameras shortcut', async () => {

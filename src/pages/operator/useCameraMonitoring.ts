@@ -16,7 +16,8 @@ const WARMUP_GRACE_MS = 30_000;
 const empty = (): CameraMonitoringState => ({ runtime: null, feed: null, events: null, runtimeError: '', feedError: '', eventsError: '', loading: true });
 
 /** One status for the camera header: is AI actually watching this camera right now? */
-export function monitoringStatus(runtime: CameraMonitoringRuntime | null): { label: string; tone: Tone } | null {
+export function monitoringStatus(runtime: CameraMonitoringRuntime | null, error = ''): { label: string; tone: Tone } | null {
+  if (error) return { label: 'Status unavailable', tone: 'warning' };
   if (!runtime) return null;
   if (runtime.state === 'RUNNING' && !runtime.isStale) return { label: 'Monitoring', tone: 'success' };
   if (runtime.state === 'STARTING' || runtime.state === 'STOPPING') return { label: runtime.state === 'STARTING' ? 'Starting…' : 'Stopping…', tone: 'neutral' };
