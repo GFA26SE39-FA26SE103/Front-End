@@ -10,7 +10,7 @@ export type ManagerDashboard = {
   openIssues: { id: string; kind: 'EVENT' | 'INCIDENT'; title: string; zoneName: string; status: string;
     alertLevel: string | null; since: string }[];
   cameraAttention: { cameraId: string; code: string; name: string; floorId: string; floorName: string;
-    healthStatus: string; lastSeenAt: string | null }[];
+    healthStatus: string; lastSeenAt: string | null; isPlaced: boolean }[];
 };
 
 export const getManagerDashboard = (signal?: AbortSignal) => apiFetch<ManagerDashboard>('/api/manager/dashboard', { signal });

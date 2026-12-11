@@ -12,9 +12,9 @@ const date = (value: string, timeZone: string) => new Intl.DateTimeFormat('en-GB
 
 export default function Dashboard() {
   const { data, error, refresh } = useTaskPolling(getManagerDashboard);
-  return <ManagerLayout title="Dashboard">
+  return <ManagerLayout title="Dashboard" updatedAt={error ? undefined : data?.asOf} timeZone={data?.timeZone}>
     <div className={s.page}>
-      <div className={s.heading}><div><h2>Current operations</h2><p>Open work from all dates.</p></div>
+      <div className={s.heading}><div><h2>Current operations</h2></div>
         <Link className={s.link} to="/manager/analytics">View analytics →</Link></div>
       {error ? <Card><div className={s.failure} role="alert"><div><h2>Dashboard unavailable</h2><p>Could not load current operations. Please try again.</p></div>
         <Button variant="secondary" onClick={refresh}>Retry dashboard</Button></div></Card>
@@ -28,7 +28,6 @@ function Snapshot({ data }: { data: ManagerDashboard }) {
   const { summary, cameraSummary: cameras } = data;
   const camerasNeedingAttention = cameras.offline + cameras.degraded + cameras.unavailable;
   return <>
-    <p className={s.updated}>Updated {date(data.asOf, data.timeZone)} · {data.timeZone}</p>
     <div className={s.kpis}>
       <Link to="/manager/events?status=ACTIVE" className={s.kpi}><span>Active events</span><strong>{count(summary.activeEvents)}</strong><small>{count(summary.criticalEvents)} critical</small></Link>
       <Link to="/manager/incidents" className={s.kpi}><span>Open incidents</span><strong>{count(summary.openIncidents)}</strong><small>Not closed or dismissed</small></Link>
@@ -54,8 +53,9 @@ function Snapshot({ data }: { data: ManagerDashboard }) {
         <p className={s.muted}>Latest reported health. {count(cameras.inactive)} inactive.</p>
         {!data.cameraAttention.length ? <p className={s.empty}>{cameras.active ? 'No camera issues reported.' : 'No active cameras configured.'}</p>
           : <ul className={s.cameraList}>{data.cameraAttention.map(camera => <li key={camera.cameraId}>
-            <div className={s.cameraHeading}><Link to={`/manager/floor-map?floor=${encodeURIComponent(camera.floorId)}`}>{camera.name || camera.code}</Link><Chip tone={camera.healthStatus === 'OFFLINE' ? 'danger' : 'warning'}>{health[camera.healthStatus] ?? camera.healthStatus}</Chip></div>
+            <div className={s.cameraHeading}><Link to={`/manager/floor-map?floor=${encodeURIComponent(camera.floorId)}&camera=${encodeURIComponent(camera.cameraId)}`}>{camera.name || camera.code}</Link><Chip tone={camera.healthStatus === 'OFFLINE' ? 'danger' : 'warning'}>{health[camera.healthStatus] ?? camera.healthStatus}</Chip></div>
             <p className={s.muted}>{camera.floorName} · {camera.code}</p><p className={s.muted}>Last seen: {camera.lastSeenAt ? date(camera.lastSeenAt, data.timeZone) : 'Not available'}</p>
+            {camera.isPlaced === false && <p className={s.muted}>Not placed on floor plan</p>}
           </li>)}</ul>}
         {camerasNeedingAttention > data.cameraAttention.length && <p className={s.footnote}>Showing {data.cameraAttention.length} of {count(camerasNeedingAttention)} cameras needing attention.</p>}
       </Card>

@@ -130,7 +130,7 @@ export default function Analytics() {
   const empty = summary && summary.events.total === 0 && summary.incidents.recorded === 0 && summary.tasks.total === 0;
   const eventFilters = period ? new URLSearchParams({ from: period.from, to: period.to, ...(period.zoneId ? { zoneId: period.zoneId } : {}) }) : null;
 
-  return <ManagerLayout title="Operational analytics">
+  return <ManagerLayout title="Operational analytics" updatedAt={period?.generatedAt} timeZone={period?.timeZone}>
     <div className={s.page}>
       <Card>
         <form onSubmit={apply} className={s.filters} aria-label="Analytics filters">
@@ -151,7 +151,6 @@ export default function Analytics() {
         <div className={s.context}>
           <p><strong>{period.from} — {period.to}</strong><span> · {selectedZone}</span></p>
           <div className={s.contextActions}>
-            <span>Updated {new Date(period.generatedAt).toLocaleString('en-GB', { timeZone: 'UTC' })} UTC</span>
             <label className={s.exportFormat}>Export format<select aria-label="Export format" value={exportFormat} disabled={exporting} onChange={event => setExportFormat(event.target.value as AnalyticsExportFormat)}>
               <option value="xlsx">Excel (.xlsx)</option><option value="pdf">PDF</option><option value="csv">CSV</option>
             </select></label>
@@ -176,7 +175,7 @@ export default function Analytics() {
                 <span className={s.tick}>{index % Math.ceil(days.length / 7) === 0 || index === days.length - 1 ? dateLabel(day.date) : ''}</span>
               </div>)}
             </div></div> : <p className={s.chartEmpty}>No {metric === 'events' ? 'events detected' : metric === 'incidents' ? 'incidents' : 'tasks created'} in this period.</p>}
-            <details className={s.dailyData}><summary>View daily data</summary><div className={s.tableScroll}><table><caption>Daily records — {period.timeZone}</caption><thead><tr><th scope="col">Date</th><th scope="col">Events</th><th scope="col">Incidents</th><th scope="col">Tasks</th></tr></thead><tbody>{days.map(day => <tr key={day.date}><th scope="row">{day.date}</th><td>{number(day.summary.events.total)}</td><td>{number(day.summary.incidents.total)}</td><td>{number(day.summary.tasks.total)}</td></tr>)}</tbody></table></div></details>
+            <details className={s.dailyData}><summary>View daily data</summary><div className={s.tableScroll}><table><caption>Daily records</caption><thead><tr><th scope="col">Date</th><th scope="col">Events</th><th scope="col">Incidents</th><th scope="col">Tasks</th></tr></thead><tbody>{days.map(day => <tr key={day.date}><th scope="row">{day.date}</th><td>{number(day.summary.events.total)}</td><td>{number(day.summary.incidents.total)}</td><td>{number(day.summary.tasks.total)}</td></tr>)}</tbody></table></div></details>
           </Card>
           <Card><h2>Task progress</h2><div className={s.statuses}>{entries.map(([status, count]) => <div key={status}><div className={s.statusLabel}><span>{statusLabels[status] ?? status}</span><strong>{number(count)}</strong></div><div className={s.statusTrack}><div className={status === 'VERIFIED' ? s.verifiedBar : s.statusBar} style={{ width: `${summary.tasks.total ? count / summary.tasks.total * 100 : 0}%` }} /></div></div>)}</div></Card>
         </div>
@@ -185,7 +184,7 @@ export default function Analytics() {
 
         <Card><div className={s.sectionHeading}><div><h2>Service levels</h2></div></div>
           <div className={s.slaGrid}><SlaCard title="Response SLA" value={summary.tasks.responseSla} /><SlaCard title="Resolution SLA" value={summary.tasks.resolutionSla} /></div>
-          <details className={s.method}><summary>How to read these figures</summary><p>Rates include met and breached tasks. Pending and unavailable tasks are excluded. Incomplete work becomes breached once its deadline passes; — means no evaluated tasks.</p><p>Dates use {period.timeZone}. Figures cover records detected or created in the selected period and their latest status, including later progress. They do not reconstruct past daily status or prove camera availability.</p></details>
+          <details className={s.method}><summary>How to read these figures</summary><p>Rates include met and breached tasks. Pending and unavailable tasks are excluded. Incomplete work becomes breached once its deadline passes; — means no evaluated tasks.</p><p>Figures cover records detected or created in the selected period and their latest status, including later progress. They do not reconstruct past daily status or prove camera availability.</p></details>
         </Card>
 
         <Card><h2>Average handling times</h2><div className={s.durations}>{([

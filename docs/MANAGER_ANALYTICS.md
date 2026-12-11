@@ -4,6 +4,8 @@ Update 2026-12-11: **Dashboard** (`/manager/dashboard`) and **Analytics** (`/man
 
 Both routes are protected by the MANAGER route guard. The implementation uses existing design tokens, Card/Button primitives and the Manager shell, without adding dependencies.
 
+Dashboard UI corrections (2026-12-11): the open-issues Card grows to fit its rows. Camera summaries exclude saved RECORDED sources; unplaced cameras link to their selected Floor/camera details in the read-only Floor map sidebar. Snapshot timestamps appear in the page header, formatted in the store's timezone without exposing the IANA ID or UTC label; Analytics uses its returned `period.timeZone` for the generated-at timestamp. Operational record dates stay with their records. These are loaded-data timestamps, not a separate real-time clock. Final checks: 574 frontend tests passed, build passed, lint has only six existing warnings. Edge fixture inspection verified issue-table containment and unplaced-camera navigation; matching backend checks passed 1443 non-SQL tests. No live-DB/browser acceptance or deployment is claimed for this correction.
+
 ## Backend contract
 
 Requires the matching backend analytics increment:

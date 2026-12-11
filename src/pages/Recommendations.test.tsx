@@ -261,7 +261,7 @@ describe('D14 recommendation screens', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
     expect(await screen.findByRole('heading', { name: 'Activity summary' })).toBeVisible();
     expect(screen.getByText('Demo videos and records with no known source are excluded.')).toBeVisible();
-    expect(screen.getByText("Today's figures are as of 16:00.")).toBeVisible();
+    expect(within(screen.getByRole('banner')).getByText('Updated 12 Nov 2026, 16:00')).toBeVisible();
     expect(screen.queryByLabelText('Analysis overview')).not.toBeInTheDocument();
     expect(screen.queryByText('More filters')).not.toBeInTheDocument();
     expect(screen.queryByText('Analysis details')).not.toBeInTheDocument();

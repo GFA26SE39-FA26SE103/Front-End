@@ -14,7 +14,7 @@ const snapshot = (): ManagerDashboard => ({
     createdAt: '2026-11-20T03:00:00Z', responseOverdue: true, resolutionOverdue: true }],
   openIssues: [{ id: 'event-1', kind: 'EVENT', title: 'Long queue', zoneName: 'Checkout', status: 'ACTIVE', alertLevel: 'CRITICAL', since: '2026-12-09T03:00:00Z' },
     { id: 'incident-1', kind: 'INCIDENT', title: 'Liquid spill', zoneName: 'Floor', status: 'DETECTED', alertLevel: null, since: '2026-12-10T03:00:00Z' }],
-  cameraAttention: [{ cameraId: 'camera-1', code: 'CAM-1', name: 'Aisle camera', floorId: 'floor-1', floorName: 'Ground floor', healthStatus: 'UNAVAILABLE', lastSeenAt: null }],
+  cameraAttention: [{ cameraId: 'camera-1', code: 'CAM-1', name: 'Aisle camera', floorId: 'floor-1', floorName: 'Ground floor', healthStatus: 'UNAVAILABLE', lastSeenAt: null, isPlaced: false }],
 });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 let current: ManagerDashboard;
@@ -46,6 +46,11 @@ it('shows authoritative totals rather than list lengths, including older open wo
   expect(screen.getByText('Showing 1 of 15. Overdue first.')).toBeInTheDocument();
   expect(screen.getByText('Response & resolution overdue')).toBeInTheDocument();
   expect(screen.getByText('Last seen: Not available')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Aisle camera' })).toHaveAttribute('href', '/manager/floor-map?floor=floor-1&camera=camera-1');
+  expect(screen.getByText('Not placed on floor plan')).toBeInTheDocument();
+  expect(screen.queryByText('Open work from all dates.')).not.toBeInTheDocument();
+  expect(screen.queryByText(/Asia\/Ho_Chi_Minh/)).not.toBeInTheDocument();
+  expect(within(screen.getByRole('banner')).getByText('Updated 11 Dec 2026, 10:00')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/manager/dashboard');
   expect(screen.getByRole('link', { name: 'Analytics' })).toHaveAttribute('href', '/manager/analytics');
   expect(screen.queryByRole('button', { name: /assign|verify task|reject|dismiss|start task|refresh/i })).not.toBeInTheDocument();

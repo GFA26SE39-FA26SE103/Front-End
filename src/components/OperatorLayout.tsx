@@ -5,6 +5,7 @@ import { BrandMark } from './BrandMark';
 import { SidebarAccount } from './AccountMenu';
 import { ThemeToggle } from './ThemeToggle';
 import { NotificationBadge, NotificationToasts } from './NotificationToasts';
+import { PageUpdatedAt, type PageSnapshotProps } from './PageUpdatedAt';
 import a from './AdminLayout.module.css';
 import s from './OperatorLayout.module.css';
 
@@ -16,7 +17,7 @@ const NAV = [
   { to: '/operator/notifications', label: 'Notifications', icon: 'nav-bell', activeIcon: 'nav-bell-active' },
 ];
 
-export function OperatorLayout({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+export function OperatorLayout({ title, subtitle, children, updatedAt, timeZone }: { title: string; subtitle?: string; children: ReactNode } & PageSnapshotProps) {
   return (
     <div className={a.shell}>
       <nav className={a.nav} aria-label="Operator">
@@ -50,6 +51,7 @@ export function OperatorLayout({ title, subtitle, children }: { title: string; s
             {subtitle && <p className={a.subtitle}>{subtitle}</p>}
           </div>
           <div style={{ flex: 1 }} />
+          <PageUpdatedAt updatedAt={updatedAt} timeZone={timeZone} />
           <ThemeToggle />
         </header>
         <main className={s.content}>{children}</main>

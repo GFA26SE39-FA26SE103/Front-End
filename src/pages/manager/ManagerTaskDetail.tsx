@@ -63,7 +63,7 @@ function TaskDetail({ taskId }: { taskId: string }) {
   }, [taskId]);
   const { data, error, refresh } = useTaskPolling(load);
   const visible = error ? undefined : data;
-  return <ManagerLayout title="Task detail"><div className={s.page}>
+  return <ManagerLayout title="Task detail" updatedAt={visible?.asOf}><div className={s.page}>
     <div className={s.toolbar}><Link to={back}>← Back to {back.includes('/dashboard') ? 'dashboard' : back.includes('/events/') ? 'event' : back.includes('/incidents') ? 'incident' : back.includes('/tasks') ? 'tasks' : 'notifications'}</Link></div>
     {error && <p className={s.error} role="alert">{error} <Button variant="secondary" onClick={refresh}>Retry task</Button></p>}
     {!visible && !error && <p role="status">Loading task…</p>}
@@ -110,7 +110,6 @@ function TaskSummary({ detail }: { detail: ManagerTaskView }) {
       <Card className={s.card}><h3>SLA · Vietnam time</h3><SlaDeadline title="Response" deadline={task.responseDeadlineAt} label={response} />
         <SlaDeadline title="Resolution" deadline={task.resolutionDeadlineAt} label={resolution} />
         <p className={s.muted}>Response ends at first acceptance. Resolution ends when verified.</p>
-        <p className={s.muted}>As of {date(detail.asOf)}</p>
       </Card>
       <Card className={s.card}><h3>Timeline · Vietnam time</h3><dl className={s.timeline}>
         {([['Created', task.createdAt], ['Assigned', task.assignedAt], ['Accepted', task.acceptedAt], ['Started', task.startedAt],

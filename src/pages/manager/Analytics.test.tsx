@@ -76,6 +76,8 @@ describe('Manager analytics', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Loading analytics');
     await screen.findByRole('heading', { name: 'Daily activity' });
     expect(calls.map(call => call.url.pathname)).toEqual(['/api/manager/analytics/overview', '/api/manager/analytics/trends', '/api/manager/analytics/zones']);
+    expect(within(screen.getByRole('banner')).getByText('Updated 6 Nov 2026, 14:00')).toBeInTheDocument();
+    expect(screen.queryByText(/Asia\/Ho_Chi_Minh| UTC/)).not.toBeInTheDocument();
     expect(calls.every(call => call.headers.get('Authorization') === 'Bearer manager-token')).toBe(true);
     expect(screen.getByLabelText('From')).toHaveValue(period.from);
     expect(within(screen.getByRole('region', { name: 'Response SLA' })).getByText('83.3%')).toBeInTheDocument();

@@ -11,7 +11,6 @@ import s from './ManagerTasks.module.css';
 const labels: Record<TaskStatus, string> = { OFFERED: 'Awaiting acceptance', ACCEPTED: 'Accepted', IN_PROGRESS: 'In progress',
   SUBMITTED: 'Awaiting verification', VERIFIED: 'Verified', CANCELLED: 'Cancelled' };
 const origins: Record<string, string> = { OPERATIONAL_EVENT: 'Event', INCIDENT: 'Incident', STAFF_REPORT: 'Staff report', MANUAL: 'Manual' };
-const date = (value: string) => new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short' });
 
 export default function ManagerTasks() {
   const [params, setParams] = useSearchParams();
@@ -28,7 +27,7 @@ export default function ManagerTasks() {
   const { data, error, refresh } = useTaskPolling(load);
   const visible = error ? undefined : data;
   const changePage = (value: number) => { const next = new URLSearchParams(params); next.set('page', String(value)); setParams(next); };
-  return <ManagerLayout title="Tasks"><div className={s.page}>
+  return <ManagerLayout title="Tasks" updatedAt={visible?.asOf}><div className={s.page}>
     <Card className={s.card}>
       <div className={s.toolbar}><h2>Tasks</h2></div>
       <Filters key={location.search} status={status} zoneId={zoneId} search={search} zones={visible?.zones ?? []}
@@ -36,8 +35,7 @@ export default function ManagerTasks() {
       {error && <p role="alert" className={s.error}>{error} <Button variant="secondary" onClick={refresh}>Retry tasks</Button> <Button variant="secondary" onClick={() => setParams({})}>Reset filters</Button></p>}
       {!visible && !error && <p role="status" className={s.muted}>Loading tasks…</p>}
       {visible && <>
-        <div className={s.toolbar}><span className={s.muted}>{visible.total} {visible.total === 1 ? 'task' : 'tasks'}</span>
-          <span className={s.muted}>Updated {date(visible.asOf)} · Vietnam time</span></div>
+        <div className={s.toolbar}><span className={s.muted}>{visible.total} {visible.total === 1 ? 'task' : 'tasks'}</span></div>
         {visible.items.length === 0 ? <p className={s.empty}>No tasks match these filters.</p>
           : <div className={s.tableWrap}><table className={s.table} aria-label="Tasks">
             <thead><tr><th>Task</th><th>Zone</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Resolution SLA</th></tr></thead>
