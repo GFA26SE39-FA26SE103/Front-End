@@ -18,6 +18,7 @@ import {
 } from '../api/floors';
 import { AdminLayout } from '../components/AdminLayout';
 import { CameraCoverageEditor } from '../components/CameraCoverageEditor';
+import { cameraName, cameraCode } from '../components/cameraIdentity';
 import { Dialog } from '../components/Dialog';
 import { FloorPlanSurface, type PlacementChange } from '../components/FloorPlanSurface';
 import { FloorEditor } from '../components/FloorEditor';
@@ -426,7 +427,7 @@ export default function StoreLayout() {
               disabled={zoneEditing}
             >
               <Icon name="tree-camera" size={14} />
-              <span><strong>{camera.code}</strong><small>{camera.name}</small></span>
+              <span><strong>{cameraName(camera)}</strong>{cameraCode(camera) && <small>{cameraCode(camera)}</small>}</span>
               {drafts[camera.cameraId] ? <i>Unsaved</i> : !isPlaced(camera) && <i className={s.notPlaced}>Not on map</i>}
             </button>
           ))}
@@ -504,7 +505,7 @@ export default function StoreLayout() {
                 {unplacedCameras.map((camera) => (
                   <button key={camera.cameraId} className={s.cameraRow} aria-label={`Place ${camera.code} ${camera.name} on the map`} onClick={() => placeCamera(camera)}>
                     <Icon name="tree-camera" size={14} />
-                    <span><strong>{camera.code}</strong><small>{camera.name}</small></span>
+                    <span><strong>{cameraName(camera)}</strong>{cameraCode(camera) && <small>{cameraCode(camera)}</small>}</span>
                     <i className={s.notPlaced}>Place</i>
                   </button>
                 ))}
@@ -600,7 +601,7 @@ export default function StoreLayout() {
         <CardHeader title="Camera placement" />
         <div className={s.cameraTitle}>
           <Icon name="camera-row" size={17} />
-          <div><strong>{selectedCamera.code}</strong><small>{selectedCamera.name}</small></div>
+          <div><strong>{cameraName(selectedCamera)}</strong>{cameraCode(selectedCamera) && <small>{cameraCode(selectedCamera)}</small>}</div>
           <Chip tone={selectedCamera.healthStatus === 'ONLINE' ? 'success' : 'neutral'}>{selectedCamera.healthStatus}</Chip>
         </div>
         {!isPlaced(selectedCamera) && !selectedDraft ? (

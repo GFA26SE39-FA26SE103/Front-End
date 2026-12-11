@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { getManagerDashboard, type ManagerDashboard } from '../../api/dashboard';
 import { ManagerLayout } from '../../components/ManagerLayout';
+import { cameraName, cameraCode } from '../../components/cameraIdentity';
 import { Button, Card, Chip } from '../../components/ui';
 import { useTaskPolling } from '../operator/useTaskPolling';
 import s from './Dashboard.module.css';
@@ -54,8 +55,8 @@ function Snapshot({ data }: { data: ManagerDashboard }) {
         <p className={s.muted}>Latest reported health. {count(cameras.inactive)} inactive.</p>
         {!cameraList.length ? <p className={s.empty}>{data.cameras ? 'No cameras configured.' : cameras.active ? 'No camera issues reported.' : 'No active cameras configured.'}</p>
           : <ul className={s.cameraList}>{cameraList.map(camera => <li key={camera.cameraId}>
-            <div className={s.cameraHeading}><Link to={`/manager/floor-map?floor=${encodeURIComponent(camera.floorId)}&camera=${encodeURIComponent(camera.cameraId)}`}>{camera.name || camera.code}</Link><Chip tone={camera.status === 'INACTIVE' ? 'neutral' : camera.healthStatus === 'ONLINE' ? 'success' : camera.healthStatus === 'OFFLINE' ? 'danger' : 'warning'}>{camera.status === 'INACTIVE' ? 'Inactive' : health[camera.healthStatus] ?? camera.healthStatus}</Chip></div>
-            <p className={s.muted}>{camera.floorName} · {camera.code}</p><p className={s.muted}>Last seen: {camera.lastSeenAt ? date(camera.lastSeenAt, data.timeZone) : 'Not available'}</p>
+            <div className={s.cameraHeading}><Link to={`/manager/floor-map?floor=${encodeURIComponent(camera.floorId)}&camera=${encodeURIComponent(camera.cameraId)}`}>{cameraName(camera)}</Link><Chip tone={camera.status === 'INACTIVE' ? 'neutral' : camera.healthStatus === 'ONLINE' ? 'success' : camera.healthStatus === 'OFFLINE' ? 'danger' : 'warning'}>{camera.status === 'INACTIVE' ? 'Inactive' : health[camera.healthStatus] ?? camera.healthStatus}</Chip></div>
+            <p className={s.muted}>{camera.floorName}{cameraCode(camera) && ` · ${cameraCode(camera)}`}</p><p className={s.muted}>Last seen: {camera.lastSeenAt ? date(camera.lastSeenAt, data.timeZone) : 'Not available'}</p>
             {camera.isPlaced === false && <p className={s.muted}>Not placed on floor plan</p>}
           </li>)}</ul>}
         {data.cameras && cameras.active + cameras.inactive > cameraList.length && <p className={s.footnote}>Showing {cameraList.length} of {count(cameras.active + cameras.inactive)} cameras.</p>}
