@@ -6,10 +6,12 @@ import { SidebarAccount } from './AccountMenu';
 import { ThemeToggle } from './ThemeToggle';
 import { NotificationBadge, NotificationToasts } from './NotificationToasts';
 import { ShiftChangesBadge } from './ShiftChangesBadge';
+import { PageUpdatedAt, type PageSnapshotProps } from './PageUpdatedAt';
 import s from './AdminLayout.module.css';
 
 const NAV = [
-  { to: '/manager/analytics', label: 'Dashboard & Analytics', icon: 'nav-chart', activeIcon: 'nav-chart-active' },
+  { to: '/manager/dashboard', label: 'Dashboard', icon: 'nav-grid', activeIcon: 'nav-grid-active' },
+  { to: '/manager/analytics', label: 'Analytics', icon: 'nav-chart', activeIcon: 'nav-chart-active' },
   { to: '/manager/schedule', label: 'Schedule', icon: 'nav-grid', activeIcon: 'nav-grid-active' },
   { to: '/manager/swaps', label: 'Shift changes', icon: 'nav-users', activeIcon: 'nav-users-active' },
   { to: '/manager/shifts', label: 'Work Shifts', icon: 'rule-clock' },
@@ -22,7 +24,7 @@ const NAV = [
 ];
 
 /** Manager planning and recorded operational analytics. */
-export function ManagerLayout({ title, subtitle, actions, children }: { title: string; subtitle?: string; actions?: ReactNode; children: ReactNode }) {
+export function ManagerLayout({ title, subtitle, actions, children, updatedAt, timeZone }: { title: string; subtitle?: string; actions?: ReactNode; children: ReactNode } & PageSnapshotProps) {
   return (
     <div className={s.shell}>
       <nav className={s.nav} aria-label="Manager">
@@ -57,6 +59,7 @@ export function ManagerLayout({ title, subtitle, actions, children }: { title: s
             {subtitle && <p className={s.subtitle}>{subtitle}</p>}
           </div>
           <div style={{ flex: 1 }} />
+          <PageUpdatedAt updatedAt={updatedAt} timeZone={timeZone} />
           {actions}
           <ThemeToggle />
         </header>

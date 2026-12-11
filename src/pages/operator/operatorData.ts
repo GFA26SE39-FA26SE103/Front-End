@@ -27,10 +27,10 @@ export type ZoneCoverage = {
 };
 
 export const COVERAGE: Record<CoverageStatus, { label: string; tone: Tone }> = {
-  covered: { label: 'Live coverage', tone: 'success' },
-  degraded: { label: 'Partial coverage', tone: 'warning' },
-  offline: { label: 'No live camera', tone: 'danger' },
-  uncovered: { label: 'No camera', tone: 'neutral' },
+  covered: { label: 'Cameras online', tone: 'success' },
+  degraded: { label: 'Some cameras unavailable', tone: 'warning' },
+  offline: { label: 'No cameras online', tone: 'danger' },
+  uncovered: { label: 'No camera mapped', tone: 'neutral' },
   inactive: { label: 'Inactive', tone: 'neutral' },
 };
 

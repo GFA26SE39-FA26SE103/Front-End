@@ -85,8 +85,8 @@ const renderAdminPage = () => render(
   </MemoryRouter>,
 );
 
-const renderManagerPage = () => render(
-  <MemoryRouter initialEntries={['/manager/floor-map']}>
+const renderManagerPage = (path = '/manager/floor-map') => render(
+  <MemoryRouter initialEntries={[path]}>
     <Routes>
       <Route path="/manager/floor-map" element={<OperatorFloorMap workspace="manager" />} />
     </Routes>
@@ -116,10 +116,10 @@ describe('OperatorFloorMap', () => {
     expect(await screen.findByRole('img', { name: 'Floor plan' })).toHaveAttribute('src', 'blob:test');
     const cards = await screen.findAllByRole('button', { name: /cameras online/ });
     expect(cards).toHaveLength(3);
-    expect(within(cards[0]).getByText('Live coverage')).toBeInTheDocument();
+    expect(within(cards[0]).getByText('Cameras online')).toBeInTheDocument();
     expect(within(cards[0]).getByText(/1\/1 cameras online/)).toBeInTheDocument();
-    expect(within(cards[1]).getByText('No live camera')).toBeInTheDocument();
-    expect(within(cards[2]).getByText('No camera')).toBeInTheDocument();
+    expect(within(cards[1]).getByText('No cameras online')).toBeInTheDocument();
+    expect(within(cards[2]).getByText('No camera mapped')).toBeInTheDocument();
   });
 
   it('opens a camera popup with its zones and navigates to the live view', async () => {
@@ -175,7 +175,7 @@ describe('OperatorFloorMap', () => {
     renderPage();
 
     expect(await screen.findByRole('button', { name: 'Open CAM-01 live' })).toHaveTextContent('Checkout');
-    expect(screen.getByRole('button', { name: /Checkout.*Live coverage/ })).toHaveTextContent('1/1 cameras online');
+    expect(screen.getByRole('button', { name: /Checkout.*Cameras online/ })).toHaveTextContent('1/1 cameras online');
   });
 
   it('keeps the Admin sidebar and uses Admin live camera routes', async () => {
@@ -196,7 +196,7 @@ describe('OperatorFloorMap', () => {
     expect(screen.getByRole('link', { name: 'Floor map' })).toHaveAttribute('href', '/manager/floor-map');
     expect(screen.queryByRole('region', { name: 'Live cameras' })).not.toBeInTheDocument();
 
-    const checkout = await screen.findByRole('button', { name: /Checkout.*Live coverage/ });
+    const checkout = await screen.findByRole('button', { name: /Checkout.*Cameras online/ });
     await user.click(checkout);
     const cameras = screen.getByRole('region', { name: 'Cameras in selected zone' });
     expect(within(cameras).getByText('CAM-01')).toBeInTheDocument();
@@ -216,5 +216,29 @@ describe('OperatorFloorMap', () => {
 
     expect(await screen.findByText(/has no floor plan yet/)).toBeInTheDocument();
     expect(getFloorMap).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('opens an unplaced camera from the Dashboard link even when hasMap=%s', async (hasMap) => {
+    const user = userEvent.setup();
+    vi.mocked(listCameras).mockResolvedValue([{ ...camera('iphone', 'IPHONE-13', 'OFFLINE'), mapX: null, mapY: null }]);
+    if (!hasMap) vi.mocked(listFloors).mockResolvedValue([{ ...floor, mapAssetUrl: null }]);
+    renderManagerPage('/manager/floor-map?floor=floor-1&camera=iphone');
+    const popup = await screen.findByRole('dialog', { name: 'Camera IPHONE-13' });
+    expect(within(popup).getByText('Not placed')).toBeInTheDocument();
+    expect(within(popup).getByText('Offline')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Inspect camera IPHONE-13 details' })).toHaveAttribute('aria-pressed', 'true');
+    expect(getCameraPreview).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Open live' })).not.toBeInTheDocument();
+    await user.click(within(popup).getByRole('button', { name: 'Close camera details' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Inspect camera IPHONE-13 details' }));
+    expect(screen.getByRole('dialog', { name: 'Camera IPHONE-13' })).toBeInTheDocument();
+  });
+
+  it('reports a missing or other-floor camera target instead of selecting an unrelated camera', async () => {
+    renderManagerPage('/manager/floor-map?floor=floor-1&camera=other-floor-camera');
+    expect(await screen.findByText('Camera not found on this floor.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(getCameraPreview).not.toHaveBeenCalled();
   });
 });

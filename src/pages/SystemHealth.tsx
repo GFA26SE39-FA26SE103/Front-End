@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CAMERA_HEALTH_POLL_MS, checkCameraHealth, getSetupOverview, type SetupCamera, type SetupOverview } from '../api/setup';
 import { AdminLayout } from '../components/AdminLayout';
+import { cameraName, cameraCode } from '../components/cameraIdentity';
 import { Button, Chip, type Tone } from '../components/ui';
 import s from './SetupHealth.module.css';
 import ServiceHealthPanel from './ServiceHealthPanel';
@@ -86,7 +87,7 @@ export default function SystemHealth() {
           {!cameras.length ? <p className={s.empty}>No cameras registered yet. <Link to="/admin/cameras">Add and configure a camera</Link>.</p> :
             <div className={s.tableWrap}><table aria-label="Camera health"><thead><tr><th>Camera</th><th>Source</th><th>Connection</th><th>Monitoring</th><th>Last frame received</th><th>Needs attention</th><th>Actions</th></tr></thead><tbody>
               {cameras.map(camera => <tr key={camera.cameraId}>
-                <td><strong>{camera.code}</strong><span>{camera.name}</span><span className={s.muted}>{camera.floorName} · {camera.status}</span></td>
+                <td><strong>{cameraName(camera)}</strong>{cameraCode(camera) && <span>{cameraCode(camera)}</span>}<span className={s.muted}>{camera.floorName} · {camera.status}</span></td>
                 <td><span>{camera.sourceType ? camera.sourceType + ' / ' + camera.protocol : 'Not configured'}</span><Chip tone={camera.connectionValid ? 'primary' : 'danger'}>{camera.connectionValid ? (camera.isEnabled ? 'Enabled' : 'Disabled') : 'Unsupported'}</Chip><span className={s.muted}>Test: {camera.lastTestResult ?? 'Not tested'}</span></td>
                 <td><Chip tone={camera.isEnabled && camera.connectionValid && camera.status === 'ACTIVE' ? tone(camera.healthStatus) : 'neutral'}>{camera.healthStatus}</Chip>{(!camera.isEnabled || !camera.connectionValid || camera.status !== 'ACTIVE') && <span className={s.muted}>Health checks paused</span>}</td>
                 <td><Chip tone={camera.isEnabled && camera.connectionValid && camera.status === 'ACTIVE' ? tone(camera.monitoringReadiness) : 'neutral'}>{camera.monitoringReadiness}</Chip><span className={s.muted}>Processing: {camera.processingAvailability}</span></td>

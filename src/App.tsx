@@ -24,6 +24,7 @@ import WorkShifts from './pages/manager/WorkShifts';
 import { SwapRequestDetail, SwapRequests } from './pages/manager/SwapRequests';
 import ZoneStaffing from './pages/manager/ZoneStaffing';
 import Analytics from './pages/manager/Analytics';
+import Dashboard from './pages/manager/Dashboard';
 import ManagerTaskDetail from './pages/manager/ManagerTaskDetail';
 import ManagerTasks from './pages/manager/ManagerTasks';
 import OperationalEvents, { OperationalEventDetail } from './pages/operator/OperationalEvents';
@@ -74,7 +75,7 @@ export default function App() {
         <Route path="/operator/recommendations/:id" element={<RecommendationDetail workspace="operator" />} />
       </Route>
       <Route element={<ProtectedRoute allowedRoles={['MANAGER']} />}>
-        <Route path="/manager/dashboard" element={<Navigate to="/manager/analytics" replace />} />
+        <Route path="/manager/dashboard" element={<Dashboard />} />
         <Route path="/manager/analytics" element={<Analytics />} />
         <Route path="/manager/tasks/:taskId" element={<ManagerTaskDetail />} />
         <Route path="/manager/tasks" element={<ManagerTasks />} />

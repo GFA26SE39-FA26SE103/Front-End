@@ -137,9 +137,9 @@ export default function ManagerIncidents() {
     if (draft.from && draft.to && draft.from > draft.to) { setFilterError('From date must not be later than To date.'); return; }
     setFilters(draft); setPage(1); setSelected(undefined); setFilterError('');
   }
-  return <ManagerLayout title="Incidents"><div className={selected && !error ? s.withPanel : detail.workspace}>
+  return <ManagerLayout title="Incidents" updatedAt={error ? undefined : checkedAt?.toISOString()}><div className={selected && !error ? s.withPanel : detail.workspace}>
     <div className={`${s.page} ${s.managerPage}`}>
-      <div className={s.heading}><h2>Incident history</h2><Button variant="secondary" onClick={refresh}>Refresh incidents</Button></div>
+      <div className={s.heading}><h2>Incident history</h2></div>
       <Card><form onSubmit={apply} className={s.filters} aria-label="Incident filters">
         <label>Search<input type="search" placeholder="Title, type or zone" maxLength={200} value={draft.search} onChange={e => setDraft({ ...draft, search: e.target.value })} /></label>
         <label>Status<select value={draft.state} onChange={e => setDraft({ ...draft, state: e.target.value as IncidentState })}><option value="all">All statuses</option><option value="open">Open incidents</option><option value="ended">Closed or dismissed</option></select></label>
@@ -150,7 +150,7 @@ export default function ManagerIncidents() {
       </form>{filterError && <p className={s.error} role="alert">{filterError}</p>}</Card>
       {error ? <Card><p className={s.error} role="alert">{error}</p><Button variant="secondary" onClick={refresh}>Retry incidents</Button></Card>
         : !data ? <p role="status" className={s.note}>Loading incidents…</p> : <Card>
-          <div className={s.heading}><h3>{visible.length} matching incidents</h3>{checkedAt && <span className={s.note}>Updated {date(checkedAt.toISOString())}</span>}</div>
+          <div className={s.heading}><h3>{visible.length} matching incidents</h3></div>
           {data.length >= 200 && <p className={s.note}>Filters apply to the 200 most recent incidents returned by the server.</p>}
           {!visible.length ? <p className={s.empty}>No incidents match these filters.</p> : <div className={s.tableWrap}><table className={s.table} aria-label="Incident history">
             <thead><tr><th scope="col">Incident</th><th scope="col">Zone</th><th scope="col">Status / SLA</th><th scope="col">Created</th><th scope="col">Closed</th><th scope="col">Mandatory tasks</th><th scope="col">Actions</th></tr></thead>

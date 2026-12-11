@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -63,12 +63,12 @@ it('applies filters before paging and preserves them when returning from task de
   await screen.findByText('Page 2 of 2');
   expect(screen.getByRole('searchbox', { name: 'Search tasks' })).toHaveValue('Clear');
 });
-it('hides cached rows after access is lost and refresh can recover', async () => {
+it('hides cached rows after access is lost on returning to the tab and retry can recover', async () => {
   show(); await screen.findByText('Floor Staff');
-  denied = true; await userEvent.click(screen.getByRole('button', { name: 'Refresh tasks' }));
+  denied = true; fireEvent(document, new Event('visibilitychange'));
   expect(await screen.findByRole('alert')).toHaveTextContent('You do not have access to tasks.');
   expect(screen.queryByText('Floor Staff')).not.toBeInTheDocument();
-  denied = false; await userEvent.click(screen.getByRole('button', { name: 'Refresh tasks' }));
+  denied = false; await userEvent.click(screen.getByRole('button', { name: 'Retry tasks' }));
   expect(await screen.findByText('Floor Staff')).toBeVisible();
 });
 it('shows an empty result without manufacturing task or SLA counts', async () => {

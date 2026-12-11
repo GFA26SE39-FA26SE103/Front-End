@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,15 +55,14 @@ describe('Operator Task Board', () => {
     await user.click(screen.getByLabelText('Needs assignment only'));
     await waitFor(() => expect(listTasks).toHaveBeenLastCalledWith({ status: 'IN_PROGRESS', needsAssignment: true }, expect.any(AbortSignal)));
   });
-  it('shows offered, accepted, in-progress and needs-assignment states after refresh', async () => {
-    const user = userEvent.setup();
+  it('updates offered, accepted, in-progress and needs-assignment states when returning to the tab', async () => {
     const accepted = { ...task, taskId: 'task-2', title: 'Accepted task', status: 'ACCEPTED' as const, assigneeUserId: 'staff-1', assigneeName: 'Linh', needsAssignment: false };
     const inProgress = { ...task, taskId: 'task-3', title: 'In-progress task', status: 'IN_PROGRESS' as const, assigneeUserId: 'staff-2', assigneeName: 'Minh', needsAssignment: false };
     vi.mocked(listTasks).mockResolvedValueOnce([]).mockResolvedValue([task, accepted, inProgress]);
     page();
     expect(await screen.findByText('No tasks match these filters.')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Refresh tasks' }));
+    fireEvent(document, new Event('visibilitychange'));
     const offeredRow = await screen.findByRole('row', { name: new RegExp(task.title) });
     const acceptedRow = screen.getByRole('row', { name: new RegExp(accepted.title) });
     const inProgressRow = screen.getByRole('row', { name: new RegExp(inProgress.title) });

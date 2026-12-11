@@ -21,16 +21,15 @@ export default function OperatorIncidents() {
   const load = useCallback((signal: AbortSignal) => listIncidents(state, signal), [state]);
   const { data: incidents, error, checkedAt, refresh } = useTaskPolling(load, !!target || !!evidenceOf);
   const canDismiss = loadSession()?.user.role === 'OPERATOR';
-  return <OperatorLayout title="Incidents">
+  return <OperatorLayout title="Incidents" updatedAt={error ? undefined : checkedAt?.toISOString()}>
     <div className={s.page}>
-      <div className={s.heading}><div><h2>Incidents</h2></div>
-        <Button variant="secondary" onClick={refresh}>Refresh incidents</Button></div>
+      <div className={s.heading}><div><h2>Incidents</h2></div></div>
       {notice && <p className={s.success} role="status">{notice}</p>}
       <Card>
         <div className={s.tools}><div className={s.filters}><label>Show<select value={state} onChange={event => setState(event.target.value as IncidentState)}>
           <option value="open">Open incidents</option><option value="ended">Closed or dismissed</option><option value="all">All incidents</option></select></label></div>
-          <span className={s.muted}>{checkedAt ? `Updated ${date(checkedAt.toISOString())} · Vietnam time` : 'Waiting for backend'}</span></div>
-        {error && <p className={s.error} role="alert">{error}</p>}
+          </div>
+        {error && <p className={s.error} role="alert">{error} <Button variant="secondary" onClick={refresh}>Retry incidents</Button></p>}
         {!incidents && !error && <p className={s.message} role="status">Loading incidents…</p>}
         {incidents?.length === 0 && <p className={s.message}>No incidents match this filter.</p>}
         {!!incidents?.length && <div className={s.tableWrap}><table className={s.table}>

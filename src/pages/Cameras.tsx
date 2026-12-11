@@ -22,6 +22,7 @@ import { AnnotatedPreview } from '../components/AnnotatedPreview';
 import { CameraLivePreview, type CameraLiveViewState } from '../components/CameraLivePreview';
 import { CameraRegistration, type CameraFloorOption } from '../components/CameraRegistration';
 import { CameraEditor } from '../components/CameraEditor';
+import { cameraName, cameraCode } from '../components/cameraIdentity';
 import { CameraConnectionConfiguration } from '../components/CameraConnectionConfiguration';
 import { Dialog } from '../components/Dialog';
 import { RecordedVideoUpload } from '../components/RecordedVideoUpload';
@@ -410,7 +411,7 @@ export default function Cameras() {
                 <button key={item.id} role="row" disabled={uploadBusy} className={`${s.row} ${active ? s.selected : ''}`} onClick={() => selectCamera(item.id)}>
                   <span className={s.code}>
                     <Icon name={active ? 'camera-row-active' : 'camera-row'} size={14} />
-                    <span className={s.codeText}>{item.code}</span>
+                    <span className={s.codeText}><strong>{cameraName(item)}</strong>{cameraCode(item) && <small>{cameraCode(item)}</small>}</span>
                   </span>
                   <span className={s.zoneText}>{item.floor} · {item.zones.length ? item.zones.map((zone) => `${zone.code} ${zone.name}`).join(', ') : 'Unmapped'}</span>
                   <span>{statusChip(item.status)}</span>
@@ -429,8 +430,8 @@ export default function Cameras() {
         <Card className={s.detail}>
           <div className={s.detailHeader}>
             <div style={{ flex: 1 }}>
-              <div className={s.detailTitle}>{camera.code}</div>
-              <p className={s.detailSub}>{camera.floorLabel} · {camera.name}</p>
+              <div className={s.detailTitle}>{cameraName(camera)}</div>
+              <p className={s.detailSub}>{camera.floorLabel}{cameraCode(camera) && ` · ${cameraCode(camera)}`}</p>
             </div>
             <Chip tone={connectionBadge(camera, connection, previewState, viewMode, Boolean(previewFailure)).tone}>{connectionBadge(camera, connection, previewState, viewMode, Boolean(previewFailure)).label}</Chip>
           </div>

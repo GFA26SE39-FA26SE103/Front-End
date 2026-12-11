@@ -47,7 +47,7 @@ describe('Cameras registration', () => {
     render(<MemoryRouter><Cameras /></MemoryRouter>);
     const row = await screen.findByRole('row', { name: /CAM-HEALTH/ });
     expect(within(row).getByText('Not checked')).toBeInTheDocument();
-    expect(timer).toHaveBeenCalledWith(expect.any(Function), 5000);
+    await waitFor(() => expect(timer).toHaveBeenCalledWith(expect.any(Function), 5000));
     await screen.findByText('FILE');
     fireEvent.click(screen.getByRole('button', { name: 'Start preview' }));
     const player = await screen.findByLabelText('Recorded video preview');
@@ -75,14 +75,14 @@ describe('Cameras registration', () => {
     render(<MemoryRouter initialEntries={['/admin/cameras?cameraId=' + requested]}><Cameras /></MemoryRouter>);
     await screen.findByRole('row', { name: /CAM-TARGET/i });
     if (requested === cameraId) {
-      expect(screen.getByText('Upper floor · Upper aisle camera')).toBeInTheDocument();
+      expect(screen.getByText('Upper floor · CAM-TARGET')).toBeInTheDocument();
       expect(screen.getByRole('combobox', { name: 'Filter by floor' })).toHaveValue(secondFloorId);
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     } else {
       expect(screen.getByRole('alert')).toHaveTextContent('The requested camera was not found.');
-      expect(screen.queryByText('Upper floor · Upper aisle camera')).not.toBeInTheDocument();
+      expect(screen.queryByText('Upper floor · CAM-TARGET')).not.toBeInTheDocument();
       await user.click(screen.getByRole('row', { name: /CAM-TARGET/i }));
-      expect(screen.getByText('Upper floor · Upper aisle camera')).toBeInTheDocument();
+      expect(screen.getByText('Upper floor · CAM-TARGET')).toBeInTheDocument();
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     }
   });
@@ -162,7 +162,7 @@ describe('Cameras registration', () => {
     await user.click(screen.getByRole('button', { name: 'Save camera' }));
 
     expect((await screen.findAllByText('CAM-PHONE')).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/Phone entrance/)).toBeInTheDocument();
+    expect(within(screen.getByRole('row', { name: /CAM-PHONE/ })).getByText('Phone entrance')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start preview' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Live feed' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'AI detection' })).toBeInTheDocument();
@@ -342,7 +342,7 @@ describe('Cameras registration', () => {
     await user.clear(screen.getByLabelText('Camera name'));
     await user.type(screen.getByLabelText('Camera name'), 'Checkout camera');
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save camera' }));
-    await screen.findByText('Ground floor · Checkout camera');
+    await waitFor(() => expect(within(screen.getByRole('row', { name: /CAM-EDIT/ })).getByText('Checkout camera')).toBeInTheDocument());
 
     expect(patches[0]).toMatchObject({ name: 'Checkout camera', mapX: 0.25, mapY: 0.75, mapRotationDeg: 90, status: 'ACTIVE' });
     await user.click(screen.getByRole('button', { name: 'More actions ⋯' }));
@@ -463,7 +463,7 @@ describe('Cameras registration', () => {
     expect(screen.queryByText('LIVE FEED')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('row', { name: /CAM-OTHER/i }));
-    await screen.findByText('Other camera', { exact: false });
+    await screen.findByText('Ground floor · CAM-OTHER');
     await user.click(screen.getByRole('row', { name: /CAM-RUNTIME-FAIL/i }));
 
     expect(screen.getByText('Preview unavailable')).toBeInTheDocument();

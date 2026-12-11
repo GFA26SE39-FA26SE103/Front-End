@@ -11,9 +11,9 @@ import s from './OperationalEvents.module.css';
 
 type Workspace = 'operator' | 'manager';
 const date = (value: string | null) => value ? new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short' }) : '—';
-function Layout({ workspace, detail, children }: { workspace: Workspace; detail?: boolean; children: ReactNode }) {
+function Layout({ workspace, detail, children, updatedAt }: { workspace: Workspace; detail?: boolean; children: ReactNode; updatedAt?: string }) {
   const title = detail ? 'Event detail' : 'Operational events';
-  return workspace === 'manager' ? <ManagerLayout title={title}>{children}</ManagerLayout> : <OperatorLayout title={title}>{children}</OperatorLayout>;
+  return workspace === 'manager' ? <ManagerLayout title={title} updatedAt={updatedAt}>{children}</ManagerLayout> : <OperatorLayout title={title} updatedAt={updatedAt}>{children}</OperatorLayout>;
 }
 function Badges({ event }: { event: OperationalEvent }) {
   return <span className={s.badges}><Chip tone={event.priority === 'CRITICAL' ? 'danger' : event.priority === 'WARNING' ? 'warning' : 'neutral'}>{event.priority}</Chip><Chip tone={event.status === 'ACTIVE' ? 'primary' : 'neutral'}>{event.status === 'CLEARED' ? 'Cleared' : event.status === 'ACTIVE' ? 'Active' : event.status}</Chip></span>;
@@ -68,8 +68,8 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
     setParams(next);
   }
   const pageCount = visible ? Math.max(1, Math.ceil(visible.totalCount / visible.pageSize)) : 1;
-  return <Layout workspace={workspace}><div className={s.workspace}><div className={`${s.page} ${workspace === 'manager' ? s.managerPage : ''}`}>
-    <div className={s.heading}><div><h2>Event history</h2></div><Button variant="secondary" onClick={refresh}>Refresh events</Button></div>
+  return <Layout workspace={workspace} updatedAt={error ? undefined : checkedAt?.toISOString()}><div className={s.workspace}><div className={`${s.page} ${workspace === 'manager' ? s.managerPage : ''}`}>
+    <div className={s.heading}><div><h2>Event history</h2></div></div>
     <Card>
       <Filters key={search} query={query} zones={zones} onApply={apply} />
       {zoneError && !error && <div className={s.catalogError} role="alert">Zone choices unavailable. {zoneError}<Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>Retry zones</Button></div>}
@@ -77,7 +77,7 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
     {error && <Card><p className={s.error} role="alert">{error} Figures are hidden until a successful refresh.</p><Button variant="secondary" onClick={refresh}>Retry events</Button></Card>}
     {!data && !error && <p role="status" className={s.note}>Loading events…</p>}
     {visible && <Card>
-      <div className={s.heading}><h3>{visible.totalCount.toLocaleString()} matching events</h3><span className={s.note}>Updated {date(checkedAt?.toISOString() || null)} · Vietnam time</span></div>
+      <div className={s.heading}><h3>{visible.totalCount.toLocaleString()} matching events</h3></div>
       {visible.items.length === 0 ? <p className={s.empty}>No events match these filters. Clear filters to include all statuses and history.</p> : <div className={s.tableWrap}><table className={s.table}>
         <caption className={s.srOnly}>Operational event history</caption><thead><tr><th scope="col">Event</th><th scope="col">Zone / camera</th><th scope="col">Priority / status</th><th scope="col">Detected</th><th scope="col">Cleared</th><th scope="col">Linked tasks</th></tr></thead>
         <tbody>{visible.items.map(event => <tr key={event.eventId}>
@@ -103,7 +103,7 @@ export function OperationalEventDetail({ workspace = 'operator' }: { workspace?:
   const event = visible?.event;
   const [evidenceOf, setEvidenceOf] = useState<EventEvidence>();
   return <Layout workspace={workspace} detail><div className={`${s.page} ${workspace === 'manager' ? s.managerPage : ''}`}>
-    <div className={s.heading}><Link to={returnTo ?? `/${workspace}/events${params.size ? `?${params}` : ''}`}>{returnTo ? '← Back to recommendation' : '← Event history'}</Link><Button variant="secondary" onClick={refresh}>Refresh event</Button></div>
+    <div className={s.heading}><Link to={returnTo ?? `/${workspace}/events${params.size ? `?${params}` : ''}`}>{returnTo ? '← Back to recommendation' : '← Event history'}</Link></div>
     {error && <Card><p className={s.error} role="alert">{error}</p><Button variant="secondary" onClick={refresh}>Retry event</Button></Card>}
     {!data && !error && <p role="status">Loading event…</p>}
     {visible && event && <>

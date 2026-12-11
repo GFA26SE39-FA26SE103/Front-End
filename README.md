@@ -81,7 +81,8 @@ Validation: **205 frontend tests passed** (12 new Task API/board/polling checks)
 | `/admin/settings` | API-backed global FCM master/category settings; in-app/web notification records stay enabled | New integrated screen |
 | `/operator/notifications` | Recipient-scoped task assignment/escalation inbox | New integrated screen |
 | `/manager/notifications` | Recipient-scoped schedule and shift-swap inbox | New integrated screen |
-| `/manager/analytics` | API-backed Event/Incident/Task KPIs, daily trends, SLA and Zone breakdown | Manager — Analytics; `/manager/dashboard` redirects here |
+| `/manager/dashboard` | Current open work, overdue Tasks, recent open issues and latest reported camera health; Manager login destination | Manager — Dashboard |
+| `/manager/analytics` | Date-filtered Event/Incident/Task KPIs, daily trends, SLA, Zone breakdown and report export | Manager — Analytics |
 | `/operator/events`, `/manager/events` | Read-only Event history and detail, All/status/priority/Zone/date filters and paging | Analytics Event KPI preserves its date/Zone filters when opening history |
 
 Event history requires the matching `/api/operational-events` backend endpoints. Operator Task Board now offers **All tasks**, requesting all six statuses through the existing comma-separated status contract, including VERIFIED/CANCELLED; the existing 200-recent-match cap remains. Validation: 21 focused Event/Task/Analytics tests and frontend build passed; browser interaction checks used mocked API responses. No staging end-to-end check is claimed.

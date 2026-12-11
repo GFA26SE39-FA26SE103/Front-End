@@ -44,9 +44,9 @@ const factLine = (evidence: HistoricalRecommendationEvidence) => `${evidence.eve
 const periodText = (from: string, to: string) => [from, to].map(value => new Date(`${value}T00:00:00Z`).toLocaleDateString('en-GB',
   { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })).join(' – ');
 
-function Layout({ workspace, detail, children }: { workspace: RecommendationWorkspace; detail?: boolean; children: ReactNode }) {
+function Layout({ workspace, detail, children, updatedAt }: { workspace: RecommendationWorkspace; detail?: boolean; children: ReactNode; updatedAt?: string }) {
   const Shell = workspace === 'manager' ? ManagerLayout : OperatorLayout;
-  return <Shell title={detail ? 'Recommendation details' : 'Recommendations'}>
+  return <Shell title={detail ? 'Recommendation details' : 'Recommendations'} updatedAt={updatedAt}>
     <div className={`${s.page} ${workspace === 'operator' ? s.operatorPage : ''}`}>{children}</div>
   </Shell>;
 }
@@ -77,9 +77,7 @@ function SourceRecords({ records, total }: { records?: HistoricalSourceRecord[] 
 function AnalysisSummary({ summary, suggestions }: { summary: HistoricalAnalysisSummary; suggestions: number }) {
   return <Card className={`${s.reviewCard} ${s.summaryCard}`}>
     <h2>Activity summary</h2>
-    <div className={s.toolbar}><p className={s.period}>{periodText(summary.from, summary.to)}</p>
-    {summary.includesToday && <p className={s.muted}>Today's figures are as of {new Date(summary.generatedAt).toLocaleTimeString('en-GB', {
-      timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })}.</p>}</div>
+    <div className={s.toolbar}><p className={s.period}>{periodText(summary.from, summary.to)}</p></div>
     <dl className={s.evidenceMetrics}>
       <div><dt>Events recorded</dt><dd>{summary.source === 'INCIDENTS' ? '—' : summary.events.total}</dd><span className={s.muted}>{summary.source === 'INCIDENTS'
         ? 'Not included in this analysis' : `${summary.events.eligible} cleared events used`}</span></div>
@@ -171,7 +169,7 @@ function ManagerRecommendations() {
     } catch (reason) { if (!controller.signal.aborted) setGenerationError(message(reason)); }
     finally { request.current = null; if (!controller.signal.aborted) setBusy(false); }
   }
-  return <Layout workspace="manager">
+  return <Layout workspace="manager" updatedAt={generated?.summary?.generatedAt}>
     <Card>
       <h2>Find improvements</h2>
       <form className={s.generationForm} onSubmit={event => void generate(event)} aria-label="Activity analysis filters">

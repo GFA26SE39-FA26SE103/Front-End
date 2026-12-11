@@ -6,6 +6,7 @@ import { assignTask, getTask, listAssignableStaff, listTaskOffers, listTasks, ta
 import { loadSession } from '../../auth/session';
 import { Dialog } from '../../components/Dialog';
 import { OperatorLayout } from '../../components/OperatorLayout';
+import { PageUpdatedAt } from '../../components/PageUpdatedAt';
 import { Button, Card, CardHeader, Chip } from '../../components/ui';
 import { TaskVerification } from './TaskVerification';
 import { useTaskPolling } from './useTaskPolling';
@@ -47,9 +48,9 @@ export default function OperatorTasks() {
   const [needsAssignment, setNeedsAssignment] = useState(false);
   const load = useCallback((signal: AbortSignal) => listTasks({ status: status === 'ALL' ? taskStatuses.join(',') : status, needsAssignment }, signal), [status, needsAssignment]);
   const { data: tasks, error, checkedAt, refresh } = useTaskPolling(load);
-  return <OperatorLayout title="Task board">
+  return <OperatorLayout title="Task board" updatedAt={error ? undefined : checkedAt?.toISOString()}>
     <div className={s.page}>
-      <div className={s.heading}><div><h2>Operational tasks</h2></div><Button variant="secondary" onClick={refresh}>Refresh tasks</Button></div>
+      <div className={s.heading}><div><h2>Operational tasks</h2></div></div>
       <div className={s.stats}>
         {[['Shown', tasks?.length], ['Needs assignment', tasks?.filter(t => t.needsAssignment).length], ['In progress', tasks?.filter(t => t.status === 'IN_PROGRESS').length], ['Pending verification', tasks?.filter(t => t.status === 'SUBMITTED').length]].map(([label, count]) => <div className={s.stat} key={label}><span className={s.muted}>{label}</span><strong>{count ?? '—'}</strong></div>)}
       </div>
@@ -57,8 +58,8 @@ export default function OperatorTasks() {
         <div className={s.tools}><div className={s.filters}>
           <label>Status<select value={status} onChange={event => setStatus(event.target.value)}><option value="">Active tasks</option><option value="ALL">All tasks</option>{taskStatuses.map(value => <option key={value} value={value}>{labels[value]}</option>)}</select></label>
           <label><input type="checkbox" checked={needsAssignment} onChange={event => setNeedsAssignment(event.target.checked)} />Needs assignment only</label>
-        </div><span className={s.muted}>{checkedAt ? `Updated ${date(checkedAt.toISOString())} · Vietnam time` : 'Waiting for backend'}</span></div>
-        {error && <p className={s.error} role="alert">{error}{tasks ? ' Showing the last successful result. Refresh before taking action.' : ''}</p>}
+        </div></div>
+        {error && <p className={s.error} role="alert">{error}{tasks ? ' Showing the last successful result; data may have changed.' : ''} <Button variant="secondary" onClick={refresh}>Retry tasks</Button></p>}
         {!tasks && !error && <p className={s.message} role="status">Loading tasks…</p>}
         {tasks?.length === 0 && <p className={s.message}>No tasks match these filters.</p>}
         {tasks && tasks.length > 0 && <div className={s.tableWrap}><table className={s.table}>
@@ -85,17 +86,17 @@ function TaskDetail({ taskId }: { taskId: string }) {
   const [assigning, setAssigning] = useState(false);
   const [notice, setNotice] = useState('');
   const load = useCallback((signal: AbortSignal) => getTask(taskId, signal), [taskId]);
-  const { data: task, error, refresh } = useTaskPolling(load, assigning);
+  const { data: task, error, refresh, checkedAt } = useTaskPolling(load, assigning);
   const canAssign = loadSession()?.user.role === 'OPERATOR';
   // null until the offers load; false when automatic dispatch never found anyone to offer the task to.
   const [ringOffersSent, setRingOffersSent] = useState<boolean | null>(null);
-  return <OperatorLayout title="Task detail">
+  return <OperatorLayout title="Task detail" updatedAt={error ? undefined : checkedAt?.toISOString()}>
     <div className={s.page}>
       <Link className={s.back} to={returnTo ?? '/operator/tasks'}>{returnTo ? '← Back to recommendation' : '← Task board'}</Link>
       {notice && <p className={s.success} role="status">{notice}</p>}
-      {error && <p className={s.error} role="alert">{error}{task ? ' Details may be stale; assignment is disabled until refreshed.' : ''}</p>}
+      {error && <p className={s.error} role="alert">{error}{task ? ' Details may be stale; assignment is disabled until data is available.' : ''} <Button variant="secondary" onClick={refresh}>Retry task</Button></p>}
       {!task && !error && <p className={s.message} role="status">Loading task…</p>}
-      <div className={s.heading}><div><h2>{task?.title ?? 'Task unavailable'}</h2><p className={s.muted}>Task ID: {taskId}</p></div><Button variant="secondary" onClick={refresh}>Refresh task</Button></div>
+      <div className={s.heading}><div><h2>{task?.title ?? 'Task unavailable'}</h2><p className={s.muted}>Task ID: {taskId}</p></div></div>
       {task && <>
         <div className={s.badges}><Priority value={task.priority} /><TaskStatusBadges task={task} />{task.needsAssignment && <Chip tone="warning">Needs assignment</Chip>}<AssignmentFlags task={task} /></div>
         {task.needsAssignment && <p className={s.error}>Operator exception: {task.lastAssignmentEndReason === 'REJECTED_AFTER_REASSIGNMENT'
@@ -137,9 +138,8 @@ function TaskOffers({ taskId, onLoaded }: { taskId: string; onLoaded?: (ringOffe
   const load = useCallback((signal: AbortSignal) => listTaskOffers({ taskId }, signal), [taskId]);
   const { data: offers, error, checkedAt, refresh } = useTaskPolling(load);
   useEffect(() => { if (offers) onLoaded?.(offers.some(offer => offer.dispatchScope !== 'MANUAL')); }, [offers, onLoaded]);
-  return <Card><CardHeader title="Dispatch offers" />
-    <div className={s.offerHeader}><span className={s.muted}>{checkedAt ? `Updated ${date(checkedAt.toISOString())}` : 'Waiting for backend'}</span><Button variant="secondary" onClick={refresh}>Refresh offers</Button></div>
-    {error && <p className={s.error} role="alert">{error}</p>}
+  return <Card><CardHeader title="Dispatch offers"><PageUpdatedAt updatedAt={error ? undefined : checkedAt?.toISOString()} /></CardHeader>
+    {error && <p className={s.error} role="alert">{error} <Button variant="secondary" onClick={refresh}>Retry offers</Button></p>}
     {!offers && !error && <p className={s.message} role="status">Loading offers…</p>}
     {offers?.length === 0 && <p className={s.message}>No Staff offers were sent for this Task.</p>}
     {!!offers?.length && <ol className={s.offerList}>{offers.map(offer => <li key={offer.offerId} className={s.offer}>

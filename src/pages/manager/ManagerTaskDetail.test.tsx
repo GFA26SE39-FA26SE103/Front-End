@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -73,10 +73,10 @@ it('hides old details when access is lost and can retry', async () => {
   });
   show();
   await screen.findByRole('heading', { name: 'Clear queue' }); denied = true;
-  await userEvent.click(screen.getByRole('button', { name: 'Refresh task' }));
+  fireEvent(document, new Event('visibilitychange'));
   expect(await screen.findByRole('alert')).toHaveTextContent('You do not have access to this task.');
   expect(screen.queryByRole('heading', { name: 'Clear queue' })).not.toBeInTheDocument();
-  denied = false; await userEvent.click(screen.getByRole('button', { name: 'Refresh task' }));
+  denied = false; await userEvent.click(screen.getByRole('button', { name: 'Retry task' }));
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Clear queue' })).toBeVisible());
 });
 

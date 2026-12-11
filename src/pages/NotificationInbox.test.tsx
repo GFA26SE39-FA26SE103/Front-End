@@ -25,7 +25,7 @@ function show(role: 'MANAGER' | 'OPERATOR' | 'ADMIN', query = '') {
     <Route path="/operator/tasks/:taskId" element={<p>Task detail destination</p>} />
     <Route path="/manager/tasks/:taskId" element={<p>Manager task destination</p>} />
     <Route path="/manager/incidents" element={<p>Manager incident destination</p>} />
-    <Route path="/manager/analytics" element={<p>Manager dashboard destination</p>} />
+    <Route path="/manager/dashboard" element={<p>Manager dashboard destination</p>} />
   </Routes></MemoryRouter>);
 }
 
@@ -131,7 +131,7 @@ describe('desktop notification inbox', () => {
       { ...note('sla-3', 'Old task alert', 'SLA_RESOLUTION_BREACH'), taskId: null, eventId: null }];
     show('MANAGER');
     expect(await screen.findByRole('link', { name: 'View incident: Incident overdue' })).toHaveAttribute('href', '/manager/incidents?incidentId=incident-1');
-    expect(screen.getByRole('link', { name: 'View dashboard: Old task alert' })).toHaveAttribute('href', '/manager/analytics');
+    expect(screen.getByRole('link', { name: 'View dashboard: Old task alert' })).toHaveAttribute('href', '/manager/dashboard');
     expect(screen.queryByRole('link', { name: /View schedule:/ })).not.toBeInTheDocument();
   });
 });

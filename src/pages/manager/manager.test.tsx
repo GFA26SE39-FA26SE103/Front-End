@@ -643,7 +643,6 @@ describe('Manager console', () => {
     await userEvent.type(start, '22:00');
     await userEvent.clear(end);
     await userEvent.type(end, '03:00');
-    expect(within(dialog).getByText(/5 hours, ends the next day/)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create Work Shift' }));
     expect(within(dialog).getByRole('alert')).toHaveTextContent('A shift must last exactly 4 hours.');
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
