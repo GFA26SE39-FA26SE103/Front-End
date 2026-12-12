@@ -79,8 +79,8 @@ export default function ResponsePolicies() {
   </AdminLayout>;
 }
 
-export function ResponsePolicyEditor({ ruleId, eventTypeId, onSaved, compact = false }: {
-  ruleId: string; eventTypeId?: string; onSaved?: () => void; compact?: boolean;
+export function ResponsePolicyEditor({ ruleId, eventTypeId, onBusyChange, compact = false }: {
+  ruleId: string; eventTypeId?: string; onBusyChange?: (busy: boolean) => void; compact?: boolean;
 }) {
   const [drafts, setDrafts] = useState<Record<PolicyPriority, Draft>>({ WARNING: emptyDraft(), CRITICAL: emptyDraft() });
   const [loadedRuleId, setLoadedRuleId] = useState<string | null>(null);
@@ -177,7 +177,7 @@ export function ResponsePolicyEditor({ ruleId, eventTypeId, onSaved, compact = f
       setError('Select an available task type before enabling critical task dispatch.');
       return;
     }
-    setBusy(priority);
+    setBusy(priority); onBusyChange?.(true);
     setError('');
     setNotice('');
     try {
@@ -200,13 +200,11 @@ export function ResponsePolicyEditor({ ruleId, eventTypeId, onSaved, compact = f
         [priority]: fromPolicy(saved),
       }));
       setNotice(`${priority === 'WARNING' ? 'Warning notification' : 'Critical task dispatch'} saved.`);
-      onSaved?.();
     } catch (reason) {
       setNeedsReload(true);
-      onSaved?.();
       setError(`${message(reason)} Reload saved state to confirm the current policy before saving again.`);
     }
-    finally { setBusy(null); }
+    finally { setBusy(null); onBusyChange?.(false); }
   }
 
   return <div className={`${s.page} ${compact ? s.compact : ''}`}>
@@ -225,7 +223,7 @@ export function ResponsePolicyEditor({ ruleId, eventTypeId, onSaved, compact = f
           return <Card className={`${s.policy} ${priority === 'WARNING' ? s.warning : s.critical}`} key={priority}>
             <fieldset aria-label={`${priority} policy`} disabled={Boolean(busy) || needsReload || !hasPolicy}>
               <div className={s.heading}>
-                <div><legend>{priority === 'WARNING' ? 'Warning response' : 'Critical response'}</legend><p>{priority === 'WARNING' ? 'Notify the Operator to monitor the condition. No task is created.' : 'Create one task of the type you select and offer it to eligible Staff with the required specialty.'}</p></div>
+                <div><legend>{priority === 'WARNING' ? 'Warning response' : 'Critical response'}</legend>{!compact && <p>{priority === 'WARNING' ? 'Notify the Operator to monitor the condition. No task is created.' : 'Create one task of the type you select and offer it to eligible Staff with the required specialty.'}</p>}</div>
                 {draft.policyId === null ? <Chip tone="neutral">Not configured</Chip>
                   : draft.issues.some(issue => !['CONFIGURATION_NOT_ACTIVE', 'RULE_DISABLED', 'POLICY_DISABLED', 'ACTION_DISABLED'].includes(issue)) ? <Chip tone="warning">Needs attention</Chip>
                     : !draft.policyEnabled ? <Chip tone="neutral">Disabled</Chip>
@@ -234,16 +232,18 @@ export function ResponsePolicyEditor({ ruleId, eventTypeId, onSaved, compact = f
                           : <Chip tone="success">{priority === 'WARNING' ? 'Notification ready' : 'Task dispatch ready'}</Chip>}
               </div>
 
-              <label className={s.toggle}><input type="checkbox" checked={draft.policyEnabled} onChange={(event) => update(priority, { policyEnabled: event.target.checked })} />{priority === 'WARNING' ? 'Enable warning notification' : 'Enable critical task dispatch'}</label>
+              <label className={s.toggle}><input type="checkbox" checked={draft.policyEnabled} onChange={(event) => update(priority, { policyEnabled: event.target.checked })} />{compact
+                ? priority === 'WARNING' ? 'Notify operators' : 'Create task'
+                : priority === 'WARNING' ? 'Enable warning notification' : 'Enable critical task dispatch'}</label>
               {priority === 'CRITICAL' && <div className={s.taskFields}>
               <div className={s.taskTypeField}>
-                <label htmlFor="response-task-type">Task type (required when enabled)</label>
-                <select id="response-task-type" required={draft.policyEnabled} disabled={taskPickerDisabled} value={draft.taskTypeCode} onChange={event => update(priority, { taskTypeCode: event.target.value })} aria-describedby="response-task-type-help">
+                <label htmlFor="response-task-type">{compact ? 'Task type' : 'Task type (required when enabled)'}</label>
+                <select id="response-task-type" required={draft.policyEnabled} disabled={taskPickerDisabled} value={draft.taskTypeCode} onChange={event => update(priority, { taskTypeCode: event.target.value })} aria-describedby={compact ? undefined : 'response-task-type-help'}>
                   <option value="">{taskTypesLoading ? 'Loading task types…' : 'Select a task type'}</option>
                   {draft.taskTypeCode && !availableTaskTypes.some(type => type.code === draft.taskTypeCode) && <option value={draft.taskTypeCode} disabled>{taskTypesLoading ? 'Loading…' : 'Saved, unavailable for this event'}</option>}
                   {availableTaskTypes.map(type => <option key={type.taskTypeId} value={type.code}>{type.name}</option>)}
                 </select>
-                <span id="response-task-type-help" className={s.help}>{availableTaskTypes.find(type => type.code === draft.taskTypeCode)?.description || 'Choose a task type for this event. It determines the required Staff specialty.'}</span>
+                {!compact && <span id="response-task-type-help" className={s.help}>{availableTaskTypes.find(type => type.code === draft.taskTypeCode)?.description || 'Choose a task type for this event. It determines the required Staff specialty.'}</span>}
                 {taskTypesError && <div className={s.catalogError} role="alert"><span>Could not load task types. {taskTypesError}</span><Button variant="secondary" onClick={() => { setTaskTypesLoading(true); setTaskTypesError(''); setCatalogReload(value => value + 1); }}>Retry task types</Button></div>}
                 {hasPolicy && !taskTypesLoading && !taskTypesError && availableTaskTypes.length === 0 && <span className={s.catalogError}>{resolvedEventId
                   ? 'No task types are available for this operational event.'
@@ -254,7 +254,7 @@ export function ResponsePolicyEditor({ ruleId, eventTypeId, onSaved, compact = f
               {issues.length > 0 && <ul className={`${s.issues} ${s.policyIssues}`}>{issues.map((issue) => <li key={issue}>{issueLabels[issue] ?? 'This policy needs administrator review.'}</li>)}</ul>}
               <div className={s.policyFooter}>
               <div className={s.actions}>
-                <Button disabled={working || (priority === 'CRITICAL' && draft.policyEnabled && taskPickerDisabled)} onClick={() => void save(priority)}>{working ? 'Saving…' : priority === 'WARNING' ? 'Save warning notification' : 'Save critical task dispatch'}</Button>
+                <Button disabled={working || (priority === 'CRITICAL' && draft.policyEnabled && taskPickerDisabled)} onClick={() => void save(priority)}>{working ? 'Saving…' : compact ? 'Save' : priority === 'WARNING' ? 'Save warning notification' : 'Save critical task dispatch'}</Button>
               </div>
               </div>
             </fieldset>

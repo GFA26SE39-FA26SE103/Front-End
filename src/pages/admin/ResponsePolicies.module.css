@@ -39,7 +39,13 @@
 .feedback p { margin: 0; }
 .success { background: var(--color-success-tint); color: var(--color-success-text); }
 .loading { color: var(--color-text-muted, #5f6b7a); }
-.compact .warning fieldset { grid-template-columns: minmax(0, 1fr); }
+.compact { padding-bottom: 0; gap: 12px; }
+.compact .policy { padding: 16px; }
+.compact .policy fieldset { gap: 12px; }
+.compact .warning fieldset { grid-template-columns: minmax(0, 1fr) auto; }
+.compact .warning .heading { grid-column: 1 / -1; flex-direction: row; }
+.compact .toggle { font-size: .875rem; }
+.compact .taskFields { padding-top: 0; border: 0; }
 .compact .heading, .compact .feedback { flex-wrap: wrap; }
 .compact > .help { margin: 0; }
 @media (max-width: 1200px) { .warning fieldset { grid-template-columns: minmax(0, 1fr) auto; } .warning .heading { grid-column: 1 / -1; } }

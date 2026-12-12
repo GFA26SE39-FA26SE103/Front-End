@@ -9,7 +9,6 @@ import { Button, Chip, type Tone } from '../components/ui';
 import { ApiError } from '../api/client';
 import { listFloors, listSupermarkets, listZones, type ZoneRecord } from '../api/floors';
 import { deleteMonitoring, getMonitoring, listMonitoringEventTypes, reviewMonitoring, saveMonitoring, setMonitoringActive, type MonitoringEventType, type MonitoringConfiguration, type MonitoringReview, type MonitoringRule } from '../api/monitoring';
-import { listResponsePolicies, type PolicyPriority, type ResponsePolicy } from '../api/responsePolicies';
 import { ResponsePolicyEditor } from './admin/ResponsePolicies';
 import s from './AiConfig.module.css';
 import { measurementMode, modeLabel } from './monitoringRuleMode';
@@ -23,7 +22,6 @@ type RuleInput = Omit<MonitoringRule, 'warningThreshold' | 'criticalThreshold' |
 type FloorGroup = { floorId: string; floorNumber: number; name: string; zones: ZoneRecord[] };
 // undefined = still loading, null = no configuration saved for the zone, 'error' = could not be loaded.
 type ConfigSummary = MonitoringConfiguration | null | 'error' | undefined;
-type PolicySummary = ResponsePolicy[] | 'error' | undefined;
 
 const inputRule = (r: MonitoringRule): RuleInput => ({ ...r, warningThreshold: String(r.warningThreshold), criticalThreshold: String(r.criticalThreshold), sustainSec: String(r.sustainSec), cooldownSec: String(r.cooldownSec),
   clearDurationSec: r.clearDurationSec == null ? '' : String(r.clearDurationSec),
@@ -109,26 +107,6 @@ function checkoutParameters(rule: Pick<MonitoringRule, 'parametersJson'>): Recor
   return {};
 }
 
-function responseLabel(summary: PolicySummary, level: PolicyPriority) {
-  if (summary === undefined) return 'Checking policy…';
-  if (summary === 'error') return 'Policy unavailable';
-  if (!summary.length) return 'SLA missing';
-  const policy = summary.find(item => item.eventPriority === level);
-  if (policy?.issues.includes('POLICY_DISABLED')) return 'SLA disabled';
-  if (!policy?.action) return 'Action missing';
-  if (!policy.isEnabled || !policy.action.isEnabled) return 'Action disabled';
-  if (policy.issues.some(issue => issue !== 'CONFIGURATION_NOT_ACTIVE' && issue !== 'RULE_DISABLED')) return 'Needs attention';
-  return level === 'WARNING'
-    ? (policy.action.targetRoleCode === 'MANAGER' ? 'Notify Managers' : 'Notify Operators')
-    : policy.action.title ? `Create task: ${policy.action.title}` : 'Create task';
-}
-
-function RuleResponses({ summary }: { summary: PolicySummary }) {
-  return <div className={s.ruleResponses}>
-    <span><strong>Warning</strong> · {responseLabel(summary, 'WARNING')}</span>
-    <span><strong>Critical</strong> · {responseLabel(summary, 'CRITICAL')}</span>
-  </div>;
-}
 function reviewMessages(review: MonitoringReview) {
   const messages = new Set<string>();
   const unmapped = !review.cameras.length && review.issues.some(issue => issue.code === 'CAMERA_NOT_READY');
@@ -252,9 +230,8 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
   const [name, setName] = useState('Zone monitoring');
   const [confidence, setConfidence] = useState('0.5');
   const [rules, setRules] = useState<RuleInput[]>([]);
+  const [policyBusy, setPolicyBusy] = useState(false);
   const [policyRuleId, setPolicyRuleId] = useState<string | null>(null);
-  const [policies, setPolicies] = useState<Record<string, PolicySummary>>({});
-  const [policyRevision, setPolicyRevision] = useState(0);
   const [review, setReview] = useState<MonitoringReview | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -271,8 +248,6 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
   const typeSelect = useRef<HTMLSelectElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const detailHeading = useRef<HTMLHeadingElement>(null);
-  const policyHeading = useRef<HTMLHeadingElement>(null);
-  const policyTrigger = useRef<HTMLButtonElement | null>(null);
   const closeEditor = () => { onOpen(false); requestAnimationFrame(() => detailHeading.current?.focus()); };
   useEffect(() => { if (editing && !loading) nameInput.current?.focus(); }, [editing, loading]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -287,25 +262,13 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
       try {
         const saved = await loadConfig(zoneId, controller.signal);
         if (controller.signal.aborted) return;
-        setConfig(saved); setPolicies({}); fillForm(saved); onChanged(saved);
+        setConfig(saved); fillForm(saved); onChanged(saved);
       } catch (e) { if (!controller.signal.aborted) { setLoadFailed(true); setError(message(e)); } }
       finally { if (!controller.signal.aborted) setLoading(false); }
     }
     void load();
     return () => controller.abort();
   }, [zoneId, reloadKey, onChanged]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    for (const { ruleId } of config?.rules ?? []) {
-      if (!ruleId) continue;
-      void listResponsePolicies(ruleId, controller.signal).then(
-        summary => { if (!controller.signal.aborted) setPolicies(all => ({ ...all, [ruleId]: summary })); },
-        () => { if (!controller.signal.aborted) setPolicies(all => ({ ...all, [ruleId]: 'error' })); },
-      );
-    }
-    return () => controller.abort();
-  }, [config, policyRevision]);
 
   const active = config?.status === 'ACTIVE';
   const showForm = editing && !active && !loadFailed;
@@ -331,16 +294,6 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
     return supported ? [{ value: type.eventTypeId, label: type.name, type }] : [];
   });
   const policyRule = !showForm && !loading && !loadFailed && config?.rules.find(rule => rule.ruleId === policyRuleId);
-  const refreshPolicies = () => { setPolicies({}); setPolicyRevision(value => value + 1); };
-  function openPolicy(ruleId: string, trigger: HTMLButtonElement) {
-    policyTrigger.current = trigger;
-    setPolicyRuleId(ruleId);
-    requestAnimationFrame(() => policyHeading.current?.focus());
-  }
-  function closePolicy() {
-    setPolicyRuleId(null);
-    requestAnimationFrame(() => policyTrigger.current?.focus());
-  }
   const touch = () => { setDirty(true); setReview(null); setNotice(''); setError(''); };
   const changeRule = (id: string, patch: Partial<RuleInput>) => { setRules(all => all.map(r => r.eventTypeId === id ? { ...r, ...patch } : r)); touch(); };
   const confirmRemoveRule = () => {
@@ -350,7 +303,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
     touch();
     requestAnimationFrame(() => typeSelect.current?.focus());
   };
-  const apply = (saved: MonitoringConfiguration) => { setConfig(saved); setPolicies({}); fillForm(saved); onChanged(saved); };
+  const apply = (saved: MonitoringConfiguration) => { setConfig(saved); fillForm(saved); onChanged(saved); };
   const { guardDiscard, confirmDialog } = useConfirm();
   const reloadSaved = () => guardDiscard(dirty, 'Your unsaved changes will be lost and the saved configuration will be reloaded.', () => {
     setLoading(true); setLoadFailed(false); setError(''); setNotice(''); setReview(null);
@@ -459,7 +412,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
     touch(); setRulesMissing(false);
   }
 
-  return <div className={policyRule ? s.zoneWithPolicy : undefined}>
+  return <div>
     {confirmDialog}
     <div className={s.column}>
     <button type="button" className={s.back} disabled={busy} onClick={() => guardDiscard(dirty, 'Your unsaved changes to this configuration will be lost.', onBack)}>‹ All zones</button>
@@ -488,7 +441,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
           {!active && needsThresholdUpdate && <p className={s.missingBox}>Edit and save valid Warning and Critical thresholds before activation.</p>}
           <h3 className={s.section}>Operational event rules</h3>
           {config.rules.length ? <div className={s.ruleTable} role="table" aria-label="Operational event rules">
-            <div role="row" className={s.ruleHeadRow}><span role="columnheader">Operational event type</span><span role="columnheader">Warning</span><span role="columnheader">Critical</span><span role="columnheader">Sustain</span><span role="columnheader">Cooldown</span><span role="columnheader">Rule setting</span><span role="columnheader">Response</span></div>
+            <div role="row" className={s.ruleHeadRow}><span role="columnheader">Operational event type</span><span role="columnheader">Warning</span><span role="columnheader">Critical</span><span role="columnheader">Sustain</span><span role="columnheader">Cooldown</span><span role="columnheader">Rule setting</span><span role="columnheader">Actions</span></div>
             {config.rules.map(r => <div role="row" key={r.eventTypeId} className={r.ruleId && policyRuleId === r.ruleId ? s.selectedRule : undefined}>
               <span role="cell"><strong>{ruleName(r, types)}</strong><small>{modeLabel(ruleMode(r, types))}</small></span>
               <span role="cell">{band(r.warningThreshold, r.warningExitThreshold, unitName(r.thresholdUnit))}</span>
@@ -497,10 +450,8 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
               <span role="cell">{r.cooldownSec}s</span>
               <span role="cell"><Chip tone={needsPeopleCount(r) ? 'warning' : r.enabled && active ? 'success' : 'neutral'}>{needsPeopleCount(r) ? 'Density-based trigger' : r.enabled ? active ? 'Enabled' : 'Enabled when active' : 'Disabled'}</Chip></span>
               <div role="cell">{r.ruleId && <>
-                <RuleResponses summary={policies[r.ruleId]} />
-                <button type="button" className={s.responsePolicyLink} disabled={busy} aria-expanded={policyRuleId === r.ruleId}
-                  aria-controls={policyRuleId === r.ruleId ? 'zone-response-policy' : undefined}
-                  aria-label={`Manage response policy for ${ruleName(r, types)}`} onClick={event => openPolicy(r.ruleId!, event.currentTarget)}>Manage policy</button>
+                <Button variant="secondary" disabled={busy} aria-haspopup="dialog"
+                  aria-label={`Manage response policy for ${ruleName(r, types)}`} onClick={() => setPolicyRuleId(r.ruleId!)}>Manage policy</Button>
               </>}</div>
             </div>)}
           </div> : <p className={s.missingBox}>This configuration has no operational event rules. Edit it and add at least one rule.</p>}
@@ -636,17 +587,11 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
       <div className={s.actions}><Button className={s.confirmDelete} disabled={busy} onClick={() => void removeConfiguration()}>{busy ? 'Deleting…' : 'Delete configuration'}</Button><Button variant="secondary" data-autofocus disabled={busy} onClick={() => { setDeleting(null); setError(''); }}>Cancel</Button></div>
     </Dialog>}
     </div>
-    {policyRule && policyRule.ruleId && <aside id="zone-response-policy" className={`${s.panel} ${s.policyPanel}`} aria-labelledby="zone-response-heading"
-      onKeyDown={event => { if (event.key === 'Escape') closePolicy(); }}>
-      <div className={s.head}>
-        <div><h2 ref={policyHeading} tabIndex={-1} id="zone-response-heading" className={s.title}>Response policy</h2>
-          <p className={s.sub}>{ruleName(policyRule, types)} · {zone.name}</p></div>
-        <Button variant="secondary" onClick={closePolicy}>Close</Button>
-      </div>
-      <ResponsePolicyEditor key={policyRule.ruleId} ruleId={policyRule.ruleId}
-        eventTypeId={policyRule.eventTypeId}
-        compact onSaved={refreshPolicies} />
-    </aside>}
+    {policyRule && policyRule.ruleId && <Dialog title="Response policy" className={s.policyDialog} busy={policyBusy} onClose={() => setPolicyRuleId(null)}>
+      <strong>{ruleName(policyRule, types)} · {zone.name}</strong>
+      <ResponsePolicyEditor key={policyRule.ruleId} ruleId={policyRule.ruleId} eventTypeId={policyRule.eventTypeId}
+        compact onBusyChange={setPolicyBusy} />
+    </Dialog>}
   </div>;
 }
 

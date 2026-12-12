@@ -1,3 +1,5 @@
+import { Pager } from '../../components/Pager';
+import { useTablePage } from '../../components/useTablePage';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { listStaffSpecialties, type StaffSpecialtyRecord } from '../../api/accounts';
@@ -27,6 +29,7 @@ export function TaskTypeList({ tabs }: { tabs: ReactNode }) {
   }, [attempt]);
 
   const visible = rows?.filter(row => `${row.code} ${row.name}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const { items, pager } = useTablePage(visible ?? []);
   const names = new Map(specialties.map(item => [item.specialtyId, item.name]));
   const draft = editor?.draft;
   const action = draft?.status === 'ACTIVE' ? 'Activate' : 'Deactivate';
@@ -48,7 +51,7 @@ export function TaskTypeList({ tabs }: { tabs: ReactNode }) {
     try {
       const saved = await saveTaskType(editor.id, { ...draft, name: draft.name.trim(), description: draft.description?.trim() || null });
       setRows(current => current?.filter(row => row.taskTypeId !== saved.taskTypeId).concat(saved).sort((a, b) => a.name.localeCompare(b.name)));
-      if (!editor.id) setQuery('');
+      if (!editor.id) { setQuery(''); pager.onChange(1); }
       close();
     } catch (cause) { setError(problem(cause)); }
     finally { setBusy(false); }
@@ -58,7 +61,7 @@ export function TaskTypeList({ tabs }: { tabs: ReactNode }) {
     <div className={s.toolbar}>
       {tabs}
       <div className={s.actions}>
-        <SearchBox value={query} onChange={setQuery} placeholder="Search code or name" width={190} />
+        <SearchBox value={query} onChange={value => { setQuery(value); pager.onChange(1); }} placeholder="Search code or name" width={190} />
         <Button disabled={!rows || busy} onClick={() => open()}>Add task type</Button>
       </div>
     </div>
@@ -68,7 +71,7 @@ export function TaskTypeList({ tabs }: { tabs: ReactNode }) {
     {rows && <div className={s.tableWrap}>
       <table className={s.table} aria-label="Task types">
         <thead><tr><th>Type</th><th>Specialty</th><th>SLA policy</th><th className={s.status}>Status</th><th>Action</th></tr></thead>
-        <tbody>{visible?.map(row => {
+        <tbody>{items.map(row => {
           const active = row.status === 'ACTIVE';
           const label = active ? 'Deactivate' : 'Activate';
           return <tr key={row.taskTypeId}>
@@ -85,6 +88,7 @@ export function TaskTypeList({ tabs }: { tabs: ReactNode }) {
       </table>
       {!visible?.length && <p className={s.muted}>No task types found.</p>}
     </div>}
+    <Pager label="Task type" {...pager} />
     {editor && draft && <Dialog busy={busy} onClose={close} title={editor.toggle ? `${action} task type` : editor.id ? 'Edit task type' : 'Add task type'}>
       <form className={s.form} onSubmit={event => { event.preventDefault(); void save(); }}>
         {editor.toggle ? <p>{action} <strong>{draft.name}</strong>? Existing tasks will be kept.</p> : <>

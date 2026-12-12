@@ -114,31 +114,30 @@ describe('API-backed monitoring configuration', () => {
     });
   });
 
-  it('refreshes the response beside its rule without duplicating it in review', async () => {
+  it('edits responses in a dialog without duplicating them in the table or review', async () => {
     config = savedConfig();
     show();
 
     await screen.findByRole('table', { name: 'Operational event rules' }, { timeout: 3000 });
     expect(screen.getByText('Enabled when active')).toBeInTheDocument();
-    await screen.findByText(/Notify Operators/);
-    expect(screen.getByText(/Action missing/)).toBeInTheDocument();
+    expect(screen.queryByText(/Notify Operators/)).toBeNull();
     const manage = screen.getByRole('button', { name: 'Manage response policy for Long Queue' });
     fireEvent.click(manage);
-    const panel = screen.getByRole('complementary', { name: 'Response policy' });
+    const panel = screen.getByRole('dialog', { name: 'Response policy' });
     expect(panel).toHaveTextContent('Actual queue zone');
     expect(screen.getByRole('table', { name: 'Operational event rules' })).toBeVisible();
-    const taskType = await within(panel).findByLabelText('Task type (required when enabled)');
+    const taskType = await within(panel).findByLabelText('Task type');
     await waitFor(() => expect(taskType).toBeEnabled());
-    fireEvent.click(within(panel).getByLabelText('Enable critical task dispatch'));
+    fireEvent.click(within(panel).getByLabelText('Create task'));
     fireEvent.change(taskType, { target: { value: 'TT-01' } });
-    fireEvent.click(within(panel).getByRole('button', { name: 'Save critical task dispatch' }));
+    fireEvent.click(within(within(panel).getByRole('group', { name: 'CRITICAL policy' })).getByRole('button', { name: 'Save' }));
     await within(panel).findByText('Critical task dispatch saved.');
     expect(writes).toContainEqual(expect.objectContaining({ method: 'PUT', path: '/api/monitoring-rules/rule-1/response-policies/CRITICAL' }));
-    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
-    expect(screen.queryByRole('complementary', { name: 'Response policy' })).not.toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close dialog' }));
+    expect(screen.queryByRole('dialog', { name: 'Response policy' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Review & activate' }));
     const review = await screen.findByRole('region', { name: 'Review & activate' });
-    expect(await within(screen.getByRole('table')).findByText(/Create task/)).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).queryByText(/Create task/)).toBeNull();
     expect(within(review).queryByText(/Create task/)).toBeNull();
   });
 

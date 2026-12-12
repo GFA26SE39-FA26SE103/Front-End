@@ -108,7 +108,7 @@ describe('Cameras registration', () => {
     });
     const user = userEvent.setup();
     render(<MemoryRouter><Cameras /></MemoryRouter>);
-    await screen.findByText('No camera matches “”.');
+    await screen.findByText('No cameras registered yet.');
     await user.click(screen.getByRole('button', { name: 'Add camera' }));
     await user.selectOptions(screen.getByLabelText('Camera source'), 'RECORDED');
     expect(screen.queryByLabelText('Stream URL')).not.toBeInTheDocument();
@@ -152,7 +152,7 @@ describe('Cameras registration', () => {
     });
     const user = userEvent.setup();
     render(<MemoryRouter><Cameras /></MemoryRouter>);
-    await screen.findByText('No camera matches “”.');
+    await screen.findByText('No cameras registered yet.');
 
     await user.click(screen.getByRole('button', { name: 'Add camera' }));
     await user.type(screen.getByLabelText('Camera code'), 'CAM-PHONE');
@@ -190,7 +190,7 @@ describe('Cameras registration', () => {
     });
     const user = userEvent.setup();
     render(<MemoryRouter><Cameras /></MemoryRouter>);
-    await screen.findByText('No camera matches “”.');
+    await screen.findByText('No cameras registered yet.');
 
     await user.click(screen.getByRole('button', { name: 'Add camera' }));
     await user.type(screen.getByLabelText('Camera code'), 'CAM-PHONE');
@@ -213,7 +213,7 @@ describe('Cameras registration', () => {
     });
     const user = userEvent.setup();
     render(<MemoryRouter><Cameras /></MemoryRouter>);
-    await screen.findByText('No camera matches “”.');
+    await screen.findByText('No cameras registered yet.');
 
     await user.click(screen.getByRole('button', { name: 'Add camera' }));
     await user.type(screen.getByLabelText('Camera code'), 'CAM-PHONE');
@@ -332,7 +332,7 @@ describe('Cameras registration', () => {
     const first = await screen.findByRole('row', { name: /Camera 02/ });
     expect(first).toHaveTextContent('F1 · Snack Aisle');
     expect(first).not.toHaveTextContent('D1-SNACKS');
-    expect(screen.getByText('1–10 of 12')).toBeInTheDocument();
+    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
     expect(screen.queryByRole('row', { name: /Camera 01/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getAllByRole('row').slice(1).map(row => row.textContent)).toEqual([expect.stringContaining('Camera 12'), expect.stringContaining('Camera 01')]);

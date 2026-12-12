@@ -41,13 +41,13 @@ describe('System health', () => {
     const timer = vi.spyOn(window, 'setInterval');
     render(<MemoryRouter><SystemHealth /></MemoryRouter>);
     const table = await screen.findByRole('table', { name: 'Camera health' });
-    expect(within(table).getByText('CAM-01')).toBeInTheDocument();
+    expect(within(table).getByRole('link')).toHaveAttribute('href', '/admin/cameras?cameraId=camera-1');
     expect(within(table).getByText('Offline')).toBeInTheDocument();
     expect(within(table).getByText('Not ready')).toBeInTheDocument();
     expect(within(table).getByText('Investigate camera connectivity.')).toBeInTheDocument();
     expect(within(table).queryByText(/Processing:/)).not.toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Camera status' })).getByText('Needs attention')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Unresolved camera health alerts' })).toBeInTheDocument();
+    expect(screen.getByText(/Unresolved camera alerts/)).toBeInTheDocument();
     expect(screen.queryByText('AI PROCESSING')).not.toBeInTheDocument();
     expect(screen.queryByText('MOBILE SYNC')).not.toBeInTheDocument();
     expect(calls).toEqual([{ path: '/api/setup/overview', method: 'GET' }]);
@@ -61,7 +61,7 @@ describe('System health', () => {
     render(<MemoryRouter><SystemHealth /></MemoryRouter>);
     const table = await screen.findByRole('table', { name: 'Camera health' });
     expect(within(table).getByText(processingAvailability === 'UNAVAILABLE'
-      ? 'Visual health checks are unavailable.' : 'Visual health checks have not completed yet.')).toBeInTheDocument();
+      ? 'AI image check unavailable' : 'Awaiting image check')).toBeInTheDocument();
     expect(within(table).queryByText(/Processing:|No current issues/)).not.toBeInTheDocument();
   });
 
@@ -77,6 +77,6 @@ describe('System health', () => {
       { path: '/api/cameras/camera-1/health/check', method: 'POST' },
       { path: '/api/setup/overview', method: 'GET' },
     ]);
-    expect(screen.queryByRole('heading', { name: 'Unresolved camera health alerts' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Unresolved camera alerts/)).not.toBeInTheDocument();
   });
 });

@@ -434,10 +434,10 @@ export default function Cameras() {
                 </button>
               );
             })}
-            {visible.length === 0 && <p className={s.empty}>{statusFilter !== 'all' || floorFilter !== 'all' ? 'No cameras match the selected filters.' : `No camera matches “${query}”.`}</p>}
+            {visible.length === 0 && <p className={s.empty}>{!cameras.length ? 'No cameras registered yet.' : query.trim() ? `No camera matches “${query.trim()}”.` : 'No cameras match the selected filters.'}</p>}
           </div>
         )}
-        {!loading && !loadError && <Pager label="Camera" page={page} pageSize={PAGE_SIZE} total={visible.length} onChange={setChosenPage} />}
+        {!loading && !loadError && <Pager showRange={false} label="Camera" page={page} pageSize={PAGE_SIZE} total={visible.length} onChange={setChosenPage} />}
       </Card>
 
       {camera && (

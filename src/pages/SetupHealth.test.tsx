@@ -66,6 +66,23 @@ describe('MF-01 setup dashboard', () => {
       .toHaveAttribute('href', '/admin/system-health');
   });
 
+  it('sorts active configurations first, pages zones and resets the page on filtering', async () => {
+    const zone = data.floors[0].zones[0];
+    data.floors[0].zones = Array.from({ length: 11 }, (_, i) => ({
+      ...zone, zoneId: `zone-test-${i}`, name: `Zone ${i}`, setupReady: i === 10,
+      configuration: { ...zone.configuration!, status: i >= 9 ? 'ACTIVE' : 'DRAFT' },
+    }));
+    show();
+    const table = await screen.findByRole('table', { name: 'Zone monitoring configurations' });
+    expect(within(table).getAllByRole('row')[1]).toHaveTextContent('Zone 9');
+    expect(within(table).getAllByRole('row')[2]).toHaveTextContent('Zone 10');
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('Page 2 of 2')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Configuration status'), { target: { value: 'ACTIVE' } });
+    expect(screen.getByText('Page 1 of 1')).toBeVisible();
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+  });
+
   it('filters zones by floor, search and missing setup', async () => {
     show(); await screen.findByText('Checkout queue');
     fireEvent.change(screen.getByLabelText('Filter dashboard by floor'), { target: { value: 'floor-2' } });
@@ -74,7 +91,7 @@ describe('MF-01 setup dashboard', () => {
     fireEvent.change(screen.getByLabelText('Search zones'), { target: { value: 'Queue monitoring' } });
     expect(screen.getByText('Checkout queue')).toBeInTheDocument(); expect(screen.queryByText('Fresh food zone')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Search zones'), { target: { value: '' } });
-    fireEvent.click(screen.getByLabelText('Needs attention only'));
+    fireEvent.change(screen.getByLabelText('Configuration status'), { target: { value: 'Not configured' } });
     expect(screen.queryByText('Checkout queue')).not.toBeInTheDocument(); expect(screen.getByText('Fresh food zone')).toBeInTheDocument();
     fireEvent.click(screen.getByText('1 missing requirement')); expect(screen.getByText('Add incident rules.')).toBeInTheDocument();
   });

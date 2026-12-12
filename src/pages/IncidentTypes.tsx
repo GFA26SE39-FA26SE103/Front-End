@@ -1,3 +1,5 @@
+import { Pager } from '../components/Pager';
+import { useTablePage } from '../components/useTablePage';
 import { displayStatus } from '../displayStatus';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -165,9 +167,11 @@ export default function IncidentTypes() {
   const policies = staff?.policies ?? [];
   const loadError = cameraEvents ? eventLoadError : staffLoadError;
   const visible = (types ?? []).filter(type => `${type.code} ${type.name}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const { items, pager } = useTablePage(visible ?? []);
   const chosen = types?.find(type => typeId(type) === selected);
   function switchCategory(next: Category) {
     if (next === category || busy) return;
+    pager.onChange(1);
     setCategory(next);
     setSelected(undefined);
     setQuery('');
@@ -288,7 +292,7 @@ export default function IncidentTypes() {
       <div className={s.toolbar}>
         {tabs}
         <div className={s.actions}>
-          <SearchBox value={query} onChange={setQuery} placeholder="Search code or name" width={190} />
+          <SearchBox value={query} onChange={value => { setQuery(value); pager.onChange(1); }} placeholder="Search code or name" width={190} />
           <Button disabled={busy || !types} onClick={() => openEditor()}>
             {cameraEvents ? 'Add operational event type' : 'Add incident type'}
           </Button>
@@ -303,7 +307,7 @@ export default function IncidentTypes() {
             <th scope="col" className={s.status}>Status</th>
             <th scope="col" className={s.action}>Action</th>
           </tr></thead>
-          <tbody>{visible.map(type => {
+          <tbody>{items.map(type => {
             const isEvent = 'eventTypeId' in type;
             const active = type.status === 'ACTIVE';
             return <tr key={typeId(type)} aria-busy={updatingType === typeId(type)}>
@@ -329,6 +333,7 @@ export default function IncidentTypes() {
           })}</tbody>
         </table>
       </div>
+      <Pager label={cameraEvents ? 'Event type' : 'Incident type'} {...pager} />
       {types && !visible.length && <p className={s.muted}>{query.trim() ? 'No types match this search.' : 'No types in this category.'}</p>}
     </Card>
     {chosen && <Card className={s.drawer}>

@@ -1,3 +1,5 @@
+import { Pager } from '../components/Pager';
+import { useTablePage } from '../components/useTablePage';
 import { displayStatus } from '../displayStatus';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -22,7 +24,7 @@ export default function SetupHealth() {
   const [error, setError] = useState('');
   const [floorId, setFloorId] = useState('');
   const [query, setQuery] = useState('');
-  const [attentionOnly, setAttentionOnly] = useState(false);
+  const [status, setStatus] = useState('');
 
   useEffect(() => {
     let controller: AbortController | null = null;
@@ -48,7 +50,16 @@ export default function SetupHealth() {
   const normalized = query.trim().toLowerCase();
   const match = (value: string) => value.toLowerCase().includes(normalized);
   const floors = data?.floors.filter(f => !floorId || f.floorId === floorId) ?? [];
-  const zones = floors.flatMap(f => f.zones.filter(z => (!attentionOnly || !z.setupReady) && (!normalized || match(z.code + ' ' + z.name + ' ' + (z.configuration?.name ?? '') + ' ' + f.name))).map(zone => ({ floor: f, zone })));
+  const allZones = (data?.floors ?? []).flatMap(f => f.zones);
+  const configStatus = (zone: SetupZone) => zone.configuration?.status ?? 'Not configured';
+  const statuses = [...new Set(['ACTIVE', 'DRAFT', ...allZones.map(configStatus), 'Not configured'])];
+  const rank = (zone: SetupZone) => (configStatus(zone) === 'ACTIVE' ? 0 : 2) + Number(zone.setupReady);
+  const zones = floors.flatMap(floor => floor.zones.map(zone => ({ floor, zone })))
+    .filter(({ zone, floor }) => (!status || configStatus(zone) === status) &&
+      (!normalized || match([zone.code, zone.name, zone.configuration?.name, floor.name].join(' '))))
+    .sort((a, b) => rank(a.zone) - rank(b.zone) || a.floor.floorNumber - b.floor.floorNumber ||
+      a.zone.name.localeCompare(b.zone.name, 'en', { numeric: true }));
+  const { items, pager } = useTablePage(zones);
   return <AdminLayout title="Store setup overview">
     <div className={s.page}>
       {error && <div className={s.alert} role="alert">{error}{data && <p>Showing the last successful snapshot. Status may have changed.</p>}<Button variant="secondary" disabled={refreshing} onClick={() => setRefreshKey(k => k + 1)}>Retry loading setup</Button></div>}
@@ -72,22 +83,26 @@ export default function SetupHealth() {
           })}</div>
         </section>
         <div className={s.filters}>
-          <label>Floor<select aria-label="Filter dashboard by floor" value={floorId} onChange={e => setFloorId(e.target.value)}><option value="">All floors</option>{data.floors.map(f => <option key={f.floorId} value={f.floorId}>Floor {f.floorNumber} · {f.name}</option>)}</select></label>
-          <label className={s.search}>Search<input aria-label="Search zones" value={query} onChange={e => setQuery(e.target.value)} placeholder="Zone or configuration" /></label>
-          <label className={s.check}><input type="checkbox" checked={attentionOnly} onChange={e => setAttentionOnly(e.target.checked)} />Needs attention only</label>
+          <label>Floor<select aria-label="Filter dashboard by floor" value={floorId} onChange={e => { setFloorId(e.target.value); pager.onChange(1); }}><option value="">All floors</option>{data.floors.map(f => <option key={f.floorId} value={f.floorId}>Floor {f.floorNumber} · {f.name}</option>)}</select></label>
+          <label className={s.search}>Search<input aria-label="Search zones" value={query} onChange={e => { setQuery(e.target.value); pager.onChange(1); }} placeholder="Zone or configuration" /></label>
+          <label>Status<select aria-label="Configuration status" value={status} onChange={e => { setStatus(e.target.value); pager.onChange(1); }}>
+            <option value="">All statuses</option>
+            {statuses.map(value => <option key={value} value={value}>{displayStatus(value)}</option>)}
+          </select></label>
         </div>
         <section className={s.panel}>
           <div className={s.head}><div><h2>Zone monitoring configurations</h2></div><Link className={s.linkButton} to="/admin/ai-config">Open monitoring rules</Link></div>
           {!data.floors.length ? <p className={s.empty}>No floors yet. <Link to="/admin/store-layout">Open Store layout</Link> to begin floor and zone setup.</p> : !zones.length ? <p className={s.empty}>No zones match these filters.{!data.totals.zoneCount && <> <Link to="/admin/store-layout">Add zones in Store layout</Link>.</>}</p> :
             <div className={s.tableWrap}><table aria-label="Zone monitoring configurations"><thead><tr><th>Floor / Zone</th><th>Configuration</th><th>Status</th><th>Readiness</th><th>Actions</th></tr></thead><tbody>
-              {zones.map(({ floor, zone }) => <tr key={zone.zoneId}>
+              {items.map(({ floor, zone }) => <tr key={zone.zoneId}>
                 <td><span className={s.muted}>Floor {floor.floorNumber} · {floor.name}</span><strong>{zone.name}</strong></td>
-                <td><strong>{zone.configuration?.name ?? 'Not configured'}</strong><span className={s.muted}>{zone.configuration ? zone.configuration.ruleCount + ' rules · ' + (zone.configuration.status === 'ACTIVE' ? zone.configuration.enabledRuleCount : 0) + ' active' : 'No saved monitoring rules'}</span></td>
+                <td><strong>{zone.configuration?.name ?? 'Not configured'}</strong></td>
                 <td><Chip tone={tone(zone.configuration?.status ?? '')}>{displayStatus(zone.configuration?.status ?? 'Not configured')}</Chip></td>
                 <td><strong className={zone.setupReady ? s.ready : s.needs}>{zone.setupReady ? (zone.canActivate ? 'Ready for review' : 'Setup valid') : 'Needs setup'}</strong><Requirements zone={zone} /></td>
                 <td><div className={s.rowActions}><Link className={s.linkButton} to={aiLink(zone.zoneId)}>{zone.canActivate ? 'Review configuration' : zone.configuration ? 'View configuration' : 'Configure monitoring'}</Link><Link className={s.linkButton} to={layoutLink(floor.floorId, zone.zoneId)}>Configure zone layout</Link></div></td>
               </tr>)}
             </tbody></table></div>}
+          <Pager label="Zone monitoring" {...pager} />
           {floors.filter(f => !f.hasMap || !f.zones.length).map(f => <p className={s.layoutIssue} key={f.floorId}>Floor {f.floorNumber} · {f.name}: {!f.hasMap ? 'floor map missing' : 'map saved'}{!f.zones.length ? ' · no zones' : ''}. <Link to={layoutLink(f.floorId)}>Complete layout</Link></p>)}
         </section>
       </>}
@@ -96,12 +111,15 @@ export default function SetupHealth() {
 }
 
 function Stat({ label, value, to }: { label: string; value: string; to?: string }) {
-  return <section className={s.stat} aria-label={label}><p>{label}</p><strong>{to ? <Link className={s.statusLink} to={to}>{value}</Link> : value}</strong></section>;
+  return <section className={s.stat} aria-label={label}><p>{label}</p><strong className={to ? s.health : undefined} data-status={to ? value : undefined}>{to ? <Link className={s.statusLink} to={to}>{value}</Link> : value}</strong></section>;
 }
 function Requirements({ zone }: { zone: SetupZone }) {
   const cameraIssues = zone.setupReady ? [] : zone.cameras.flatMap(c => c.issues.map(i => ({ code: c.cameraId + i.code, message: c.code + ': ' + i.message })));
   const issues = [...zone.issues, ...cameraIssues];
-  return <>{issues.length > 0 && <details className={s.requirements}><summary>{issues.length} missing {issues.length === 1 ? 'requirement' : 'requirements'}</summary><ul>{issues.map((i, n) => <li key={i.code + n}>{i.message}</li>)}</ul></details>}
-    {!!zone.warnings.length && <details className={s.requirements}><summary>Setup notes</summary><ul>{zone.warnings.map(w => <li key={w}>{w}</li>)}</ul></details>}</>;
+  if (!issues.length && !zone.warnings.length) return null;
+  return <details className={s.requirements}>
+    <summary>{issues.length ? `${issues.length} missing requirement${issues.length === 1 ? '' : 's'}` : 'Details'}</summary>
+    <ul>{issues.map((i, n) => <li key={i.code + n}>{i.message}</li>)}
+      {zone.warnings.map(w => <li key={w}>{w}</li>)}</ul>
+  </details>;
 }
-

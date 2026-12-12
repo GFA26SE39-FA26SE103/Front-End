@@ -78,6 +78,32 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+it('pages each catalogue independently and resets to the first page on search', async () => {
+  const ids = Array.from({ length: 11 }, (_, index) => String(index + 1).padStart(2, '0'));
+  vi.mocked(listIncidentTypes).mockResolvedValue(ids.map(id => ({ ...staffType, incidentTypeId: id, name: `Incident ${id}` })));
+  vi.stubGlobal('fetch', async (request: RequestInfo | URL) => {
+    const path = endpoint(request);
+    if (path === eventPath) return Response.json(ids.map(id => ({ ...eventType, eventTypeId: id, name: `Event ${id}` })));
+    if (path === '/api/task-types') return Response.json(ids.map(id => ({
+      taskTypeId: id, code: id, name: `Task ${id}`, status: 'ACTIVE',
+    })));
+    return Response.json([]);
+  });
+  render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
+  for (const [tab, label] of [['Operational event types', 'Event'], ['Staff incident types', 'Incident'], ['Task types', 'Task']]) {
+    fireEvent.click(screen.getByRole('tab', { name: tab }));
+    await screen.findByText(`${label} 01`);
+    expect(screen.getByText('Page 1 of 2')).toBeVisible();
+    expect(screen.queryByText(`${label} 11`)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText(`${label} 11`)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+  }
+  fireEvent.change(screen.getByPlaceholderText('Search code or name'), { target: { value: 'Task 02' } });
+  expect(screen.getByText('Page 1 of 1')).toBeVisible();
+  expect(screen.getByText('Task 02')).toBeVisible();
+});
+
 it('creates a manual task type with one specialty and soft-deactivates it', async () => {
   const writes: RequestInit[] = [];
   fetchEventApi.mockImplementation(async (url, init) => {

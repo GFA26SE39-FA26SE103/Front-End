@@ -19,11 +19,17 @@
 .step p { font-size: 12px; line-height: 1.6; color: var(--color-text-muted); margin: 10px 0 14px; }
 .open { color: var(--color-primary); font-size: 12px; font-weight: 600; margin-top: auto; }
 .scope { margin: 18px 0 0; font-size: 12px; color: var(--color-text-muted); line-height: 1.6; }
-.filters { display: flex; align-items: flex-end; gap: 18px; }
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 18px; }
 .filters label { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
 .filters select, .filters input:not([type=checkbox]) { padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text); font: inherit; }
 .search { flex: 1; }
-.filters .check { flex-direction: row; align-items: center; padding-bottom: 10px; gap: 8px; }
+.stat .health[data-status="Healthy"] { color: var(--color-success-text); }
+.stat .health[data-status="Needs attention"] { color: var(--color-warning); }
+.stat .health[data-status="Not configured"] { color: var(--color-text-muted); }
+.cameraLink { color: var(--color-primary); font-weight: 600; }
+.events summary { cursor: pointer; font-weight: 600; }
+.tableWrap .issues { margin: 0; font-size: inherit; }
+.tableWrap .issues:has(> li:only-child) { list-style: none; padding: 0; }
 .tableWrap { width: 100%; overflow-x: auto; margin-top: 20px; }
 .tableWrap table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
 .tableWrap th { padding: 12px; color: var(--color-text-muted); font-size: 11px; font-weight: 600; background: var(--color-surface-2); white-space: nowrap; }
@@ -37,7 +43,7 @@
 .requirements { font-size: 11px; margin-top: 8px; max-width: 350px; }
 .requirements summary { color: var(--color-primary); cursor: pointer; }
 .requirements ul, .issues { padding-left: 16px; margin: 8px 0 0; font-size: 11px; line-height: 1.7; }
-.rowActions { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.rowActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .rowActions a:not(.linkButton), .empty a, .layoutIssue a, .events a { color: var(--color-primary); }
 .linkButton { display: inline-flex; justify-content: center; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text); font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .linkButton:hover { border-color: var(--color-primary); color: var(--color-primary); }
