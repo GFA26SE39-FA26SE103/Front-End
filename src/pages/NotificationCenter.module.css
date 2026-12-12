@@ -8,7 +8,7 @@
 .maskedKey { display: flex; align-items: center; height: 38px; padding: 0 10px; background: var(--color-surface-2); border: 1px solid var(--color-border); border-radius: 8px; font-weight: 400; }
 .aiKey button { min-height: 38px; }
 .modelPicker { position: relative; min-width: 0; }
-.modelList { position: absolute; z-index: 5; left: 0; right: 0; bottom: 44px; max-height: min(240px, 36vh); overflow: auto; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); box-shadow: var(--shadow-card); }
+.modelList { position: absolute; z-index: 5; left: 0; right: 0; bottom: 44px; max-height: min(280px, 40vh); overflow: auto; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); box-shadow: var(--shadow-card); }
 .modelList > div { padding: 10px; overflow-wrap: anywhere; font-weight: 400; }
 .modelList [role="option"] { cursor: pointer; }
 .modelList [role="option"]:hover, .modelList [aria-selected="true"] { background: var(--color-surface-2); color: var(--color-primary); }

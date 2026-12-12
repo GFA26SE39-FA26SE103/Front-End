@@ -5,10 +5,9 @@ import { Button, Card, CardHeader } from '../components/ui';
 import s from './NotificationCenter.module.css';
 
 // Exact IDs keep specialist variants and dated snapshots out of the picker.
-// Earlier general-purpose models fill gaps for keys with narrower access.
 const preferredModels = [
-  'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6-luna',
-  'gpt-5.4-mini', 'gpt-5-mini', 'gpt-4.1-mini', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4o',
+  'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna',
+  'gpt-5-mini', 'gpt-4.1-mini', 'gpt-4o-mini',
 ];
 
 export default function RecommendationSettingsCard() {
@@ -44,7 +43,7 @@ function SettingsForm({ initial }: { initial: RecommendationSettings }) {
   const [loading, setLoading] = useState(false);
   const [requested, setRequested] = useState(false);
   const [retry, setRetry] = useState(0);
-  const models = preferredModels.filter(m => catalog.includes(m)).slice(0, 4);
+  const models = preferredModels.filter(m => catalog.includes(m));
   const current = saved.model ?? saved.defaultModel;
   const dirty = model !== saved.model || keyMode !== 'keep';
   const hasKey = keyMode === 'replace' ? Boolean(key.trim()) :

@@ -52,22 +52,33 @@ describe('AI recommendation settings', () => {
     expect(model).toHaveValue('gpt-6.2-sol');
   });
 
-  it('suggests up to four general models for the key without changing a saved model outside the shortlist', async () => {
+  it('suggests the seven supported models in order without changing a saved model outside the shortlist', async () => {
     vi.mocked(loadAiSettings).mockResolvedValue({ ...ai, model: 'gpt-5.1' });
     vi.mocked(loadTextModels).mockResolvedValueOnce([
       'gpt-6.2-sol-healthcare', 'gpt-6.3-astra-healthcare', 'gpt-6.1-terra-2026-01-01',
-      'gpt-4.1-mini', 'gpt-5-mini', 'gpt-6-luna', 'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra',
+      'gpt-4o-mini', 'gpt-4o', 'gpt-5.4-mini', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-5-mini', 'gpt-6-luna', 'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra',
     ]);
     render(<RecommendationSettingsCard />);
     const model = await screen.findByLabelText('Model');
     expect(model).toHaveValue('gpt-5.1');
     await userEvent.click(model);
     expect((await screen.findAllByRole('option')).map(o => o.textContent)).toEqual([
-      'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6-luna',
+      'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna',
+      'gpt-5-mini', 'gpt-4.1-mini', 'gpt-4o-mini',
     ]);
     await userEvent.keyboard('{Escape}');
     expect(model).toHaveValue('gpt-5.1');
     expect(screen.getByText('Save AI settings')).toBeDisabled();
+  });
+
+  it('only suggests models accessible to the key, including older generations', async () => {
+    vi.mocked(loadAiSettings).mockResolvedValue(ai);
+    vi.mocked(loadTextModels).mockResolvedValueOnce(['gpt-4o-mini', 'gpt-6.2-sol', 'gpt-5-mini', 'gpt-5-mini']);
+    render(<RecommendationSettingsCard />);
+    await userEvent.click(await screen.findByLabelText('Model'));
+    expect((await screen.findAllByRole('option')).map(o => o.textContent)).toEqual([
+      'gpt-6.2-sol', 'gpt-5-mini', 'gpt-4o-mini',
+    ]);
   });
 
   it('retains the current selection if OpenAI is unavailable', async () => {
