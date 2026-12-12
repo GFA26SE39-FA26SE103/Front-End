@@ -29,13 +29,55 @@ describe('Audit log inspector', () => {
     render(<MemoryRouter><AuditLog /></MemoryRouter>);
     const details = await screen.findByLabelText('Event details');
     expect(within(details).getByText('Incident dismissed')).toBeInTheDocument();
+    expect(within(details).getByText('Incident · #B6F0C9A2')).toBeVisible();
     expect(within(details).getByText('Duplicate report')).toBeInTheDocument();
-    expect(within(details).getByText('IN_PROGRESS')).toBeInTheDocument();
-    expect(within(details).getByText('DISMISSED')).toBeInTheDocument();
+    expect(within(details).getByText('In progress')).toBeInTheDocument();
+    expect(within(details).getByText('Dismissed')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('row', { name: /Notification settings changed/ }));
-    expect(within(screen.getByLabelText('Event details')).getByText('push_enabled')).toBeInTheDocument();
+    expect(within(screen.getByLabelText('Event details')).getByText('Push notifications')).toBeInTheDocument();
     expect(listAuditLogs).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 50, from: expect.any(String), to: expect.any(String) }), expect.any(AbortSignal));
     expect(screen.queryByText('Operator Linh')).not.toBeInTheDocument();
+  });
+
+  it('distinguishes a decision from an export and omits unchanged reviewer IDs', async () => {
+    vi.mocked(listAuditLogs).mockResolvedValueOnce({ items: [
+      { ...dismissed, action: 'RECOMMENDATION_DECISION', entityType: 'Recommendation',
+        oldValuesJson: '{"status":"DEFERRED","reviewedByUserId":"u1"}',
+        newValuesJson: '{"status":"DISMISSED","reviewedByUserId":"u1","entityName":"Check queue","zoneName":"Snack Aisle"}' },
+      { ...setting, action: 'EXPORT_ANALYTICS_REPORT', entityType: 'AnalyticsReport', oldValuesJson: null,
+        newValuesJson: '{"zoneId":null,"format":"pdf","generatedAt":"2026-12-11T08:24:24.0026713Z"}' },
+    ], totalCount: 2, page: 1, pageSize: 50, generatedAt: dismissed.createdAt, timeZone: 'Asia/Ho_Chi_Minh' });
+    render(<MemoryRouter><AuditLog /></MemoryRouter>);
+    const details = within(await screen.findByLabelText('Event details'));
+    expect(details.getByText('Review later')).toBeVisible();
+    expect(details.getByText('Not accepted')).toBeVisible();
+    expect(details.getByText(/Check queue · Snack Aisle · #B6F0C9A2/)).toBeVisible();
+    expect(details.queryByText('Reviewer')).toBeNull();
+    fireEvent.click(screen.getByRole('row', { name: /Analytics report exported/ }));
+    const report = within(screen.getByLabelText('Event details'));
+    expect(report.getByText('All zones')).toBeVisible();
+    expect(report.getByText('PDF')).toBeVisible();
+    expect(report.getByText(/15:24:24.002/)).toBeVisible();
+  });
+
+  it('exports the selected event separately from the current page', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL() { return 'blob:test'; }
+      static revokeObjectURL() {}
+    });
+    try {
+      render(<MemoryRouter><AuditLog /></MemoryRouter>);
+      fireEvent.click(await screen.findByRole('row', { name: /Notification settings changed/ }));
+      for (const label of [/Selected event/, /Current page/]) {
+        fireEvent.click(screen.getByText('Export'));
+        fireEvent.click(screen.getByRole('button', { name: label }));
+      }
+      expect(click.mock.contexts.map(link => (link as HTMLAnchorElement).download)).toEqual(['audit-a2.json', 'audit-logs-page-1.csv']);
+    } finally {
+      click.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('sends filters to the server and resets to the first page', async () => {

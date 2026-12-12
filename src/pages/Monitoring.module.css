@@ -63,7 +63,7 @@
 
 .auditRow {
   display: grid;
-  grid-template-columns: 68px 260px 118px 84px 1fr;
+  grid-template-columns: 96px minmax(0, 2fr) minmax(0, 1fr) 84px;
   gap: 8px;
   align-items: center;
   min-height: 56px;
@@ -108,55 +108,56 @@
   font-weight: 500;
 }
 
-.source {
-  font-size: 9px;
-  color: var(--color-text-muted);
-}
+.auditPage .filters { flex-wrap: wrap; }
+.auditPage .filters > div { flex-grow: 1; }
+.auditPage .split { min-height: 350px; }
+.auditRow { overflow-wrap: anywhere; }
+.auditRow .evTitle, .auditRow .actor { font-size: 12px; }
+.auditRow .evSub, .auditRow .time { font-size: 11px; line-height: 1.5; }
 
 .details {
-  width: 356px;
+  width: clamp(340px, 30%, 460px);
   flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 13px;
+  overflow: auto;
+  overflow-wrap: anywhere;
   padding: 16px;
+  font-size: 12px;
+  line-height: 1.5;
 }
-
-.kv p:first-child {
-  font-size: 8px;
-  font-weight: 600;
-  color: var(--color-text-dim);
+.details > * + * { margin-top: 12px; }
+.details h2 { font-size: 17px; }
+.details h2 + p { margin-top: 3px; color: var(--color-text-muted); }
+.kv p:first-child, .change dt, .change span, .technical p {
+  font-size: 11px;
+  color: var(--color-text-muted);
 }
-
-.kv p:last-child {
-  font-size: 10px;
-  font-weight: 500;
-  margin-top: 4px;
-}
-
 .change {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 11px 12px;
+  margin-inline: 0;
+  padding: 12px;
   border-radius: 9px;
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
 }
-
-.outlineBtn {
-  height: 36px;
-  border-radius: 8px;
-  border: 1px solid var(--color-primary);
+.change > div { display: grid; grid-template-columns: 32% 1fr; gap: 10px; }
+.change > div + div { margin-top: 9px; }
+.change dd { margin: 0; min-width: 0; }
+.technical summary, .exportMenu summary { cursor: pointer; font-weight: 600; color: var(--color-primary); }
+.technical p { margin-top: 6px; }
+.exportMenu { position: relative; font-size: 12px; }
+.exportMenu summary { padding: 10px 16px; background: var(--color-primary); color: var(--color-bg); border-radius: 8px; }
+.exportMenu > div {
+  position: absolute;
+  z-index: 10;
+  right: 0;
+  top: calc(100% + 4px);
+  width: 190px;
+  padding: 5px;
   background: var(--color-surface);
-  color: var(--color-primary);
-  font-size: 11px;
-  font-weight: 600;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
 }
-
-.outlineBtn:hover {
-  background: var(--color-primary-tint);
-}
+.exportMenu button { text-align: left; width: 100%; padding: 10px; }
+.exportMenu button:hover { background: var(--color-primary-tint); }
 
 .empty {
   padding: 32px 10px;
