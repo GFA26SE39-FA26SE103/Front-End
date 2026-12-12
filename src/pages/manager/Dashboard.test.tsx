@@ -50,6 +50,9 @@ it('keeps the dashboard scroll position when expanding and collapsing recent iss
 it('shows authoritative totals rather than list lengths, including older open work, and only opens read views', async () => {
   show();
   const tasks = await screen.findByRole('link', { name: /^Active tasks/ });
+  for (const name of ['Active events 12', 'Open incidents 4', 'Active tasks 205', 'Overdue tasks 7', 'Cameras online 2 / 5']) {
+    expect(screen.getByRole('link', { name })).toBeVisible();
+  }
   expect(tasks).toHaveAttribute('href', '/manager/tasks');
   expect(within(tasks).getByText('205')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /^Active events/ })).toHaveAttribute('href', '/manager/events?status=ACTIVE');

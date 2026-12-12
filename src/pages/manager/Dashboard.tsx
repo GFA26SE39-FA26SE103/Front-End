@@ -38,15 +38,14 @@ function Snapshot({ data }: { data: ManagerDashboard }) {
     else next.set('issues', 'open');
     setParams(next, { replace: true, state: { preserveScroll: true } });
   }
-  const camerasNeedingAttention = cameras.active - cameras.online;
   const cameraList = data.cameras ?? data.cameraAttention;
   return <>
     <div className={s.kpis}>
-      <Link to="/manager/events?status=ACTIVE" className={s.kpi}><span>Active events</span><strong>{count(summary.activeEvents)}</strong><small>{count(summary.criticalEvents)} critical</small></Link>
-      <Link to="/manager/incidents" className={s.kpi}><span>Open incidents</span><strong>{count(summary.openIncidents)}</strong><small>Not closed or dismissed</small></Link>
-      <Link to="/manager/tasks" className={s.kpi}><span>Active tasks</span><strong>{count(summary.activeTasks)}</strong><small>{count(summary.awaitingAcceptance)} awaiting acceptance</small></Link>
-      <a href="#dashboard-task-attention" className={`${s.kpi} ${summary.overdueTasks ? s.urgent : ''}`}><span>Overdue tasks</span><strong>{count(summary.overdueTasks)}</strong><small>Response or resolution deadline passed</small></a>
-      <Link to="/manager/floor-map" className={s.kpi}><span>Cameras online</span><strong>{count(cameras.online)}<em> / {count(cameras.active)}</em></strong><small>{cameras.active ? `${count(camerasNeedingAttention)} ${camerasNeedingAttention === 1 ? 'needs' : 'need'} attention` : 'No active cameras'}</small></Link>
+      <Link to="/manager/events?status=ACTIVE" className={s.kpi}><span>Active events</span> <strong>{count(summary.activeEvents)}</strong></Link>
+      <Link to="/manager/incidents" className={s.kpi}><span>Open incidents</span> <strong>{count(summary.openIncidents)}</strong></Link>
+      <Link to="/manager/tasks" className={s.kpi}><span>Active tasks</span> <strong>{count(summary.activeTasks)}</strong></Link>
+      <a href="#dashboard-task-attention" className={`${s.kpi} ${summary.overdueTasks ? s.urgent : ''}`}><span>Overdue tasks</span> <strong>{count(summary.overdueTasks)}</strong></a>
+      <Link to="/manager/floor-map" className={s.kpi}><span>Cameras online</span> <strong>{count(cameras.online)} <em>/ {count(cameras.active)}</em></strong></Link>
     </div>
     <div className={`${s.sections} ${cameraList.length < 3 || data.attentionTasks.length < 3 ? s.stacked : ''}`}>
       <Card><div className={s.sectionHeading}><h2 id="dashboard-task-attention">Tasks needing attention</h2><Link to="/manager/tasks">View all tasks →</Link></div>

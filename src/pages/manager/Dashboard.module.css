@@ -27,7 +27,6 @@
 .kpi span { font-size: 13px; color: var(--color-text-muted); }
 .kpi strong { font-size: 32px; font-weight: 600; }
 .kpi em { font-size: 18px; font-style: normal; color: var(--color-text-muted); }
-.kpi small { color: var(--color-text-muted); font-size: 11px; line-height: 1.5; }
 .kpi.urgent strong { color: var(--color-danger); }
 .sections { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(380px, 1fr); gap: 18px; align-items: stretch; }
 .sections.stacked { grid-template-columns: minmax(0, 1fr); }

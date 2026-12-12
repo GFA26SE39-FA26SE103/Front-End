@@ -73,24 +73,34 @@ function basis(item: Recommendation) {
   }
 }
 
-function RecordSource({ record }: { record: HistoricalSourceRecord }) {
-  const [camera, setCamera] = useState('');
-  const { sourceKind, source, recordId } = record;
-  useEffect(() => {
-    if (sourceKind !== 'LIVE' && sourceKind !== 'RECORDED') return;
-    const controller = new AbortController();
-    const request = source === 'EVENTS'
-      ? getOperationalEvent(recordId, controller.signal).then(({ event }) => event.cameraName || event.cameraCode)
-      : getIncident(recordId, controller.signal).then(incident => incident.detection?.cameraName);
-    void request.then(name => {
-      if (!controller.signal.aborted && name) setCamera(name);
-    }).catch(() => { /* Keep the recorded source kind when details are unavailable. */ });
-    return () => controller.abort();
-  }, [sourceKind, source, recordId]);
+function recordSource(sourceKind: string, camera?: string | null) {
   if (sourceKind === 'LIVE') return camera || 'Live camera';
   if (sourceKind === 'RECORDED') return camera ? `${camera} · Recorded video` : 'Recorded video (demo)';
   if (sourceKind === 'MANUAL') return 'Manual entry';
   return sourceKind === 'STAFF_REPORT' ? 'Staff report' : 'Source unknown';
+}
+
+function SourceRecordRow({ record }: { record: HistoricalSourceRecord }) {
+  const { sourceKind, source, recordId } = record;
+  const [{ title, camera }, setDetails] = useState<{ title?: string; camera?: string | null }>({});
+  useEffect(() => {
+    if (source === 'EVENTS' && sourceKind !== 'LIVE' && sourceKind !== 'RECORDED') return;
+    const controller = new AbortController();
+    const request = source === 'EVENTS'
+      ? getOperationalEvent(recordId, controller.signal).then(({ event }) => ({ camera: event.cameraName || event.cameraCode }))
+      : getIncident(recordId, controller.signal).then(incident => ({
+          title: incident.title?.trim(), camera: incident.detection?.cameraName,
+        }));
+    void request.then(details => {
+      if (!controller.signal.aborted) setDetails(details);
+    }).catch(() => { /* Keep the saved type, zone and source when details are unavailable. */ });
+    return () => controller.abort();
+  }, [sourceKind, source, recordId]);
+  return <tr>
+    <td>{date(record.recordedAt)}</td><td><DetailLink to={record.source === 'EVENTS'
+      ? `/manager/events/${encodeURIComponent(record.recordId)}` : `/manager/incidents/${encodeURIComponent(record.recordId)}`}>
+      {title || `${record.typeName} · ${record.zoneName}`}</DetailLink></td><td>{recordSource(sourceKind, camera)}</td>
+    <td>{record.status.replaceAll('_', ' ').toLowerCase()}</td></tr>;
 }
 
 function SourceRecords({ records, total }: { records?: HistoricalSourceRecord[] | null; total: number }) {
@@ -102,11 +112,7 @@ function SourceRecords({ records, total }: { records?: HistoricalSourceRecord[] 
     {open && <Dialog title="Source records" busy={false} onClose={() => setOpen(false)} className={s.recordsDialog}>
     <p className={s.muted}>{visible.length} of {total} records</p>
     <div className={s.tableWrap}><table className={s.table}><thead><tr><th>Recorded</th><th>Record</th><th>Source</th><th>Status at analysis</th></tr></thead>
-      <tbody>{visible.slice(page * 6, page * 6 + 6).map(record => <tr key={`${record.source}-${record.recordId}`}>
-        <td>{date(record.recordedAt)}</td><td><DetailLink to={record.source === 'EVENTS'
-          ? `/manager/events/${encodeURIComponent(record.recordId)}` : `/manager/incidents/${encodeURIComponent(record.recordId)}`}>
-          {record.typeName} · {record.zoneName}</DetailLink></td><td><RecordSource record={record} /></td>
-        <td>{record.status.replaceAll('_', ' ').toLowerCase()}</td></tr>)}</tbody></table></div>
+      <tbody>{visible.slice(page * 6, page * 6 + 6).map(record => <SourceRecordRow key={`${record.source}-${record.recordId}`} record={record} />)}</tbody></table></div>
     {visible.length > 6 && <div className={s.toolbar}>
       <Button variant="secondary" disabled={!page} onClick={() => setPage(page - 1)}>Previous</Button>
       <span>Page {page + 1} of {Math.ceil(visible.length / 6)}</span>
