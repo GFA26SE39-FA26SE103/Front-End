@@ -85,7 +85,7 @@ export function CameraMonitoringPanel({ state, workspace = 'admin', eventsBase, 
         </span></div>
         {!configured ? <p className={s.muted}>AI monitoring is not configured for this zone.</p> : <>
           {zoneNote && <p>{zoneNote}</p>}
-          {!operator && zone.rules.some(rule => rule.mode === 'PEOPLE_COUNT') && <p className={s.muted}>
+          {zone.rules.some(rule => rule.mode === 'PEOPLE_COUNT') && <p className={s.muted}>
             Crowd density (estimate): {density === null ? 'Unavailable' : `${densityDisplay.format(density)} people/m²`}
           </p>}
           {zone.rules.map(rule => {
