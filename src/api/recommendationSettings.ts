@@ -7,7 +7,6 @@ export type RecommendationSettings = {
   reasoningEffort: string | null;
   keySource: 'custom' | 'default' | 'unreadable';
   hasDefaultKey: boolean;
-  models: Record<string, string[]>;
   updatedAt: string | null;
 };
 
@@ -18,6 +17,8 @@ export type RecommendationChange = Pick<RecommendationSettings, 'revision' | 'mo
 
 const path = '/api/admin/settings/recommendations';
 export const loadAiSettings = () => apiFetch<RecommendationSettings>(path);
+export const loadTextModels = (apiKey: string | undefined, useDefaultKey: boolean, signal: AbortSignal) =>
+  apiFetch<string[]>(path + '/models', { method: 'POST', body: JSON.stringify({ apiKey, useDefaultKey }), signal, timeoutMs: 15000 });
 export const testAiSettings = (change: RecommendationChange) =>
   apiFetch<void>(path + '/test', { method: 'POST', body: JSON.stringify(change), responseType: 'text', timeoutMs: 130000 });
 export const saveAiSettings = (change: RecommendationChange) =>

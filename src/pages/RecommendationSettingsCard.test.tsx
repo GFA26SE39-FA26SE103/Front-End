@@ -2,10 +2,10 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import RecommendationSettingsCard from './RecommendationSettingsCard';
-import { loadAiSettings, saveAiSettings, testAiSettings } from '../api/recommendationSettings';
+import { loadTextModels, loadAiSettings, saveAiSettings, testAiSettings } from '../api/recommendationSettings';
 
 vi.mock('../api/recommendationSettings', () => ({
-  loadAiSettings: vi.fn(), saveAiSettings: vi.fn(), testAiSettings: vi.fn(),
+  loadTextModels: vi.fn(async () => ['gpt-5-mini', 'gpt-4.1-mini']), loadAiSettings: vi.fn(), saveAiSettings: vi.fn(), testAiSettings: vi.fn(),
 }));
 const ai = { revision: 'r1', model: null, defaultModel: 'gpt-5-mini', reasoningEffort: null, keySource: 'default' as const,
   hasDefaultKey: true, models: { 'gpt-5-mini': ['low', 'medium', 'high'], 'gpt-4.1-mini': [] }, updatedAt: null };
@@ -36,11 +36,37 @@ describe('AI recommendation settings', () => {
     expect(saveAiSettings).toHaveBeenLastCalledWith({ revision: 'r2', model: null, reasoningEffort: null, useDefaultKey: true });
   });
 
+  it('loads a candidate key only on request and searches text models with the keyboard', async () => {
+    vi.mocked(loadAiSettings).mockResolvedValue(ai);
+    vi.mocked(loadTextModels).mockClear().mockResolvedValueOnce(['gpt-5-mini']).mockResolvedValueOnce(['gpt-5.1', 'o3-mini']);
+    render(<RecommendationSettingsCard />);
+    await userEvent.click(await screen.findByText('Change key'));
+    await userEvent.type(screen.getByLabelText('New API key'), 'fake-key-2');
+    expect(loadTextModels).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByText('Load models'));
+    expect(loadTextModels).toHaveBeenLastCalledWith('fake-key-2', false, expect.any(AbortSignal));
+    const model = screen.getByLabelText('Model');
+    await userEvent.type(model, 'O3');
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+    await userEvent.keyboard('{Enter}');
+    expect(model).toHaveValue('o3-mini');
+  });
+
+  it('retains the current selection if OpenAI is unavailable', async () => {
+    vi.mocked(loadAiSettings).mockResolvedValue({ ...ai, model: 'gpt-5.1' });
+    vi.mocked(loadTextModels).mockRejectedValueOnce(new Error('Could not load models.'));
+    render(<RecommendationSettingsCard />);
+    await screen.findByText('Retry');
+    expect(screen.getByLabelText('Model')).toHaveValue('gpt-5.1');
+    expect(screen.getByText('Test connection')).toBeEnabled();
+  });
+
   it('clears unsupported effort and displays a failed check', async () => {
     vi.mocked(loadAiSettings).mockResolvedValue({ ...ai, reasoningEffort: 'high' });
     vi.mocked(testAiSettings).mockRejectedValue(new Error('Check your access to this model.'));
     render(<RecommendationSettingsCard />);
-    await userEvent.selectOptions(await screen.findByLabelText('Model'), 'gpt-4.1-mini');
+    await userEvent.click(await screen.findByLabelText('Model'));
+    await userEvent.click(await screen.findByRole('option', { name: 'gpt-4.1-mini' }));
     await userEvent.click(screen.getByText('Test connection'));
     expect(testAiSettings).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'gpt-4.1-mini', reasoningEffort: null }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Check your access');

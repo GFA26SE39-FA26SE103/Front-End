@@ -18,6 +18,7 @@ describe('Global notification settings', () => {
   it('loads effective values, keeps categories while master is off, and saves a typed policy', async () => {
     const calls: { method: string; body?: Record<string, unknown> }[] = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      if (String(_input).endsWith('/recommendations/models')) return json(['gpt-5-mini']);
       if (String(_input).endsWith('/settings/recommendations')) return json(ai);
       const method = init?.method ?? 'GET';
       calls.push({ method, body: init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : undefined });
@@ -38,7 +39,7 @@ describe('Global notification settings', () => {
 
   it('explains why push controls are unavailable when FCM is not configured', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async input =>
-      json(String(input).endsWith('/settings/recommendations') ? ai : { ...settings, pushConfigured: false }));
+      json(String(input).endsWith('/recommendations/models') ? ['gpt-5-mini'] : String(input).endsWith('/settings/recommendations') ? ai : { ...settings, pushConfigured: false }));
     render(<MemoryRouter><GlobalSettings /></MemoryRouter>);
 
     expect(await screen.findByText(/FCM is not configured on the server/i)).toBeInTheDocument();

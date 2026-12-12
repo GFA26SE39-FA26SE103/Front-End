@@ -2,12 +2,17 @@
 .settingsPage > section { display: flex; flex-direction: column; min-width: 0; }
 .settingsPage .actions { margin-top: auto; flex-wrap: wrap; }
 .aiFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 20px; }
-.aiFields label, .aiKey > div { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
+.modelPicker, .aiKey > div { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .aiKey { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
 .aiKey > div { flex: 1; min-width: 190px; }
 .maskedKey { display: flex; align-items: center; height: 38px; padding: 0 10px; background: var(--color-surface-2); border: 1px solid var(--color-border); border-radius: 8px; font-weight: 400; }
 .aiKey button { min-height: 38px; }
-.aiFields select, .aiKey input { width: 100%; height: 38px; padding: 0 10px; font: inherit; font-weight: 400; color: inherit; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; }
+.modelPicker { position: relative; min-width: 0; }
+.modelList { position: absolute; z-index: 5; left: 0; right: 0; bottom: 44px; max-height: min(240px, 36vh); overflow: auto; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-surface); box-shadow: var(--shadow-card); }
+.modelList > div { padding: 10px; overflow-wrap: anywhere; font-weight: 400; }
+.modelList [role="option"] { cursor: pointer; }
+.modelList [role="option"]:hover, .modelList [aria-selected="true"] { background: var(--color-surface-2); color: var(--color-primary); }
+.modelPicker input, .aiKey input { width: 100%; height: 38px; padding: 0 10px; font: inherit; font-weight: 400; color: inherit; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; }
 .settingsBody { display: flex; flex: 1; flex-direction: column; gap: 16px; margin-top: 20px; }
 .categoryGroup { display: grid; border: 1px solid var(--color-border); border-radius: 10px; overflow: hidden; }
 .settingRow { min-height: 72px; display: flex; align-items: center; gap: 24px; justify-content: space-between; padding: 16px; border-bottom: 1px solid var(--color-border); }

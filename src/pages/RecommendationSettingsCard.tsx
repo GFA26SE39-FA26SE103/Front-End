@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { loadAiSettings, saveAiSettings, testAiSettings, type RecommendationSettings } from '../api/recommendationSettings';
+import { TextModelPicker } from './TextModelPicker';
+import { loadTextModels, loadAiSettings, saveAiSettings, testAiSettings, type RecommendationSettings } from '../api/recommendationSettings';
 import { Button, Card, CardHeader } from '../components/ui';
 import s from './NotificationCenter.module.css';
 
@@ -31,15 +32,35 @@ function SettingsForm({ initial }: { initial: RecommendationSettings }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const effectiveModel = model || saved.defaultModel;
-  const models = Array.from(new Set([saved.defaultModel, ...Object.keys(saved.models)].filter((m): m is string => !!m)));
+  const [catalog, setCatalog] = useState<string[]>([]);
+  const [catalogError, setCatalogError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [requested, setRequested] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const models = Array.from(new Set([saved.model, saved.defaultModel, ...catalog].filter((m): m is string => !!m)));
   const dirty = model !== saved.model || keyMode !== 'keep';
   const hasKey = keyMode === 'replace' ? Boolean(key.trim()) :
     keyMode === 'default' || saved.keySource === 'default' ? saved.hasDefaultKey : saved.keySource === 'custom';
-  const ready = Boolean(effectiveModel) && hasKey && !busy;
+  const ready = !!effectiveModel && hasKey && !busy && models.includes(effectiveModel);
+  useEffect(() => {
+    const controller = new AbortController();
+    if (!hasKey || (keyMode === 'replace' && !requested)) return;
+    loadTextModels(keyMode === 'replace' ? key.trim() : undefined, keyMode === 'default', controller.signal)
+      .then(items => { if (!controller.signal.aborted) setCatalog(items); })
+      .catch((e: unknown) => {
+        if (!controller.signal.aborted) setCatalogError(e instanceof Error ? e.message : 'Could not load models.');
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [saved.revision, keyMode, hasKey, key, requested, retry]);
+  function switchKey(mode: 'keep' | 'replace' | 'default', next = '') {
+    setKeyMode(mode); setKey(next); setRequested(false); setCatalog([]); setCatalogError(''); setLoading(false);
+  }
   const clear = () => { setError(''); setMessage(''); };
   function reset(value: RecommendationSettings) {
     setSaved(value); setModel(value.model);
-    setKeyMode('keep'); setKey(''); clear();
+    if (keyMode !== 'keep') switchKey('keep');
+    clear();
   }
   async function submit(action: 'test' | 'save') {
     const change = { revision: saved.revision, model, reasoningEffort: model === saved.model ? saved.reasoningEffort : null,
@@ -59,29 +80,28 @@ function SettingsForm({ initial }: { initial: RecommendationSettings }) {
   }
   return <div className={s.settingsBody}>
     <div className={s.aiFields}>
-      <label>Model
-        <select disabled={!!busy} value={effectiveModel ?? ''} onChange={e => {
-          clear(); setModel(e.target.value === saved.defaultModel ? null : e.target.value);
-        }}>
-          {!saved.defaultModel && <option disabled value="">Choose model</option>}
-          {models.map(m => <option key={m} value={m}>{m}</option>)}
-        </select>
-      </label>
+      <TextModelPicker models={models} value={effectiveModel ?? ''} disabled={!!busy}
+        onChange={m => { clear(); setModel(m === saved.defaultModel ? null : m); }} />
       <div className={s.aiKey}>
         <div><strong>API key</strong>
           {keyMode === 'replace' ?
             <input type="password" aria-label="New API key" autoComplete="new-password" placeholder="Enter new API key"
-              disabled={!!busy} value={key} onChange={e => { clear(); setKey(e.target.value); }} /> :
+              disabled={!!busy} value={key} onChange={e => { clear(); switchKey('replace', e.target.value); }} /> :
             <span className={s.maskedKey} aria-label={hasKey ? 'API key configured' : undefined}>
               {hasKey ? '••••••' : saved.keySource === 'unreadable' ? 'Key unavailable' : 'Not configured'}
             </span>}
         </div>
+        {keyMode === 'replace' && <Button variant="secondary" disabled={!!busy || loading || key.trim().length < 8}
+          onClick={() => { setCatalogError(''); setLoading(true); setRequested(true); setRetry(v => v + 1); }}>
+          {loading ? 'Loading…' : 'Load models'}</Button>}
         {saved.keySource !== 'default' && saved.hasDefaultKey && keyMode !== 'default' &&
-          <Button variant="secondary" disabled={!!busy} onClick={() => { clear(); setKey(''); setKeyMode('default'); }}>Reset key</Button>}
+          <Button variant="secondary" disabled={!!busy} onClick={() => { clear(); switchKey('default'); }}>Reset key</Button>}
         {keyMode !== 'replace' && <Button variant="secondary" disabled={!!busy}
-          onClick={() => { clear(); setKeyMode('replace'); }}>{hasKey ? 'Change key' : 'Set key'}</Button>}
+          onClick={() => { clear(); switchKey('replace'); }}>{hasKey ? 'Change key' : 'Set key'}</Button>}
       </div>
     </div>
+    {catalogError && <div className={s.error} role="alert">{catalogError} {keyMode !== 'replace' &&
+      <Button variant="secondary" disabled={!!busy} onClick={() => { setCatalogError(''); setRetry(v => v + 1); }}>Retry</Button>}</div>}
     {error && <p role="alert" className={s.error}>{error}</p>}
     {message && <p role="status" className={s.success}>{message}</p>}
     <div className={s.actions}>
