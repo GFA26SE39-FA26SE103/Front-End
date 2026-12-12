@@ -178,12 +178,25 @@ dialog.rosterDialog { width: 560px; }
   border: 1px solid currentColor; font-size: 13px; overflow-wrap: anywhere;
 }
 .pendingChange:hover { text-decoration: underline; }
-dialog.requestDialog, dialog.historyDialog { width: 660px; padding: 0; }
-dialog.historyDialog { width: 880px; }
-dialog.requestDialog[open], dialog.historyDialog[open] { gap: 0; }
-:is(.requestDialog, .historyDialog) > div:first-child { padding: 20px 24px 0; overflow-wrap: anywhere; }
-:is(.requestDialog, .historyDialog) > * { flex-shrink: 0; }
-:is(.requestDialog, .historyDialog) > p { margin: 12px 24px 20px; }
+dialog.requestDialog { width: 660px; padding: 0; }
+dialog.requestDialog[open] { gap: 0; }
+dialog.requestDialog > div:first-child { padding: 20px 24px 0; overflow-wrap: anywhere; }
+dialog.requestDialog > * { flex-shrink: 0; }
+dialog.requestDialog > p { margin: 12px 24px 20px; }
+.history { padding: 0 24px; border-bottom: 1px solid var(--color-border); }
+.historyPerson { padding: 16px 0; }
+.historyPerson + .historyPerson { border-top: 1px solid var(--color-border); }
+.historyPerson h3 { margin: 0 0 10px; font-size: 16px; }
+.historyPair { display: grid; grid-template-columns: 1fr 36px 1fr; }
+.historyPair > span { align-self: center; text-align: center; font-size: 20px; color: var(--color-text-muted); }
+.historyPair > div { padding: 12px 14px; border-radius: 9px; background: var(--color-surface-2); }
+.historyPair > div > span { display: block; margin-bottom: 4px; color: var(--color-text-muted); font-size: 13px; font-weight: 600; }
+.historyPair > .newShift { background: var(--color-primary-tint); }
+.historyPair > .newShift > span { color: var(--color-primary); }
+@media (max-width: 620px) {
+  .historyPair { grid-template-columns: 1fr; }
+  .historyPair > span { justify-self: center; transform: rotate(90deg); }
+}
 .previewSwap { display: grid; gap: 10px; padding: 18px 24px 0; }
 .previewSwap h3 { margin: 0; font-size: 15px; }
 .previewSwap > div {
@@ -213,14 +226,6 @@ dialog.requestDialog[open], dialog.historyDialog[open] { gap: 0; }
 .reviewHead { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 8px 24px 16px; border-bottom: 1px solid var(--color-border); }
 .reviewMeta { margin: 0; color: var(--color-text-muted); font-size: 14px; }
 .reviewStatus { display: flex; align-items: center; gap: 24px; flex-shrink: 0; }
-.comparisonWrap { overflow-x: auto; }
-.comparison { width: 100%; min-width: 760px; border-collapse: collapse; table-layout: fixed; text-align: left; }
-.comparison th, .comparison td { padding: 18px 24px; border-bottom: 1px solid var(--color-border); }
-.comparison thead th { padding-top: 12px; padding-bottom: 12px; color: var(--color-text-muted); font-size: 12px; font-weight: 600; }
-.comparison thead th:first-child { width: 28%; }
-.comparison tbody th { font-size: 14px; font-weight: 650; }
-.comparison td { border-left: 1px solid var(--color-border); }
-.comparison .afterCell { background: var(--color-primary-tint); }
 .shiftValue { display: flex; flex-direction: column; gap: 4px; }
 .shiftValue strong { font-size: 15px; font-weight: 650; }
 .shiftValue span { color: var(--color-text-muted); font-size: 14px; }

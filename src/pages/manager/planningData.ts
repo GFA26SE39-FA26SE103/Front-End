@@ -52,3 +52,9 @@ export function shiftHours(start: string, end: string): number {
   const diff = minutes(end) - minutes(start);
   return (diff <= 0 ? diff + 24 * 60 : diff) / 60;
 }
+
+export function requestLink(params: URLSearchParams, id: string) {
+  const next = new URLSearchParams(params);
+  next.set('request', id);
+  return '?' + next.toString();
+}

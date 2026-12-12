@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveSession } from '../../auth/session';
 import type { ScheduleView, WorkShift, StaffOption, SwapRequest } from '../../api/planning';
 import { mockNativeDialogs } from '../../test/dialog';
-import { addDays, isoDate, longDayLabel, weekStart } from './dates';
+import { addDays, dateTime, isoDate, longDayLabel, weekStart } from './dates';
 import { assignmentDeadline, assignmentWindowClosed, shiftHasStarted, shiftHours } from './planningData';
 import Schedule from './Schedule';
 import WorkShifts from './WorkShifts';
@@ -668,13 +668,36 @@ describe('Manager console', () => {
     expect(screen.queryByRole('button', { name: 'Approve swap' })).not.toBeInTheDocument();
   });
 
+  it('keeps a separate page for each status and restores it after closing details', async () => {
+    const shift = scheduleWith().assignments[0];
+    const rows = Array.from({ length: 12 }, (_, index) => ({
+      swapRequestId: String(index), type: 'COVER', status: 'APPROVED', checks: [],
+      requester: { fullName: `Staff ${index}` }, requesterShift: shift, createdAt: shift.startsAt,
+    }));
+    routes['GET /api/swap-requests'] = () => json(rows);
+    routes['GET /api/swap-requests/10'] = () => json(rows[10]);
+    show('/manager/swaps', <SwapRequests />);
+    await userEvent.click(screen.getByRole('tab', { name: 'Approved' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Page 2 of 2')).toBeVisible();
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+    for (const name of ['Pending requests', 'Rejected', 'Other']) {
+      await userEvent.click(screen.getByRole('tab', { name }));
+      expect(await screen.findByText('Page 1 of 2')).toBeVisible();
+    }
+    await userEvent.click(screen.getByRole('tab', { name: 'Approved' }));
+    await userEvent.click((await screen.findAllByRole('link', { name: /View details/ }))[0]);
+    await userEvent.click(await screen.findByRole('button', { name: 'Close dialog' }));
+    expect(await screen.findByText('Page 2 of 2')).toBeVisible();
+  });
+
   it('returns to Approved from a completed swap without showing a deadline', async () => {
     const shift = scheduleWith().assignments[0];
     const approved = {
       swapRequestId: 'approved', type: 'SWAP', status: 'APPROVED',
       requester: { fullName: 'A' }, target: { fullName: 'B' },
       requesterShift: shift, targetShift: { ...shift, workDate: monday },
-      createdAt: shift.startsAt, decidedAt: shift.startsAt, expiresAt: shift.endsAt, checks: [],
+      createdAt: shift.startsAt, decidedAt: shift.endsAt, decidedBy: { fullName: 'Store Manager' }, expiresAt: shift.endsAt, checks: [],
     };
     routes['GET /api/swap-requests'] = () => json([approved]);
     routes['GET /api/swap-requests/approved'] = () => json(approved);
@@ -684,7 +707,16 @@ describe('Manager console', () => {
     </Routes></MemoryRouter>);
     await userEvent.click(screen.getByRole('tab', { name: 'Approved' }));
     await userEvent.click(await screen.findByRole('link', { name: /View details/ }));
-    expect(await screen.findByText('New shift')).toBeVisible();
+    const preview = await screen.findByRole('region', { name: 'Approved shifts' });
+    expect(screen.getByText(`Swap · Approved on ${dateTime(approved.decidedAt)}`)).toBeInTheDocument();
+    expect(screen.queryByText(/Approved by/i)).not.toBeInTheDocument();
+    for (const [name, original, next] of [['A', day, monday], ['B', monday, day]]) {
+      const person = within(within(preview).getByRole('region', { name }));
+      expect(person.getByText('Original shift').parentElement).toHaveTextContent(longDayLabel(original));
+      expect(person.getByText('New shift').parentElement).toHaveTextContent(longDayLabel(next));
+    }
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve swap' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Decide before|^Due /)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

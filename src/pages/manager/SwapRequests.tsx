@@ -2,17 +2,20 @@ import { displayStatus } from '../../displayStatus';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  approveSwap, assignManagerCover, getManagerCoverCandidates, getSwapRequest, listSwapRequests, rejectSwap,
+  approveSwap, assignManagerCover, getManagerCoverCandidates, getSwapRequest, getSwapPage, rejectSwap,
   type SwapCandidate, type SwapRequest, type SwapShift,
 } from '../../api/planning';
+import { Pager } from '../../components/Pager';
 import { Dialog } from '../../components/Dialog';
 import { ManagerLayout } from '../../components/ManagerLayout';
 import { Badge, Button, Card } from '../../components/ui';
 import { dateTime, longDayLabel, problem, range } from './dates';
 import { DirectSwapDialog } from './DirectSwapDialog';
+import { requestLink } from './planningData';
 import { useLoad } from './useLoad';
 import s from './manager.module.css';
 
+const PAGE_SIZE = 10;
 const TABS = [
   { key: 'PENDING_MANAGER', label: 'Pending requests' },
   { key: 'APPROVED', label: 'Approved' },
@@ -82,12 +85,6 @@ function ShiftTransfer({ shift, from, to, approved }: {
   );
 }
 
-export function requestLink(params: URLSearchParams, id: string) {
-  const next = new URLSearchParams(params);
-  next.set('request', id);
-  return '?' + next.toString();
-}
-
 function ShiftValue({ shift }: { shift: SwapShift }) {
   return (
     <div className={s.shiftValue}>
@@ -97,13 +94,37 @@ function ShiftValue({ shift }: { shift: SwapShift }) {
   );
 }
 
+function ShiftHistory({ name, original, next, approved }: {
+  name: string; original: SwapShift; next: SwapShift; approved: boolean;
+}) {
+  return (
+    <section className={s.historyPerson} aria-label={name}>
+      <h3>{name}</h3>
+      <div className={s.historyPair}>
+        <div>
+          <span>Original shift</span>
+          <ShiftValue shift={original} />
+        </div>
+        <span aria-hidden="true">→</span>
+        <div className={approved ? s.newShift : undefined}>
+          <span>{approved ? 'New shift' : 'Proposed shift'}</span>
+          <ShiftValue shift={next} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function SwapRequests() {
   const [params, setParams] = useSearchParams();
   const tab = TABS.find(t => t.key === params.get('status'))?.key ?? TABS[0].key;
   const [reload, setReload] = useState(0);
   const [showDirectSwap, setShowDirectSwap] = useState(false);
   const [notice, setNotice] = useState('');
-  const { data: requests, error } = useLoad(`${tab}|${reload}`, (signal) => listSwapRequests(tab, signal));
+  const [pages, setPages] = useState<Record<string, number>>({});
+  const page = pages[tab] ?? 1;
+  const { data, error } = useLoad(`${tab}|${page}|${reload}`, signal => getSwapPage(tab, page, PAGE_SIZE, signal));
+  const requests = data?.items;
   return (
     <ManagerLayout title="Shift changes"
       actions={<div className={s.tabs}>
@@ -142,6 +163,8 @@ export function SwapRequests() {
                       </div>
                     </article>
                   ))}
+                  {data && <Pager label="Shift changes" page={data.page} pageSize={data.pageSize} total={data.total}
+                    onChange={next => setPages(current => ({ ...current, [tab]: next }))} />}
                 </div>
               )}
           </Card>
@@ -203,7 +226,7 @@ function RequestDialog({ swapRequestId, onClose, onChanged }: {
       })
       .catch((reason: unknown) => { if (!controller.signal.aborted) setError(problem(reason)); });
     return () => controller.abort();
-  }, [request?.status, request?.swapRequestId, request?.target]);
+  }, [request]);
 
   async function decide(approve: boolean) {
     if (!request) return;
@@ -245,7 +268,7 @@ function RequestDialog({ swapRequestId, onClose, onChanged }: {
   const closed = r && !['PENDING_MANAGER', 'PENDING_PEER'].includes(r.status);
   return (
     <Dialog title={r ? title(r) : 'Shift change details'} busy={busy} onClose={onClose}
-      className={r?.targetShift && !r.canDecide ? s.historyDialog : s.requestDialog}>
+      className={s.requestDialog}>
       {loadError ? <p className={s.error} role="alert">{loadError}</p>
         : !r ? <p className={s.note} role="status">Loading the request…</p>
         : (
@@ -255,7 +278,7 @@ function RequestDialog({ swapRequestId, onClose, onChanged }: {
               <div className={s.reviewHead}>
                 <div>
                   <p className={s.reviewMeta}>
-                    {r.type === 'COVER' ? 'Cover' : 'Swap'} · {dateTime(r.createdAt)}
+                    {r.type === 'COVER' ? 'Cover' : 'Swap'} · {approved && r.decidedAt ? `Approved on ${dateTime(r.decidedAt)}` : approved ? `Submitted on ${dateTime(r.createdAt)}` : dateTime(r.createdAt)}
                     {r.reasonCode && ` · ${REASONS[r.reasonCode] ?? displayStatus(r.reasonCode)}`}
                   </p>
                   {r.note && <p className={s.requestNote}>{r.note}</p>}
@@ -267,32 +290,20 @@ function RequestDialog({ swapRequestId, onClose, onChanged }: {
               {r.type === 'COVER' ? (
                 <div className={s.coverShift}>
                   <ShiftValue shift={r.requesterShift} />
+                  {closed && <span>Originally assigned to <strong>{r.requester.fullName}</strong></span>}
                   {r.target && <span>{approved ? 'Covered by' : closed ? 'Requested cover' : 'Proposed cover'} · <strong>{r.target.fullName}</strong></span>}
                 </div>
-              ) : r.canDecide && r.targetShift && r.target ? (
-                <section className={s.previewSwap} aria-label="Schedule after approval">
+              ) : r.targetShift && r.target && (
+                closed ? (
+                  <section className={s.history} aria-label={approved ? 'Approved shifts' : 'Proposed shifts'}>
+                    <ShiftHistory name={r.requester.fullName} original={r.requesterShift} next={r.targetShift} approved={approved} />
+                    <ShiftHistory name={r.target.fullName} original={r.targetShift} next={r.requesterShift} approved={approved} />
+                  </section>
+                ) : <section className={s.previewSwap} aria-label="Schedule after approval">
                   <h3>After approval</h3>
                   <div><strong>{r.requester.fullName}</strong><ShiftValue shift={r.targetShift} /></div>
                   <div><strong>{r.target.fullName}</strong><ShiftValue shift={r.requesterShift} /></div>
                 </section>
-              ) : r.targetShift && (
-                <div className={s.comparisonWrap}>
-                  <table className={s.comparison} aria-label="Assignment comparison">
-                    <thead><tr><th>Staff</th><th>{closed ? 'Original shift' : 'Current shift'}</th><th>{approved ? 'New shift' : 'Proposed shift'}</th></tr></thead>
-                    <tbody>
-                      <tr>
-                        <th scope="row">{r.requester.fullName}</th>
-                        <td><ShiftValue shift={r.requesterShift} /></td>
-                        <td className={closed && !approved ? undefined : s.afterCell}><ShiftValue shift={r.targetShift} /></td>
-                      </tr>
-                      <tr>
-                        <th scope="row">{r.target?.fullName}</th>
-                        <td><ShiftValue shift={r.targetShift} /></td>
-                        <td className={closed && !approved ? undefined : s.afterCell}><ShiftValue shift={r.requesterShift} /></td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
               )}
               {r.status === 'PENDING_MANAGER' && issues.length > 0 && (
                 <div className={`${s.ruleSummary} ${s.ruleSummaryFail}`}>
@@ -338,11 +349,13 @@ function RequestDialog({ swapRequestId, onClose, onChanged }: {
                     </Button>
                   </div>
                 </form>
+              ) : approved ? (
+                r.decisionNote && <div className={s.reviewHistory}>{r.decisionNote}</div>
               ) : (
                 <div className={s.reviewHistory}>
                   {r.decidedAt ? <span>{statusOf(r).label}{r.decidedBy && ` by ${r.decidedBy.fullName}`} · {dateTime(r.decidedAt)}</span>
                     : r.cancelledAt ? <span>Cancelled{r.cancelledBy && ` by ${r.cancelledBy.fullName}`} · {dateTime(r.cancelledAt)}</span>
-                    : r.status === 'PENDING_PEER' ? 'Waiting for a response.' : !approved && 'Schedule unchanged.'}
+                    : r.status === 'PENDING_PEER' ? 'Waiting for a response.' : 'Schedule unchanged.'}
                   {(r.decisionNote || r.cancellationReason) && <span>{r.decisionNote || r.cancellationReason}</span>}
                 </div>
               )}

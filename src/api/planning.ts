@@ -102,6 +102,17 @@ export const removeUnavailability = (unavailabilityId: string) =>
 /** `status` is a comma list, `ALL`, or omitted for PENDING_MANAGER (the Manager's queue). */
 export const listSwapRequests = (status?: string, signal?: AbortSignal) =>
   apiFetch<SwapRequest[]>(`/api/swap-requests${status ? `?status=${id(status)}` : ''}`, { signal });
+type SwapPage = { items: SwapRequest[]; page: number; pageSize: number; total: number };
+
+export async function getSwapPage(status: string, page: number, pageSize: number, signal: AbortSignal): Promise<SwapPage> {
+  const query = new URLSearchParams({ status, page: String(page), pageSize: String(pageSize) });
+  const result = await apiFetch<SwapPage | SwapRequest[]>(`/api/swap-requests?${query}`, { signal });
+  if (!Array.isArray(result)) return result;
+  // Older API deployments still return a flat list.
+  const current = Math.min(page, Math.max(1, Math.ceil(result.length / pageSize)));
+  return { items: result.slice((current - 1) * pageSize, current * pageSize), total: result.length, page: current, pageSize };
+}
+
 export const getSwapRequest = (swapRequestId: string, signal?: AbortSignal) => apiFetch<SwapRequest>(`/api/swap-requests/${id(swapRequestId)}`, { signal });
 export const approveSwap = (swapRequestId: string, note: string | null) => changeRequest<SwapRequest>(`/api/swap-requests/${id(swapRequestId)}/approve`, { note });
 export const rejectSwap = (swapRequestId: string, note: string) => changeRequest<SwapRequest>(`/api/swap-requests/${id(swapRequestId)}/reject`, { note });
