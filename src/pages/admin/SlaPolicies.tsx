@@ -25,8 +25,8 @@ type Row = { id: string; code: string; name: string; detail: string; policy: Sla
 type Draft = { isEnabled: boolean; priorityCode: SlaPriority; responseTargetSec: string; resolutionTargetSec: string; offerTimeoutSec: string; warningPercent: string };
 const scopes: { id: Scope; label: string }[] = [
   { id: 'EVENT', label: 'Operational events' },
-  { id: 'TASK', label: 'Task types' },
   { id: 'INCIDENT', label: 'Incident types' },
+  { id: 'TASK', label: 'Task types' },
 ];
 const PAGE_SIZE = 10;
 const roles: EscalationRole[] = ['OPERATOR', 'MANAGER'];

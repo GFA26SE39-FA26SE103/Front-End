@@ -42,8 +42,8 @@ function fallCriteria(draft: FallDraft) {
 }
 const problem = (error: unknown) => error instanceof Error ? error.message : 'The request could not be completed.';
 const categories = [
-  { value: 'STAFF_REPORTED', label: 'Staff incident types' },
   { value: 'OPERATIONAL_EVENT', label: 'Operational event types' },
+  { value: 'STAFF_REPORTED', label: 'Staff incident types' },
   { value: 'TASK', label: 'Task types' },
 ] as const;
 type Category = typeof categories[number]['value'];
@@ -121,7 +121,7 @@ export default function IncidentTypes() {
   const [eventTypes, setEventTypes] = useState<OperationalEventType[]>();
   const [staffLoadError, setStaffLoadError] = useState('');
   const [eventLoadError, setEventLoadError] = useState('');
-  const [category, setCategory] = useState<Category>('STAFF_REPORTED');
+  const [category, setCategory] = useState<Category>('OPERATIONAL_EVENT');
   const [query, setQuery] = useState(''); const [selected, setSelected] = useState<string>();
   const [selection, setSelection] = useState<TaskSelection>();
   const [editor, setEditor] = useState<TypeDraft>();

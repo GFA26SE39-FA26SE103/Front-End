@@ -33,6 +33,7 @@ const eventPath = '/api/operational-event-types';
 const fetchEventApi = vi.fn<typeof fetch>();
 const mappingWrite = vi.fn<(path: string, ids: string[]) => void>();
 const endpoint = (request: RequestInfo | URL) => new URL(String(request)).pathname;
+const openIncidents = () => fireEvent.click(screen.getByRole('tab', { name: 'Staff incident types' }));
 const openEvents = () => fireEvent.click(screen.getByRole('tab', { name: 'Operational event types' }));
 
 const dialogMethods = [['showModal', true], ['close', false]] as const;
@@ -106,7 +107,6 @@ it('deactivates only after confirmation and reactivates using the operational ev
     .mockResolvedValueOnce(new Response(null, { status: 204 }))
     .mockResolvedValueOnce(Response.json(eventType));
   render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
-  openEvents();
   const deactivate = await screen.findByRole('button', { name: 'Deactivate Checkout Capacity Issue' });
   expect(screen.getByRole('columnheader', { name: 'Status' })).toBeVisible();
   expect(screen.getByRole('cell', { name: 'Active' })).toBeVisible();
@@ -142,7 +142,6 @@ it('keeps the event type active when its monitoring rules prevent deactivation',
   fetchEventApi.mockResolvedValueOnce(Response.json([eventType]))
     .mockResolvedValueOnce(Response.json({ code: 'OPERATIONAL_EVENT_TYPE_IN_USE', detail }, { status: 409 }));
   render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
-  openEvents();
   fireEvent.click(await screen.findByRole('button', { name: 'Deactivate Checkout Capacity Issue' }));
   const dialog = within(screen.getByRole('dialog'));
   fireEvent.click(dialog.getByRole('button', { name: 'Deactivate type' }));
@@ -156,6 +155,9 @@ it('routes the camera event and missing staff incident policy to their own SLA t
   render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
 
   expect(screen.getByRole('heading', { name: 'Event, incident & task types' })).toBeInTheDocument();
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Operational event types', 'Staff incident types', 'Task types']);
+  expect(screen.getByRole('tab', { name: 'Operational event types', selected: true })).toBeInTheDocument();
+  openIncidents();
   expect(screen.getByRole('tab', { name: 'Staff incident types', selected: true })).toBeInTheDocument();
   expect(await screen.findByRole('link', { name: 'Missing incident SLA for Other Operational Issue' })).toHaveAttribute('href', '/admin/sla-policies?scope=incident');
   expect(screen.queryByRole('button', { name: /Checkout Capacity Issue/ })).not.toBeInTheDocument();
@@ -183,7 +185,6 @@ it('creates an inactive event type and edits its measurement through the event c
   fetchEventApi.mockResolvedValueOnce(Response.json([]))
     .mockResolvedValueOnce(Response.json(created)).mockResolvedValueOnce(Response.json(edited));
   render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
-  openEvents();
   const add = screen.getByRole('button', { name: 'Add operational event type' });
   await waitFor(() => expect(add).toBeEnabled());
   fireEvent.click(add);
@@ -230,11 +231,10 @@ it('keeps staff incident types available when the backend lacks the operational 
   vi.mocked(listIncidentTypes).mockResolvedValue([type, staffType]);
   fetchEventApi.mockResolvedValueOnce(new Response(null, { status: 404 }));
   render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
-  openEvents();
   expect(await screen.findByRole('alert')).toHaveTextContent('currently unavailable');
   expect(screen.getByRole('button', { name: 'Add operational event type' })).toBeDisabled();
   expect(screen.queryByRole('button', { name: /^Checkout Capacity Issue/ })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('tab', { name: 'Staff incident types' }));
+  openIncidents();
   expect(await screen.findByRole('button', { name: 'Edit Other Operational Issue' })).toBeVisible();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
@@ -244,6 +244,8 @@ it('shows staff incident status and changes it through the row actions', async (
   vi.mocked(listIncidentTypes).mockResolvedValue([incident]);
   vi.mocked(updateIncidentType).mockResolvedValueOnce({ ...incident, status: 'INACTIVE' }).mockResolvedValueOnce(incident);
   render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
+  fetchEventApi.mockClear(); // Ignore the initial load of the default Events tab.
+  openIncidents();
 
   const deactivate = await screen.findByRole('button', { name: `Deactivate ${incident.name}` });
   expect(screen.getByRole('columnheader', { name: 'Status' })).toBeVisible();
@@ -273,6 +275,7 @@ it('adds and edits a staff incident type through the catalogue actions', async (
   vi.mocked(createIncidentType).mockResolvedValue(staffType);
   vi.mocked(updateIncidentType).mockResolvedValue({ ...staffType, name: 'Other issue', requiresBeforePhoto: true });
   render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
+  openIncidents();
 
   const add = screen.getByRole('button', { name: 'Add incident type' });
   await waitFor(() => expect(add).toBeEnabled());
@@ -307,6 +310,7 @@ it('runs the fall detector from the Fallen Person type: switch and criteria are 
   vi.mocked(setFallDetectionParameters).mockResolvedValue({ enabled: false, sustainSeconds: 3, clearSeconds: 10, minConfidencePercent: 50 });
   vi.mocked(setFallDetection).mockResolvedValue({ enabled: true, sustainSeconds: 3, clearSeconds: 10, minConfidencePercent: 50 });
   render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
+  openIncidents();
 
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Other Operational Issue' }));
   expect(screen.queryByRole('group', { name: 'Fall detection' })).not.toBeInTheDocument();
