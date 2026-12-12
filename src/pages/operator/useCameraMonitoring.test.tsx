@@ -10,6 +10,15 @@ const feed = { items: [], hasMore: false, nextCreatedAt: null, nextIncidentId: n
 describe('camera monitoring polling', () => {
   beforeEach(() => { vi.mocked(getCameraMonitoringRuntime).mockResolvedValue(runtime as Awaited<ReturnType<typeof getCameraMonitoringRuntime>>); vi.mocked(getCameraIncidents).mockResolvedValue(feed); vi.mocked(listOperationalEvents).mockResolvedValue({ items: [{ eventId: 'e', cameraId: 'a' }, { eventId: 'x', cameraId: 'b' }], totalCount: 2, page: 1, pageSize: 100, generatedAt: '', timeZone: '' } as unknown as Awaited<ReturnType<typeof listOperationalEvents>>); });
   afterEach(() => vi.useRealTimers());
+  it('polls monitoring without the incident feed in the operator camera view', async () => {
+    vi.mocked(getCameraIncidents).mockClear();
+    vi.mocked(listOperationalEvents).mockResolvedValueOnce({ items: [], totalCount: 0, page: 1, pageSize: 100, generatedAt: '', timeZone: '' });
+    const { result, unmount } = renderHook(() => useCameraMonitoring('a', true, 1000, 'operator'));
+    await waitFor(() => expect(result.current.runtime).toEqual(runtime));
+    expect(result.current.events).toEqual([]);
+    expect(getCameraIncidents).not.toHaveBeenCalled();
+    unmount();
+  });
   it('waits for both requests before scheduling another cycle and aborts on unmount', async () => {
     vi.useFakeTimers();
     let resolve!: (value: typeof feed) => void;

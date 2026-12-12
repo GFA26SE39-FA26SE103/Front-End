@@ -1,13 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
-import { dismissIncident } from '../../api/incidents';
-import { mockNativeDialogs } from '../../test/dialog';
+import { describe, expect, it } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { CameraMonitoringPanel } from './CameraMonitoringPanel';
 import type { CameraMonitoringState } from './useCameraMonitoring';
-mockNativeDialogs();
-vi.mock('../../api/incidents', () => ({ dismissIncident: vi.fn() }));
 const state: CameraMonitoringState = { loading: false, runtimeError: '', feedError: '', runtime: { cameraId: 'cam', state: 'RUNNING', reason: 'MEASUREMENTS_ACTIVE', errorCode: null, videoSourceType: 'RECORDED', sessionId: 'session', sourceElapsedMs: 6000, observedAt: '2026-10-03T00:00:00Z', isStale: false, annotationContext: 'confidence:0.5', zones: [{ zoneId: 'z', zoneName: 'Frozen', configId: 'c', configVersion: '2026-10-03T00:00:00Z', configurationStatus: 'ACTIVE', confidence: .7, peopleCount: 3, queueCount: 0, issueCode: null, rules: [{ ruleId: 'r', incidentCode: 'LONG_QUEUE', incidentName: 'Long Queue', mode: 'QUEUE_LENGTH', unit: 'PEOPLE', warningThreshold: 1, criticalThreshold: 2, sustainSec: 1, cooldownSec: 300, metricValue: 0, warningProgressMs: 0, criticalProgressMs: 0, cooldownRemainingSec: 0, reason: 'QUEUE_DWELL_PENDING', incidentId: null, operationalEventPriority: 'WARNING' }] }] }, feed: { items: [], hasMore: false, nextCreatedAt: null, nextIncidentId: null } };
 describe('live monitoring and incidents', () => {
   it.each([
@@ -161,21 +156,20 @@ describe('live monitoring and incidents', () => {
     expect(screen.getByText(/20s cooldown remaining/)).toBeInTheDocument();
     expect(screen.getByText(/Waiting for the reading to stay above the threshold/)).toBeInTheDocument();
   });
-  it('requires a reason before the operator dismisses an open incident', async () => {
-    vi.mocked(dismissIncident).mockResolvedValue({ incidentId: 'i', status: 'DISMISSED', reason: 'False alarm', closedAt: '2026-11-09T00:00:00Z', updatedAt: '2026-11-09T00:00:00Z' });
+  it('keeps operator camera rules in people without density estimates or the incident feed', () => {
     const incident = { incidentId: 'i', zoneId: 'z', zoneName: 'Frozen', incidentCode: 'LONG_QUEUE', incidentName: 'Long queue', triggerCameraId: null, triggerCameraName: null, status: 'OPEN', title: 'Queue incident', createdAt: '2026-11-05T10:00:00Z', updatedAt: '2026-11-05T10:01:00Z', closedAt: null, slaPolicyId: null, slaPriorityCode: null, slaPolicyVersion: null, responseDeadlineAt: null, resolutionDeadlineAt: null, mitigatedAt: null, metricValue: 4, measurementMode: 'QUEUE_LENGTH', thresholdUnit: 'PEOPLE', videoSourceType: 'LIVE', isDemo: false };
-    const user = userEvent.setup();
-    render(<CameraMonitoringPanel state={{ ...state, feed: { items: [incident], hasMore: false, nextCreatedAt: null, nextIncidentId: null } }} canDismiss />);
-
-    await user.click(screen.getByRole('button', { name: 'Dismiss Long queue incident' }));
-    const dialog = screen.getByRole('dialog', { name: 'Dismiss incident?' });
-    await user.click(within(dialog).getByRole('button', { name: 'Dismiss incident' }));
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Enter a reason');
-    await user.type(within(dialog).getByLabelText('Dismiss reason'), '  False alarm  ');
-    await user.click(within(dialog).getByRole('button', { name: 'Dismiss incident' }));
-
-    expect(dismissIncident).toHaveBeenCalledWith('i', 'False alarm');
-    expect(await screen.findByRole('status')).toHaveTextContent('Incident dismissed.');
-    expect(screen.queryByText('Queue incident')).not.toBeInTheDocument();
+    const zone = state.runtime!.zones[0];
+    const rule = { ...zone.rules[0], mode: 'PEOPLE_COUNT', incidentId: incident.incidentId,
+      warningThreshold: 2, criticalThreshold: 4, warningExitThreshold: 1, criticalExitThreshold: 3 };
+    render(<CameraMonitoringPanel workspace="operator" state={{
+      ...state, runtime: { ...state.runtime!, isStale: true, zones: [{ ...zone, areaM2: null, rules: [rule] }] },
+      feed: { ...state.feed!, items: [incident], hasMore: true }, feedError: 'Feed unavailable',
+    }} />);
+    expect(screen.queryByText(/Crowd density|open incident|Queue incident|Feed unavailable|newest incidents/i)).not.toBeInTheDocument();
+    expect(screen.getByText('No reading')).toBeVisible();
+    expect(screen.getByText('Warning').closest('p')).toHaveTextContent('Warning · 2 ≤ people < 4');
+    expect(screen.getByText('Critical').closest('p')).toHaveTextContent('Critical · people ≥ 4');
+    expect(screen.getByText('Leave Warning when people < 1')).toBeInTheDocument();
+    expect(screen.getByText('Leave Critical when people < 3')).toBeInTheDocument();
   });
 });

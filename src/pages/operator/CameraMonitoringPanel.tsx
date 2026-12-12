@@ -1,11 +1,7 @@
 import { displayStatus } from '../../displayStatus';
-import { useState } from 'react';
 import { DetailLink } from '../manager/DetailNavigation';
-import { dismissIncident } from '../../api/incidents';
-import { Dialog } from '../../components/Dialog';
-import { Button, Chip, Overline, type Tone } from '../../components/ui';
-import type { IncidentFeedItem } from '../../api/monitoringRuntime';
-import { WARMUP_ISSUE as WARMUP, type CameraMonitoringState } from './useCameraMonitoring';
+import { Chip, Overline, type Tone } from '../../components/ui';
+import { WARMUP_ISSUE as WARMUP, type CameraMonitoringState, type LiveWorkspace } from './useCameraMonitoring';
 import s from './OperatorCameraLive.module.css';
 
 const reasons: Record<string, string> = {
@@ -34,43 +30,18 @@ const levelLabel = (level?: string | null) => level === 'CRITICAL' ? 'Critical' 
 const levelTone = (level?: string | null): Tone => level === 'CRITICAL' ? 'danger' : level === 'WARNING' ? 'warning' : 'neutral';
 const unitLabel = (unit: string) => unit === 'PEOPLE' ? 'people' : unit;
 const metricName = (mode: string) => mode === 'PEOPLE_COUNT' ? 'People in ROI' : queueModes.has(mode) ? 'Queue length' : mode.replaceAll('_', ' ');
-const ended = (incident: IncidentFeedItem) => !!incident.closedAt || ['CLOSED', 'DISMISSED'].includes(incident.status);
-
 export type CoveredZone = { zoneId: string; name: string; coverage?: { label: string; tone: Tone } };
-export function CameraMonitoringPanel({ state, canDismiss = false, eventsBase, tasksBase, zones, zonesNote }: {
-  state: CameraMonitoringState; canDismiss?: boolean; eventsBase?: string; tasksBase?: string; zones?: CoveredZone[]; zonesNote?: string;
+export function CameraMonitoringPanel({ state, workspace = 'admin', eventsBase, tasksBase, zones, zonesNote }: {
+  state: CameraMonitoringState; workspace?: LiveWorkspace; eventsBase?: string; tasksBase?: string; zones?: CoveredZone[]; zonesNote?: string;
 }) {
   const { runtime, feed, runtimeError, feedError, loading, events, eventsError, eventTasks, stuckZoneIds } = state;
-  const [target, setTarget] = useState<IncidentFeedItem | null>(null);
-  const [reason, setReason] = useState('');
-  const [dismissError, setDismissError] = useState('');
-  const [dismissing, setDismissing] = useState(false);
-  const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
-  const [dismissMessage, setDismissMessage] = useState('');
-  const incidents = feed?.items.filter(incident => !dismissedIds.has(incident.incidentId));
+  const operator = workspace === 'operator';
   const runtimeReason = runtime ? runtime.errorCode ?? runtime.reason : '';
   const live = !!runtime && !runtime.isStale && !runtimeError && runtime.state !== 'ERROR';
-  const closeDialog = () => { setTarget(null); setReason(''); setDismissError(''); };
-  const submitDismiss = async () => {
-    if (!target) return;
-    const value = reason.trim();
-    if (!value) return setDismissError('Enter a reason before dismissing this incident.');
-    setDismissing(true); setDismissError(''); setDismissMessage('');
-    try {
-      await dismissIncident(target.incidentId, value);
-      setDismissedIds(current => new Set(current).add(target.incidentId));
-      setDismissMessage('Incident dismissed.');
-      closeDialog();
-    } catch (cause) {
-      setDismissError(cause instanceof Error ? cause.message : 'Could not dismiss this incident.');
-    } finally {
-      setDismissing(false);
-    }
-  };
   const zoneCards: CoveredZone[] = [...(zones ?? []), ...(runtime?.zones ?? [])
     .filter(zone => !zones?.some(item => item.zoneId === zone.zoneId)).map(zone => ({ zoneId: zone.zoneId, name: zone.zoneName }))];
   const showReason = !!runtime && runtime.state !== 'COMPLETED' && (!live || runtime.state !== 'RUNNING') && !silent.has(runtimeReason);
-  return <><section className={s.monitoring} aria-label="Monitoring and incidents">
+  return <section className={s.monitoring} aria-label={operator ? 'Monitoring' : 'Monitoring and incidents'}>
     {loading && !runtime && <p role="status" className={s.muted}>Loading monitoring…</p>}
     {runtimeError && <p role="alert">{runtimeError}{runtime ? ' · Last runtime data is stale.' : ''}</p>}
     {showReason && <p>{reasonLabel(runtimeReason)}{runtime.isStale && !runtimeError ? ' Measurements are stale.' : ''}</p>}
@@ -114,12 +85,14 @@ export function CameraMonitoringPanel({ state, canDismiss = false, eventsBase, t
         </span></div>
         {!configured ? <p className={s.muted}>AI monitoring is not configured for this zone.</p> : <>
           {zoneNote && <p>{zoneNote}</p>}
-          {zone.rules.some(rule => rule.mode === 'PEOPLE_COUNT') && <p className={s.muted}>
+          {!operator && zone.rules.some(rule => rule.mode === 'PEOPLE_COUNT') && <p className={s.muted}>
             Crowd density (estimate): {density === null ? 'Unavailable' : `${densityDisplay.format(density)} people/m²`}
           </p>}
           {zone.rules.map(rule => {
+            const unit = rule.mode === 'CROWD_DENSITY' ? 'people/m²' : unitLabel(rule.unit);
+            const measure = operator ? unit : 'x';
             const hasMetric = live && rule.metricValue !== null;
-            const value = rule.mode === 'CROWD_DENSITY' ? `${densityDisplay.format(rule.metricValue ?? 0)} people/m²` : `${rule.metricValue} ${unitLabel(rule.unit)}`;
+            const value = `${rule.mode === 'CROWD_DENSITY' ? densityDisplay.format(rule.metricValue ?? 0) : rule.metricValue} ${unit}`;
             const ruleNote = rule.reason !== zone.issueCode && rule.reason !== runtimeReason && !silent.has(rule.reason) ? reasonLabel(rule.reason) : '';
             return <div key={rule.ruleId} className={s.runtimeRule}>
               <div className={s.cardHead}><strong>{rule.incidentName}</strong>
@@ -128,15 +101,15 @@ export function CameraMonitoringPanel({ state, canDismiss = false, eventsBase, t
                   : <span className={s.levelLine}>{warming && !stuck ? 'Waiting for first reading…' : 'No reading'}</span>}
               </div>
               {live && (ruleNote || rule.cooldownRemainingSec > 0) && <p>{[ruleNote, rule.cooldownRemainingSec > 0 ? `${Math.ceil(rule.cooldownRemainingSec)}s cooldown remaining` : ''].filter(Boolean).join(' · ')}</p>}
-              {rule.incidentId && <p>Open incident</p>}
+              {!operator && rule.incidentId && <p>Open incident</p>}
               <details className={s.ruleDetails}><summary>Rule details</summary>
               <p>
-                <strong>Warning</strong> · {rule.warningThreshold} ≤ x &lt; {rule.criticalThreshold}<br />
-                <span className={s.muted}>Leave Warning when x &lt; {rule.warningExitThreshold ?? rule.warningThreshold}</span>
+                <strong>Warning</strong> · {rule.warningThreshold} ≤ {measure} &lt; {rule.criticalThreshold}<br />
+                <span className={s.muted}>Leave Warning when {measure} &lt; {rule.warningExitThreshold ?? rule.warningThreshold}</span>
               </p>
               <p>
-                <strong>Critical</strong> · x ≥ {rule.criticalThreshold}<br />
-                <span className={s.muted}>Leave Critical when x &lt; {rule.criticalExitThreshold ?? rule.criticalThreshold}</span>
+                <strong>Critical</strong> · {measure} ≥ {rule.criticalThreshold}<br />
+                <span className={s.muted}>Leave Critical when {measure} &lt; {rule.criticalExitThreshold ?? rule.criticalThreshold}</span>
               </p>
               <p>Warning sustain: {seconds(rule.warningProgressMs)}/{rule.sustainSec}s · Critical: {seconds(rule.criticalProgressMs)}/{rule.sustainSec}s</p>
               </details>
@@ -146,30 +119,23 @@ export function CameraMonitoringPanel({ state, canDismiss = false, eventsBase, t
       </article>;
     })}
 
-    {(feedError || dismissMessage || !!incidents?.length) && <Overline>OPEN INCIDENTS</Overline>}
-    {feedError && <p role="alert">{feedError}{feed ? ' · Last incident feed is stale.' : ''}</p>}
-    {dismissMessage && <p role="status" className={s.dismissSuccess}>{dismissMessage}</p>}
-    {incidents?.map(incident => <article key={incident.incidentId} className={s.incident}>
-      <div className={s.cardHead}><Chip tone={slaTone(incident.slaPriorityCode)}>{incident.slaPriorityCode ? `SLA ${displayStatus(incident.slaPriorityCode)}` : 'SLA unavailable'}</Chip><Chip tone="neutral">{displayStatus(incident.status)}</Chip>{incident.isDemo && <Chip tone="warning">DEMO</Chip>}</div>
-      <strong>{incident.incidentName} · {incident.zoneName}</strong>
-      {incident.title !== incident.incidentName && <p>{incident.title}</p>}
-      {incident.status === 'DETECTED' && <p>AI created · not dispatched</p>}
-      {(incident.responseDeadlineAt || incident.resolutionDeadlineAt) && <p>
-        {incident.responseDeadlineAt && <>Respond by {date(incident.responseDeadlineAt)}</>}
-        {incident.responseDeadlineAt && incident.resolutionDeadlineAt && ' · '}
-        {incident.resolutionDeadlineAt && <>Resolve by {date(incident.resolutionDeadlineAt)}</>}
-      </p>}
-      {incident.mitigatedAt && <p>Mitigated at {date(incident.mitigatedAt)}</p>}
-      {incident.triggerCameraId && incident.triggerCameraId !== runtime?.cameraId && <p className={s.muted}>Trigger camera: {incident.triggerCameraName ?? '—'}</p>}
-      {canDismiss && !ended(incident) && <Button variant="dangerGhost" aria-label={`Dismiss ${incident.incidentName} incident`} onClick={() => { setTarget(incident); setReason(''); setDismissError(''); }}>Dismiss incident</Button>}
-    </article>)}
-    {feed?.hasMore && <p className={s.muted}>Showing the 20 newest incidents.</p>}
-  </section>
-  {target && <Dialog title="Dismiss incident?" busy={dismissing} onClose={closeDialog}>
-    <p className={s.dismissHelp}><strong>{target.incidentName}</strong> in {target.zoneName} will end as DISMISSED. The reason is required and will be audited.</p>
-    <label className={s.dismissField}>Dismiss reason<textarea aria-label="Dismiss reason" maxLength={2000} value={reason} disabled={dismissing} onChange={event => setReason(event.target.value)} /></label>
-    {dismissError && <p className={s.dismissError} role="alert">{dismissError}</p>}
-    <div className={s.dismissActions}><Button variant="secondary" data-autofocus disabled={dismissing} onClick={closeDialog}>Cancel</Button><Button variant="dangerGhost" disabled={dismissing} onClick={() => void submitDismiss()}>{dismissing ? 'Dismissing…' : 'Dismiss incident'}</Button></div>
-  </Dialog>}
-  </>;
+    {!operator && <>
+      {(feedError || !!feed?.items.length) && <Overline>OPEN INCIDENTS</Overline>}
+      {feedError && <p role="alert">{feedError}{feed ? ' · Last incident feed is stale.' : ''}</p>}
+      {feed?.items.map(incident => <article key={incident.incidentId} className={s.incident}>
+        <div className={s.cardHead}><Chip tone={slaTone(incident.slaPriorityCode)}>{incident.slaPriorityCode ? `SLA ${displayStatus(incident.slaPriorityCode)}` : 'SLA unavailable'}</Chip><Chip tone="neutral">{displayStatus(incident.status)}</Chip>{incident.isDemo && <Chip tone="warning">DEMO</Chip>}</div>
+        <strong>{incident.incidentName} · {incident.zoneName}</strong>
+        {incident.title !== incident.incidentName && <p>{incident.title}</p>}
+        {incident.status === 'DETECTED' && <p>AI created · not dispatched</p>}
+        {(incident.responseDeadlineAt || incident.resolutionDeadlineAt) && <p>
+          {incident.responseDeadlineAt && <>Respond by {date(incident.responseDeadlineAt)}</>}
+          {incident.responseDeadlineAt && incident.resolutionDeadlineAt && ' · '}
+          {incident.resolutionDeadlineAt && <>Resolve by {date(incident.resolutionDeadlineAt)}</>}
+        </p>}
+        {incident.mitigatedAt && <p>Mitigated at {date(incident.mitigatedAt)}</p>}
+        {incident.triggerCameraId && incident.triggerCameraId !== runtime?.cameraId && <p className={s.muted}>Trigger camera: {incident.triggerCameraName ?? '—'}</p>}
+      </article>)}
+      {feed?.hasMore && <p className={s.muted}>Showing the 20 newest incidents.</p>}
+    </>}
+  </section>;
 }

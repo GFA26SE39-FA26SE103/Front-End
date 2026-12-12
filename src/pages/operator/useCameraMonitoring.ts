@@ -44,7 +44,10 @@ export function summarizeEventTasks(tasks: EventDetail['tasks'], needsAssignment
   }
 }
 
-export function useCameraMonitoring(cameraId: string, enabled = true, pollInterval = 1000, withTasks = false, taskInterval = 5000): CameraMonitoringState {
+export type LiveWorkspace = 'operator' | 'admin';
+
+export function useCameraMonitoring(cameraId: string, enabled = true, pollInterval = 1000, workspace: LiveWorkspace = 'admin', taskInterval = 5000): CameraMonitoringState {
+  const withTasks = workspace === 'operator';
   const [state, setState] = useState<CameraMonitoringState & { cameraId: string }>({ ...empty(), cameraId });
   const [eventTasks, setEventTasks] = useState<{ key: string; value: Record<string, EventTaskSummary> }>({ key: '', value: {} });
   useEffect(() => {
@@ -57,7 +60,7 @@ export function useCameraMonitoring(cameraId: string, enabled = true, pollInterv
     const poll = async () => {
       const [runtime, feed, events] = await Promise.allSettled([
         getCameraMonitoringRuntime(cameraId, controller.signal),
-        getCameraIncidents(cameraId, { limit: 20 }, controller.signal),
+        workspace === 'admin' ? getCameraIncidents(cameraId, { limit: 20 }, controller.signal) : null,
         // Events have no camera filter on the API; active ones are few, so filter here.
         listOperationalEvents({ status: 'ACTIVE', pageSize: 100 }, controller.signal)
           .then(page => page.items.filter(event => event.cameraId === cameraId)),
@@ -80,7 +83,7 @@ export function useCameraMonitoring(cameraId: string, enabled = true, pollInterv
     };
     void poll();
     return () => { active = false; controller.abort(); if (timer !== undefined) clearTimeout(timer); };
-  }, [cameraId, enabled, pollInterval]);
+  }, [cameraId, enabled, pollInterval, workspace]);
 
   // Task status changes slowly, so it is refreshed on its own, slower timer and only while events are active.
   const eventKey = state.cameraId === cameraId ? (state.events ?? []).map(event => event.eventId).join(',') : '';

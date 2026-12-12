@@ -24,13 +24,12 @@ import {
   type FloorDetails,
 } from './operatorData';
 import s from './OperatorCameraLive.module.css';
-import { monitoringStatus, useCameraMonitoring } from './useCameraMonitoring';
+import { monitoringStatus, useCameraMonitoring, type LiveWorkspace } from './useCameraMonitoring';
 import { CameraMonitoringPanel } from './CameraMonitoringPanel';
 
 // Same fallback colour as the Admin ROI editor, so a zone looks the same in both places.
 const ROI_COLOR = '#3B82F6';
 
-type LiveWorkspace = 'operator' | 'admin';
 
 export default function OperatorCameraLive({ workspace = 'operator' }: { workspace?: LiveWorkspace }) {
   const { cameraId = '' } = useParams();
@@ -50,7 +49,7 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
   const [replayedSessionId, setReplayedSessionId] = useState<string | null>(null);
   const [replayError, setReplayError] = useState('');
   const map = useFloorMap(floor);
-  const monitoring = useCameraMonitoring(cameraId, Boolean(camera), 1000, workspace === 'operator');
+  const monitoring = useCameraMonitoring(cameraId, Boolean(camera), 1000, workspace);
   const watching = monitoringStatus(monitoring.runtime, monitoring.runtimeError);
   const canReplay = workspace === 'operator' && monitoring.runtime?.videoSourceType === 'RECORDED';
   const showReplay = canReplay && replayId !== null;
@@ -209,7 +208,7 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
 
         <CameraMonitoringPanel
           state={monitoring}
-          canDismiss={workspace === 'operator'}
+          workspace={workspace}
           eventsBase={workspace === 'operator' ? '/operator/events' : undefined}
           tasksBase={workspace === 'operator' ? '/operator/tasks' : undefined}
           zones={zones.map((zone) => ({ zoneId: zone.zoneId, name: zone.name, coverage: details ? COVERAGE[zoneCoverage(zone, details).status] : undefined }))}
