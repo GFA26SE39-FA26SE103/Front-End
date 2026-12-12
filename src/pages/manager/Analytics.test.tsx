@@ -67,7 +67,7 @@ describe('Manager analytics', () => {
     await screen.findByRole('heading', { name: 'Daily activity' });
     fireEvent.change(screen.getByLabelText('Zone'), { target: { value: 'checkout' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
-    const link = await screen.findByRole('link', { name: /Find improvements from this data/ });
+    const link = await screen.findByRole('link', { name: /Find improvements/ });
     await waitFor(() => expect(link).toHaveAttribute('href', `/manager/recommendations?from=${period.from}&to=${period.to}&zoneId=checkout`));
     expect(screen.queryByRole('button', { name: 'Generate recommendations' })).not.toBeInTheDocument();
     expect(calls.every(call => !call.url.pathname.endsWith('/generate-historical'))).toBe(true);
@@ -85,7 +85,11 @@ describe('Manager analytics', () => {
     expect(within(screen.getByRole('region', { name: 'Response SLA' })).getByText('83.3%')).toBeInTheDocument();
     expect(screen.getByText('45 sec')).toBeInTheDocument();
     expect(screen.getByText('6 samples')).toBeInTheDocument();
-    expect(screen.getByText('1 open · 1 dismissed excluded')).toBeInTheDocument();
+    expect(screen.queryByText(/dismissed excluded/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Incidents' })).toBeInTheDocument();
+    expect(screen.getByText('Incidents', { selector: 'p' }).nextElementSibling).toHaveTextContent(/^3$/);
+    fireEvent.click(screen.getByText('SLA calculation'));
+    expect(screen.getByText(/Met ÷/)).toBeVisible();
     expect(screen.getByRole('table', { name: 'Zone analytics' })).toHaveTextContent('Old zone (inactive)');
     fireEvent.click(screen.getByText('View daily data'));
     expect(screen.getByRole('table', { name: /Daily records/ })).toHaveTextContent('2026-10-31');

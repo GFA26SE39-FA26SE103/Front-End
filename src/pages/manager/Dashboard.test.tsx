@@ -42,13 +42,24 @@ it('shows authoritative totals rather than list lengths, including older open wo
   expect(within(tasks).getByText('205')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /^Active events/ })).toHaveAttribute('href', '/manager/events?status=ACTIVE');
   expect(screen.getByRole('link', { name: 'Old unfinished work' })).toHaveAttribute('href', '/manager/tasks/task-1');
+  const toggle = screen.getByRole('button', { name: /Recent open issues/ });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('table', { name: 'Recent open issues' })).not.toBeInTheDocument();
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByRole('link', { name: 'Liquid spill' })).toHaveAttribute('href', '/manager/incidents/incident-1');
-  expect(screen.getByText('Showing 1 of 15. Overdue first.')).toBeInTheDocument();
-  expect(screen.getByText('Response & resolution overdue')).toBeInTheDocument();
+  expect(screen.getByText('Showing 1 of 15')).toBeInTheDocument();
+  const attention = within(screen.getByRole('table', { name: 'Tasks needing attention' }));
+  expect(attention.getByRole('columnheader', { name: 'SLA' })).toBeVisible();
+  expect(attention.getByRole('cell', { name: 'Awaiting acceptance' })).toBeVisible();
+  expect(attention.getByRole('cell', { name: 'Response & resolution overdue' })).toBeVisible();
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
   const health = screen.getByLabelText('Camera health');
-  expect(within(health).getAllByRole('definition')).toHaveLength(4);
-  for (const label of ['Online', 'Offline', 'Degraded', 'Unavailable']) {
-    expect(within(health).getByText(label).nextElementSibling).toHaveTextContent(label === 'Online' ? '2' : '1');
+  expect(within(health).getAllByRole('definition')).toHaveLength(3);
+  expect(screen.queryByText('Degraded')).not.toBeInTheDocument();
+  for (const label of ['Online', 'Offline', 'Unavailable']) {
+    expect(within(health).getByText(label).nextElementSibling).toHaveTextContent(label === 'Offline' ? '1' : '2');
   }
   expect(screen.getByText('Last seen: Not available')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Aisle camera' })).toHaveAttribute('href', '/manager/floor-map?floor=floor-1&camera=camera-1');
@@ -89,6 +100,7 @@ it('distinguishes a successful empty store from unavailable data', async () => {
 
 it('never adds an Incident severity from an Event alert level', async () => {
   show();
+  fireEvent.click(await screen.findByRole('button', { name: /Recent open issues/ }));
   const issues = await screen.findByRole('table', { name: 'Recent open issues' });
   expect(within(issues).getAllByText('Critical')).toHaveLength(1);
   expect(within(screen.getByRole('row', { name: /Liquid spill/ })).queryByText('Critical')).not.toBeInTheDocument();

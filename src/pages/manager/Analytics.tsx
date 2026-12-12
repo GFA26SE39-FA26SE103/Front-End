@@ -1,6 +1,7 @@
 import { displayStatus } from '../../displayStatus';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import navigation from './DetailNavigation.module.css';
 import { ApiError } from '../../api/client';
 import {
   exportAnalyticsReport, getAnalyticsOverview, getAnalyticsTrends, getAnalyticsZones,
@@ -16,7 +17,7 @@ import s from './Analytics.module.css';
 type Result = { key: string; data?: { overview: AnalyticsOverview; trends: AnalyticsTrends; zones: AnalyticsZones }; error?: string };
 type Draft = { from: string; to: string; zoneId: string };
 type Metric = 'events' | 'incidents' | 'tasks';
-const metrics: Record<Metric, string> = { events: 'Events detected', incidents: 'Incidents (excluding dismissed)', tasks: 'Tasks created' };
+const metrics: Record<Metric, string> = { events: 'Events detected', incidents: 'Incidents', tasks: 'Tasks created' };
 const statusLabels: Record<string, string> = { OFFERED: 'Offered', ACCEPTED: 'Accepted', IN_PROGRESS: 'In progress', SUBMITTED: 'Awaiting verification', VERIFIED: 'Verified', CANCELLED: 'Cancelled' };
 const number = (value: number) => value.toLocaleString('en-GB');
 const percent = (value: number | null) => value === null ? '—' : `${value.toFixed(1)}%`;
@@ -164,7 +165,7 @@ export default function Analytics() {
         {empty && <p className={s.emptyNotice} role="status">No records in this period. Try a different date range or zone. Missing averages and SLA rates appear as —.</p>}
         <div className={s.kpis}>
           <Card className={s.kpi}><p>Events detected</p><strong><Link className={s.eventLink} to={`/manager/events?${eventFilters}`} aria-label={`View ${summary.events.total} events in this period`}>{number(summary.events.total)}</Link></strong><span>{number(summary.events.active)} currently active · {number(summary.events.latestCritical)} latest critical</span></Card>
-          <Card className={s.kpi}><p>Incidents</p><strong>{number(summary.incidents.total)}</strong><span>{number(summary.incidents.open)} open · {number(summary.incidents.dismissed)} dismissed excluded</span></Card>
+          <Card className={s.kpi}><p>Incidents</p><strong>{number(summary.incidents.total)}</strong></Card>
           <Card className={s.kpi}><p>Tasks created</p><strong>{number(summary.tasks.total)}</strong><span>{number(summary.tasks.byStatus.VERIFIED ?? 0)} verified · {number(summary.tasks.byStatus.SUBMITTED ?? 0)} awaiting verification</span></Card>
           <Card className={`${s.kpi} ${s.highlight}`}><p>Response SLA met</p><strong>{percent(summary.tasks.responseSla.metPercent)}</strong><span>{number(summary.tasks.responseSla.evaluated)} evaluated · {number(summary.tasks.responseSla.unavailable)} unavailable</span></Card>
         </div>
@@ -183,11 +184,13 @@ export default function Analytics() {
           <Card><h2>Task progress</h2><div className={s.statuses}>{entries.map(([status, count]) => <div key={status}><div className={s.statusLabel}><span>{statusLabels[status] ?? displayStatus(status)}</span><strong>{number(count)}</strong></div><div className={s.statusTrack}><div className={status === 'VERIFIED' ? s.verifiedBar : s.statusBar} style={{ width: `${summary.tasks.total ? count / summary.tasks.total * 100 : 0}%` }} /></div></div>)}</div></Card>
         </div>
 
-        <div className={s.recommendationHeader}><Link to={`/manager/recommendations?${new URLSearchParams({ from: period.from, to: period.to, ...(period.zoneId ? { zoneId: period.zoneId } : {}) })}`}>Find improvements from this data →</Link></div>
+        <div><Link className={navigation.action} to={`/manager/recommendations?${new URLSearchParams({ from: period.from, to: period.to, ...(period.zoneId ? { zoneId: period.zoneId } : {}) })}`}>Find improvements →</Link></div>
 
         <Card><div className={s.sectionHeading}><div><h2>Service levels</h2></div></div>
           <div className={s.slaGrid}><SlaCard title="Response SLA" value={summary.tasks.responseSla} /><SlaCard title="Resolution SLA" value={summary.tasks.resolutionSla} /></div>
-          <details className={s.method}><summary>How to read these figures</summary><p>Rates include met and breached tasks. Pending and unavailable tasks are excluded. Incomplete work becomes breached once its deadline passes; — means no evaluated tasks.</p><p>Figures cover records detected or created in the selected period and their latest status, including later progress. They do not reconstruct past daily status or prove camera availability.</p></details>
+          <details className={s.method}><summary>SLA calculation</summary>
+            <p>Met ÷ (Met + Breached). A dash means no tasks were evaluated.</p>
+          </details>
         </Card>
 
         <Card><h2>Average handling times</h2><div className={s.durations}>{([
