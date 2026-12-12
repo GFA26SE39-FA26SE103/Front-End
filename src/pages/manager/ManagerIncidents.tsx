@@ -124,14 +124,12 @@ export function IncidentSections({ incident, workspace }: { incident: IncidentRo
           </dl>{incident.statusReason && <p className={s.note}>{incident.statusReason}</p>}
           <h3 className={detail.evidence}>{incident.tasks.length === 1 ? 'Linked task' : 'Linked tasks'}</h3>
           {incident.tasks.length ? <ul className={detail.tasks}>{incident.tasks.map(task => <li key={task.taskId}><DetailLink to={`/${workspace}/tasks/${encodeURIComponent(task.taskId)}`}>{task.title}</DetailLink><Status status={task.status} />
-            <span className={s.note}>{task.assigneeName ?? 'Unassigned'}{task.isMandatory ? ' · Mandatory' : ''}{task.isMitigation ? ' · Mitigation' : ''}</span>
           </li>)}</ul> : <p className={s.note}>No linked tasks.</p>}
         </section>
         <section className={detail.section}>
           <h3>SLA &amp; timeline</h3>
           <dl className={s.facts}>
             <div><dt>Created</dt><dd>{date(incident.createdAt)}</dd></div><div><dt>Resolve by</dt><dd>{date(incident.resolutionDeadlineAt)}</dd></div>
-            {incident.mitigatedAt && <div><dt>Mitigated</dt><dd>{date(incident.mitigatedAt)}</dd></div>}
             {incident.closedAt && <div><dt>{incident.status === 'DISMISSED' ? 'Dismissed at' : 'Closed at'}</dt><dd>{date(incident.closedAt)}</dd></div>}
           </dl>
         </section>
@@ -209,11 +207,11 @@ function IncidentList() {
           <div className={s.heading}><h3>{visible.length} matching incidents</h3></div>
           {data.length >= 200 && <p className={s.note}>Filters apply to the 200 most recent incidents returned by the server.</p>}
           {!visible.length ? <p className={s.empty}>No incidents match these filters.</p> : <div className={s.tableWrap}><table className={s.table} aria-label="Incident history">
-            <thead><tr><th scope="col">Incident</th><th scope="col">Zone</th><th scope="col">Status / SLA</th><th scope="col">Created</th><th scope="col">Closed</th><th scope="col">Mandatory tasks</th><th scope="col">Actions</th></tr></thead>
+            <thead><tr><th scope="col">Incident</th><th scope="col">Zone</th><th scope="col">Status / SLA</th><th scope="col">Created</th><th scope="col">Closed</th><th scope="col">Actions</th></tr></thead>
             <tbody>{visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(row => <tr key={row.incidentId}>
               <th scope="row">{row.title}<p className={s.note}>{row.incidentTypeName ?? '—'}</p></th><td>{row.zoneName}</td>
               <td><div className={s.badges}><Status status={row.status} />{row.slaPriorityCode && <Chip tone="neutral">{row.slaPriorityCode}</Chip>}</div></td>
-              <td>{date(row.createdAt)}</td><td>{date(row.closedAt)}</td><td>{row.mandatoryTasks ? `${row.verifiedMandatoryTasks}/${row.mandatoryTasks} verified` : '—'}</td>
+              <td>{date(row.createdAt)}</td><td>{date(row.closedAt)}</td>
               <td><DetailLink to={`/manager/incidents/${encodeURIComponent(row.incidentId)}`} aria-label={`View details for ${row.title}`}>View details</DetailLink></td>
             </tr>)}</tbody>
           </table></div>}

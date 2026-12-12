@@ -62,6 +62,7 @@ describe('Operational Event history', () => {
   it('keeps Manager event history focused on events without live recommendation generation', async () => {
     show('/manager/events?status=ACTIVE&page=2', 'manager');
     await screen.findByRole('table', { name: 'Operational event history' });
+    expect(screen.queryByRole('columnheader', { name: 'Linked tasks' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /AI recommendation/ })).not.toBeInTheDocument();
     expect(calls.every(call => !call.pathname.includes('/recommendations'))).toBe(true);
   });

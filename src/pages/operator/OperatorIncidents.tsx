@@ -1,13 +1,13 @@
 import { displayStatus } from '../../displayStatus';
 import { useCallback, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { IncidentSections } from '../manager/ManagerIncidents';
 import { DetailBack, DetailLink } from '../manager/DetailNavigation';
 import { useHistoryScroll } from '../../components/useHistoryScroll';
 import { useBoard } from './BoardFilters';
 import list from './OperationalEvents.module.css';
 import detail from '../manager/ManagerIncidents.module.css';
-import { AI_DETECTION, dismissIncident, getIncident, listIncidents, type IncidentRow, type IncidentState } from '../../api/incidents';
+import { dismissIncident, getIncident, listIncidents, type IncidentRow, type IncidentState } from '../../api/incidents';
 import { loadSession } from '../../auth/session';
 import { Dialog } from '../../components/Dialog';
 import { OperatorLayout } from '../../components/OperatorLayout';
@@ -15,7 +15,7 @@ import { Button, Card, Chip } from '../../components/ui';
 import { useTaskPolling } from './useTaskPolling';
 import s from './OperatorTasks.module.css';
 
-/** L3: Incidents with mandatory-Task progress, mitigation and closure; Operator may dismiss with an audited reason (BR-19, BR-20). */
+/** L3: Incident history; Operator may dismiss with an audited reason (BR-19, BR-20). */
 const date = (value: string | null) => value ? new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short' }) : '—';
 const problem = (error: unknown) => error instanceof Error ? error.message : 'The request could not be completed.';
 const statusTone = (row: IncidentRow) => row.status === 'CLOSED' ? 'success' : row.status === 'DISMISSED' ? 'neutral' : 'warning';
@@ -44,21 +44,11 @@ export default function OperatorIncidents() {
         {!incidents && !error && <p className={s.message} role="status">Loading incidents…</p>}
         {incidents && !board.count && <p className={s.message}>No incidents match this filter.</p>}
         {!!board.count && <div className={list.tableWrap}><table className={list.table}>
-          <thead><tr><th>Incident</th><th>Zone</th><th>Status / SLA</th><th>Mandatory tasks</th><th>Mitigated</th><th>Closed / due</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Incident</th><th>Zone</th><th>Status / SLA</th><th>Closed / due</th><th>Actions</th></tr></thead>
           <tbody>{board.items.map(row => <tr key={row.incidentId}>
-            <td><strong>{row.title}</strong><p className={list.note}>{row.incidentTypeName}</p>
-              {row.sourceType === AI_DETECTION && row.detection && <p className={s.muted}>
-                <Chip tone="danger">AI detection</Chip>{' '}
-                <Link className={s.taskLink} to={`/operator/cameras/${encodeURIComponent(row.detection.cameraId)}`}>{row.detection.cameraName || 'Camera'}</Link>
-                {' '}· detected {date(row.detection.detectedAt)}{row.detection.endedAt ? ` · up at ${date(row.detection.endedAt)}` : ''}
-              </p>}
-            </td>
+            <td><strong>{row.title}</strong><p className={list.note}>{row.incidentTypeName}</p></td>
             <td>{row.zoneName}</td>
             <td><Chip tone={statusTone(row)}>{displayStatus(row.status)}</Chip> {row.slaPriorityCode && <Chip tone="neutral">{row.slaPriorityCode}</Chip>}</td>
-            <td>{row.mandatoryTasks === 0 ? '—' : `${row.verifiedMandatoryTasks}/${row.mandatoryTasks} verified`}</td>
-            <td>{row.mitigatedAt ? <Chip tone="success">{date(row.mitigatedAt)}</Chip>
-              : row.tasks.some(task => task.isMitigation) ? <span className={s.muted}>Pending verification</span>
-                : <span className={s.muted}>Not applicable</span>}</td>
             <td>{row.isOpen && row.resolutionDeadlineAt ? <>Resolve by {date(row.resolutionDeadlineAt)}</> : date(row.closedAt)}</td>
             <td><div className={s.rowActions}><DetailLink to={`/operator/incidents/${encodeURIComponent(row.incidentId)}`} aria-label={`View details for ${row.title}`}>View details</DetailLink>{row.isOpen && canDismiss && <Button variant="dangerGhost" onClick={() => setTarget(row)}>Dismiss</Button>}</div></td>
           </tr>)}</tbody>

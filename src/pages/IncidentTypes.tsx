@@ -7,7 +7,7 @@ import {
   createOperationalEventType, deactivateOperationalEventType, listOperationalEventTypes, updateOperationalEventType,
   type OperationalEventType,
 } from '../api/operationalEventTypes';
-import { getFallDetection, setFallDetection, setFallDetectionParameters, type FallDetectionStatus } from '../api/monitoringRuntime';
+import { getFallDetection, setFallDetectionParameters, type FallDetectionStatus } from '../api/monitoringRuntime';
 import { listSlaPolicies, type IncidentSlaPolicy } from '../api/slaPolicies';
 import { getTaskTypeMapping, listTaskTypes, saveTaskTypeMapping, type MappingScope, type TaskType } from '../api/taskTypes';
 import { TaskTypeList } from './admin/TaskTypeList';
@@ -27,10 +27,10 @@ type TypeDraft = {
   measurementType: string;
 };
 const emptyType: TypeDraft = { code: '', name: '', description: '', requiresBeforePhoto: false, measurementType: '' };
-/** The Fallen Person AI type: its edit dialog also runs the fall detector (switch and criteria). */
+/** Activation follows the incident type. Edit only changes detector criteria. */
 const FALLEN_PERSON = 'FALLEN_PERSON';
-type FallDraft = { enabled: boolean; sustainSeconds: string; clearSeconds: string; minConfidencePercent: string };
-const toFallDraft = (status: FallDetectionStatus): FallDraft => ({ enabled: status.enabled, sustainSeconds: String(status.sustainSeconds ?? 5),
+type FallDraft = { sustainSeconds: string; clearSeconds: string; minConfidencePercent: string };
+const toFallDraft = (status: FallDetectionStatus): FallDraft => ({ sustainSeconds: String(status.sustainSeconds ?? 5),
   clearSeconds: String(status.clearSeconds ?? 10), minConfidencePercent: String(status.minConfidencePercent ?? 50) });
 function fallCriteria(draft: FallDraft) {
   const whole = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text) : NaN);
@@ -121,7 +121,7 @@ export default function IncidentTypes() {
   const [eventTypes, setEventTypes] = useState<OperationalEventType[]>();
   const [staffLoadError, setStaffLoadError] = useState('');
   const [eventLoadError, setEventLoadError] = useState('');
-  const [category, setCategory] = useState<Category>('OPERATIONAL_EVENT');
+  const [category, setCategory] = useState<Category>(categories[0].value);
   const [query, setQuery] = useState(''); const [selected, setSelected] = useState<string>();
   const [selection, setSelection] = useState<TaskSelection>();
   const [editor, setEditor] = useState<TypeDraft>();
@@ -225,16 +225,12 @@ export default function IncidentTypes() {
         const incidentFields = { ...fields, requiresBeforePhoto: draft.requiresBeforePhoto };
         saved = existing && 'incidentTypeId' in existing
           ? await updateIncidentType(existing.incidentTypeId, { ...incidentFields, status: existing.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE' })
-          : await createIncidentType({ ...incidentFields, code, status: 'ACTIVE' });
+          : await createIncidentType({ ...incidentFields, code, status: code === FALLEN_PERSON ? 'INACTIVE' : 'ACTIVE' });
         applyStaffUpdate(saved);
-        if (existing) {
-          if (fallDraft && criteria && fall) {
-            let next = fall;
-            if (criteria.sustainSeconds !== fall.sustainSeconds || criteria.clearSeconds !== fall.clearSeconds
-              || criteria.minConfidencePercent !== fall.minConfidencePercent) next = await setFallDetectionParameters(criteria);
-            if (fallDraft.enabled !== fall.enabled) next = await setFallDetection(fallDraft.enabled);
-            setFall(next);
-          }
+        if (existing?.code === FALLEN_PERSON && criteria && fall &&
+          (criteria.sustainSeconds !== fall.sustainSeconds || criteria.clearSeconds !== fall.clearSeconds
+            || criteria.minConfidencePercent !== fall.minConfidencePercent)) {
+          setFall(await setFallDetectionParameters(criteria));
         }
       }
       if (selection && changed) {
@@ -340,7 +336,7 @@ export default function IncidentTypes() {
       {chosen.description && <p className={s.help}>{chosen.description}</p>}
       {'eventTypeId' in chosen ? <p className={s.help}>Measurement: {displayStatus(chosen.measurementType ?? 'Not specified')}</p>
         : <p className={s.help}>Before photo: {chosen.requiresBeforePhoto ? 'Required' : 'Not required'}</p>}
-      {chosen.code === FALLEN_PERSON && fall && <p className={s.help}>Fall detection: {fall.enabled ? 'On' : 'Off'} · lying {fall.sustainSeconds} s · clear {fall.clearSeconds} s · confidence {fall.minConfidencePercent}%</p>}
+      {chosen.code === FALLEN_PERSON && fall && <p className={s.help}>Fall detection: {chosen.status === 'ACTIVE' ? 'On' : 'Off'} · lying {fall.sustainSeconds} s · clear {fall.clearSeconds} s · confidence {fall.minConfidencePercent}%</p>}
       <p className={s.help}><PolicyLink type={chosen} policies={policies} /></p>
       <Button variant="secondary" onClick={() => setSelected(undefined)}>Close details</Button>
     </Card>}
@@ -375,8 +371,7 @@ export default function IncidentTypes() {
           {fallError && <p className={s.error} role="alert">{fallError}</p>}
           {!fallDraft && !fallError && <p className={s.help} role="status">Loading fall detection…</p>}
           {fallDraft && <>
-            <label className={s.check}><input type="checkbox" checked={fallDraft.enabled}
-              onChange={event => setFallDraft({ ...fallDraft, enabled: event.target.checked })} /> Run fall detection on monitored cameras</label>
+            <p className={s.help}>Use Activate or Deactivate in the incident types list to control fall detection on monitored cameras.</p>
             <label>Lying time before alert (seconds)<input type="number" value={fallDraft.sustainSeconds}
               onChange={event => setFallDraft({ ...fallDraft, sustainSeconds: event.target.value })} /></label>
             <label>Clear after up or out of view (seconds)<input type="number" value={fallDraft.clearSeconds}
@@ -397,6 +392,8 @@ export default function IncidentTypes() {
       <div className={s.form}>
         <p>{'eventTypeId' in deactivating
           ? 'The type will become unavailable for monitoring. Existing event history stays accessible.'
+          : deactivating.code === FALLEN_PERSON
+          ? 'Fall detection will stop on monitored cameras. Existing incidents stay accessible.'
           : 'Staff will no longer be able to select this type for new reports. Existing reports and incidents stay accessible.'}</p>
         {formError && <p className={s.error} role="alert">{formError}</p>}
         <div className={s.actions}>

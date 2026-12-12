@@ -87,7 +87,7 @@ function TaskSummary({ detail }: { detail: ManagerTaskView }) {
       <Card className={s.card}><h3>Task information</h3><dl className={s.facts}>
         <div><dt>Assignee</dt><dd>{task.assigneeName ?? 'Unassigned'}</dd></div>
         <div><dt>Zone</dt><dd>{task.zoneName}</dd></div><div><dt>Verification</dt><dd>{task.verificationMode === 'AUTO' ? 'Automatic' : task.verificationMode === 'MANUAL' ? 'Operator review' : 'Not available'}</dd></div>
-        <div><dt>Planned start</dt><dd>{date(task.plannedStartAt)}</dd></div>
+        {task.plannedStartAt && <div><dt>Planned start</dt><dd>{date(task.plannedStartAt)}</dd></div>}
       </dl>{task.pendingManualStaffName && <p className={s.muted}>Awaiting acceptance from {task.pendingManualStaffName}.</p>}
         {task.instructions && <p className={s.instructions}>{task.instructions}</p>}
         <div className={s.badges}>{detail.eventId && <DetailLink to={`/manager/events/${encodeURIComponent(detail.eventId)}`}>View source event</DetailLink>}

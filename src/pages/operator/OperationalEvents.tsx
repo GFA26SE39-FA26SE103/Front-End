@@ -84,10 +84,10 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
     {visible && <Card>
       <div className={s.heading}><h3>{visible.totalCount.toLocaleString()} matching events</h3></div>
       {visible.items.length === 0 ? <p className={s.empty}>No events match these filters. Clear filters to include all statuses and history.</p> : <div className={s.tableWrap}><table className={s.table}>
-        <caption className={s.srOnly}>Operational event history</caption><thead><tr><th scope="col">Event</th><th scope="col">Zone / camera</th><th scope="col">Priority / status</th><th scope="col">Detected</th><th scope="col">Cleared</th><th scope="col">Linked tasks</th><th scope="col">Actions</th></tr></thead>
+        <caption className={s.srOnly}>Operational event history</caption><thead><tr><th scope="col">Event</th><th scope="col">Zone / camera</th><th scope="col">Priority / status</th><th scope="col">Detected</th><th scope="col">Cleared</th><th scope="col">Actions</th></tr></thead>
         <tbody>{visible.items.map(event => <tr key={event.eventId}>
           <th scope="row">{event.eventTypeName}<p className={s.note}>{event.sourceCode}</p></th>
-          <td>{event.zoneName}<p className={s.note}>{event.cameraCode}</p></td><td><Badges event={event} /></td><td>{date(event.detectedAt)}</td><td>{date(event.clearedAt)}</td><td>{event.taskCount}</td>
+          <td>{event.zoneName}<p className={s.note}>{event.cameraCode}</p></td><td><Badges event={event} /></td><td>{date(event.detectedAt)}</td><td>{date(event.clearedAt)}</td>
           <td><DetailLink to={`${base}/${encodeURIComponent(event.eventId)}${search ? `?${search}` : ''}`} aria-label={`View details for ${event.eventTypeName}`}>View details</DetailLink></td>
 
         </tr>)}</tbody>

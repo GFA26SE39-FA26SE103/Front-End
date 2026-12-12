@@ -91,14 +91,13 @@ export default function OperatorTasks() {
         {!tasks && !error && <p className={s.message} role="status">Loading tasks…</p>}
         {tasks && !board.count && <p className={s.message}>No tasks match these filters.</p>}
         {!!board.count && <div className={list.tableWrap}><table className={list.table}>
-          <thead><tr><th>Task / source</th><th>Zone</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Planned start</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Task / source</th><th>Zone</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Actions</th></tr></thead>
           <tbody>{board.items.map(task => <tr key={task.taskId}>
             <td><strong>{task.title}</strong><p className={s.muted}>{source(task.origin)}</p>{task.eventClearedAt && <p className={s.muted}>Source event cleared</p>}</td>
-            <td>{task.zoneName}<p className={s.muted}>{task.cameraCode ?? '—'}</p></td>
+            <td>{task.zoneName}</td>
             <td><Priority value={task.priority} /></td>
             <td><TaskStatusChip task={task} /></td>
             <td>{task.needsAssignment ? <Chip tone="warning">Needs assignment</Chip> : task.assigneeName ?? 'Unassigned'}</td>
-            <td>{date(task.plannedStartAt)}</td>
             <td><DetailLink to={`/operator/tasks/${encodeURIComponent(task.taskId)}`} aria-label={`View details for ${task.title}`}>View details</DetailLink></td>
           </tr>)}</tbody>
         </table></div>}
@@ -226,7 +225,7 @@ function TaskDetail({ taskId }: { taskId: string }) {
         {task.eventClearedAt && <p className={s.info}>The source event cleared at {date(task.eventClearedAt)}. Work already accepted remains with its assignee until the task workflow is completed.</p>}
         <div className={s.detail}><div className={s.stack}>
           <Card><CardHeader title="Work instructions" /><p className={s.instructions}>{task.instructions || 'No additional instructions.'}</p><dl className={s.kv}>
-            <dt>Task ID</dt><dd>{taskId}</dd><dt>Origin</dt><dd>{source(task.origin)}</dd><dt>Source</dt><dd>{task.sourceCode}</dd><dt>Zone</dt><dd>{task.zoneName}</dd><dt>Camera</dt><dd>{task.cameraCode ?? '—'}</dd>
+            <dt>Task ID</dt><dd>{taskId}</dd><dt>Origin</dt><dd>{source(task.origin)}</dd><dt>Source</dt><dd>{task.sourceCode}</dd><dt>Zone</dt><dd>{task.zoneName}</dd>
             {task.raisedFrom && <><dt>Priority changed</dt><dd>{displayStatus(task.raisedFrom)} → {displayStatus(task.priority)}</dd></>}
           </dl></Card>
           <Card><CardHeader title="Progress" /><ol className={s.timeline}>

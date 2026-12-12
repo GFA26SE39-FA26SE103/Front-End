@@ -7,7 +7,6 @@ import { listManagerTasks, taskStatuses, type ManagerTaskPage, type TaskStatus }
 import { ManagerLayout } from '../../components/ManagerLayout';
 import { Button, Card, Chip } from '../../components/ui';
 import { useTaskPolling } from '../operator/useTaskPolling';
-import { taskSlaLabel } from './taskSla';
 import s from './ManagerTasks.module.css';
 
 const labels: Record<TaskStatus, string> = { OFFERED: 'Awaiting acceptance', ACCEPTED: 'Accepted', IN_PROGRESS: 'In progress',
@@ -42,19 +41,15 @@ export default function ManagerTasks() {
         <div className={list.heading}><h3>{visible.total} matching {visible.total === 1 ? 'task' : 'tasks'}</h3></div>
         {visible.items.length === 0 ? <p className={s.empty}>No tasks match these filters.</p>
           : <div className={list.tableWrap}><table className={list.table} aria-label="Tasks">
-            <thead><tr><th>Task</th><th>Zone</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Resolution SLA</th><th>Actions</th></tr></thead>
-            <tbody>{visible.items.map(({ task, verifiedAt }) => {
-              const sla = taskSlaLabel(task.resolutionDeadlineAt, verifiedAt, visible.asOf, task.status);
+            <thead><tr><th>Task</th><th>Zone</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Actions</th></tr></thead>
+            <tbody>{visible.items.map(({ task }) => {
               const priority = task.slaPriorityCode ?? task.priority;
               return <tr key={task.taskId}>
                 <th scope="row">{task.title}
                   <p className={list.note}>{origins[task.origin] ?? task.origin}</p></th>
                 <td>{task.zoneName}</td><td><Chip tone={priority === 'CRITICAL' ? 'danger' : priority === 'HIGH' ? 'warning' : 'neutral'}>{priority}</Chip></td>
                 <td><Chip tone={task.status === 'VERIFIED' ? 'success' : task.status === 'SUBMITTED' ? 'purple' : 'neutral'}>{labels[task.status]}</Chip></td>
-                <td>{task.assigneeName ?? 'Unassigned'}</td><td><Chip tone={sla.startsWith('Overdue') || sla === 'Completed late' ? 'danger' : sla === 'Met' ? 'success' : 'neutral'}>{sla}</Chip>
-                  {task.resolutionDeadlineAt && <p className={list.note}>Due {new Date(task.resolutionDeadlineAt).toLocaleString('en-GB', {
-                    timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short',
-                  })}</p>}</td>
+                <td>{task.assigneeName ?? 'Unassigned'}</td>
                 <td><DetailLink to={`/manager/tasks/${encodeURIComponent(task.taskId)}`} aria-label={`View details for ${task.title}`}>View details</DetailLink></td>
               </tr>;
             })}</tbody>

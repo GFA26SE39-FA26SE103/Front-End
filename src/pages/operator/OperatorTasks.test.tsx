@@ -106,6 +106,8 @@ describe('Operator Task Board', () => {
 
     fireEvent(document, new Event('visibilitychange'));
     const offeredRow = await screen.findByRole('row', { name: new RegExp(task.title) });
+    expect(within(offeredRow).getAllByRole('cell')[1]).toHaveTextContent(/^Checkout$/);
+    expect(screen.queryByText('Planned start')).not.toBeInTheDocument();
     const acceptedRow = screen.getByRole('row', { name: new RegExp(accepted.title) });
     const inProgressRow = screen.getByRole('row', { name: new RegExp(inProgress.title) });
     const cells = within(offeredRow).getAllByRole('cell');

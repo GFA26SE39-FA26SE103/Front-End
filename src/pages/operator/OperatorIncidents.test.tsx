@@ -31,14 +31,17 @@ describe('Operator incident board', () => {
     vi.mocked(listIncidents).mockImplementation(async state => state === 'open' ? [open] : [closed]);
   });
 
-  it('shows mandatory task progress, mitigation and automatic closure', async () => {
+  it('keeps task and mitigation details off the incident list', async () => {
+    vi.mocked(listIncidents).mockResolvedValueOnce([{ ...open, tasks: [
+      ...open.tasks, { ...open.tasks[0], taskId: 'task-2', status: 'IN_PROGRESS' },
+    ] }]);
     const user = userEvent.setup();
     render(<MemoryRouter><OperatorIncidents /></MemoryRouter>);
     const row = await screen.findByRole('row', { name: /Spill at entrance/ });
-    expect(within(row).getByText('1/2 verified')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Tasks' })).not.toBeInTheDocument();
     expect(within(row).queryByText(/Linked tasks/)).not.toBeInTheDocument();
     expect(within(row).queryByRole('link', { name: 'Clean spill' })).not.toBeInTheDocument();
-    expect(within(row).getByText(/10:05/)).toBeInTheDocument();
+    expect(screen.queryByText(/Mitigated|10:05|Mandatory tasks/)).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Status'), 'ended');
     expect(await screen.findByText('Old spill')).toBeInTheDocument();
     expect(screen.queryByText('Closed automatically: every mandatory task was verified')).not.toBeInTheDocument();
@@ -61,7 +64,9 @@ describe('Operator incident board', () => {
     </MemoryRouter>);
     await user.click(await screen.findByRole('link', { name: /View details for Fallen/ }));
     expect(await screen.findByRole('img', { name: 'Fall detection frame' })).toHaveAttribute('src', 'blob:evidence');
+    expect(screen.getByRole('link', { name: 'Aisle Cam' })).toHaveAttribute('href', '/operator/cameras/cam-7');
     expect(screen.getByRole('link', { name: 'Respond to Fallen Person' })).toHaveAttribute('href', '/operator/tasks/task-16');
+    expect(screen.queryByText(/Mandatory|Mitigation|Unassigned/)).not.toBeInTheDocument();
     expect(screen.queryByText('Closed at')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Enlarge Fall detection frame' }));
     expect(within(screen.getByRole('dialog')).getByRole('img')).toHaveAttribute('src', 'blob:evidence');
@@ -88,12 +93,11 @@ describe('Operator incident board', () => {
     expect(await screen.findByText(/dismissed. The reason is recorded/)).toBeInTheDocument();
   });
 
-  it('keeps the camera source on the board and reserves evidence for details', async () => {
+  it('reserves detection metadata and evidence for details', async () => {
     vi.mocked(listIncidents).mockResolvedValue([fallen]);
     render(<MemoryRouter><OperatorIncidents /></MemoryRouter>);
     const row = await screen.findByRole('row', { name: /Fallen person/ });
-    expect(within(row).getByText('AI detection')).toBeInTheDocument();
-    expect(within(row).getByRole('link', { name: 'Aisle Cam' })).toHaveAttribute('href', '/operator/cameras/cam-7');
+    expect(within(row).queryByText(/AI detection|Aisle Cam|detected /i)).not.toBeInTheDocument();
     expect(within(row).queryByRole('button', { name: 'View evidence' })).not.toBeInTheDocument();
     expect(getIncidentEvidence).not.toHaveBeenCalled();
   });

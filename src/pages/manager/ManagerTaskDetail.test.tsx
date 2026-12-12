@@ -37,6 +37,7 @@ it('shows current status, separate SLA clocks and source links using only readab
   expect(screen.queryByText(/read.only/i)).not.toBeInTheDocument();
   expect(screen.getByText('Met')).toBeVisible();
   expect(screen.getByText('Overdue by 5 min')).toBeVisible();
+  expect(screen.queryByText('Planned start')).not.toBeInTheDocument();
   expect(screen.getByText('Waiting for Operator verification.')).toBeVisible();
   expect(screen.getByRole('link', { name: 'View source event' })).toHaveAttribute('href', '/manager/events/event-1');
   expect(await screen.findByText('No completion submission yet.')).toBeVisible();

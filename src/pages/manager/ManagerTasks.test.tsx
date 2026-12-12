@@ -33,15 +33,14 @@ function show(path = '/manager/tasks') {
   return render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/manager/tasks" element={<ManagerTasks />} />
     <Route path="/manager/tasks/:taskId" element={<Detail />} /></Routes></MemoryRouter>);
 }
-it('has a dedicated sidebar page and read-only rows with assignee and resolution SLA', async () => {
+it('has a dedicated sidebar page and read-only rows with assignee and no SLA column', async () => {
   const fetch = vi.mocked(globalThis.fetch);
   show();
   expect(await screen.findByRole('link', { name: 'View details for Clear checkout queue' })).toHaveAttribute('href', '/manager/tasks/task-1');
   expect(screen.getByRole('link', { name: 'Tasks' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByText('Floor Staff')).toBeVisible();
   expect(screen.queryByText(/read.only/i)).not.toBeInTheDocument();
-  expect(screen.getByText('Overdue by 5 min')).toBeVisible();
-  expect(screen.getByText(/Due 10 Dec 2026, 19:05/)).toBeVisible();
+  expect(screen.queryByText(/Resolution SLA|Overdue by|Due 10 Dec/)).not.toBeInTheDocument();
   expect(screen.queryByText(/EVT-01/)).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Assign|Verify|Create task/i })).not.toBeInTheDocument();
   expect(calls.some(url => url.pathname.includes('operator') || url.pathname.includes('assignable-staff'))).toBe(false);
