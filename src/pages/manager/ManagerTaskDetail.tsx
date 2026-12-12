@@ -83,7 +83,7 @@ function TaskSummary({ detail }: { detail: ManagerTaskView }) {
       {explanation && <p>{explanation}</p>}
       {(response.startsWith('Overdue') || resolution.startsWith('Overdue')) && <p className={s.notice}>SLA overdue. Ask the Operator to review progress and coordinate the next action.</p>}
     </Card>
-    <div className={s.columns}><div className={s.stack}>
+    <div className={s.columns}>
       <Card className={s.card}><h3>Task information</h3><dl className={s.facts}>
         <div><dt>Assignee</dt><dd>{task.assigneeName ?? 'Unassigned'}</dd></div>
         <div><dt>Zone</dt><dd>{task.zoneName}</dd></div><div><dt>Verification</dt><dd>{task.verificationMode === 'AUTO' ? 'Automatic' : task.verificationMode === 'MANUAL' ? 'Operator review' : 'Not available'}</dd></div>
@@ -93,27 +93,29 @@ function TaskSummary({ detail }: { detail: ManagerTaskView }) {
         <div className={s.badges}>{detail.eventId && <DetailLink to={`/manager/events/${encodeURIComponent(detail.eventId)}`}>View source event</DetailLink>}
           {detail.incidentId && <DetailLink to={`/manager/incidents/${encodeURIComponent(detail.incidentId)}`}>View source incident</DetailLink>}</div>
       </Card>
-      {!!task.detectionEvidence?.length && <Card className={s.card}><h3>Detection evidence</h3><div className={s.badges}>
-        {task.detectionEvidence.map(frame => <DetectionImage key={frame.priority} imageUrl={frame.imageUrl} label={`View ${text(frame.priority)} image`} />)}
-      </div></Card>}
-      <CompletionEvidence task={task} />
-      <Card className={s.card}><h3>Assignment history</h3>{detail.assignmentHistory.length ? <div className={s.tableWrap}><table className={s.table}>
-        <thead><tr><th>Staff</th><th>Assigned</th><th>Response</th><th>Ended</th><th>Status / reason</th></tr></thead>
-        <tbody>{detail.assignmentHistory.map(row => <tr key={row.assignmentId}><td>{row.staffName ?? 'Staff unavailable'}</td>
-          <td>{date(row.assignedAt)}</td><td>{date(row.respondedAt)}</td><td>{date(row.endedAt)}</td>
-          <td>{text(row.status)}{row.reason && <p className={s.muted}>{/^[A-Z_]+$/.test(row.reason) ? text(row.reason) : row.reason}</p>}</td></tr>)}</tbody>
-      </table></div> : <p className={s.muted}>No assignment history.</p>}</Card>
-    </div><aside className={s.stack}>
       <Card className={s.card}><h3>SLA</h3><SlaDeadline title="Response" deadline={task.responseDeadlineAt} label={response} />
         <SlaDeadline title="Resolution" deadline={task.resolutionDeadlineAt} label={resolution} />
         <p className={s.muted}>Response ends at first acceptance. Resolution ends when verified.</p>
       </Card>
+      <div className={s.stack}>
+        {!!task.detectionEvidence?.length && <Card className={s.card}><h3>Detection evidence</h3><div className={s.badges}>
+          {task.detectionEvidence.map(frame => <DetectionImage key={frame.priority} imageUrl={frame.imageUrl} label={`View ${text(frame.priority)} image`} />)}
+        </div></Card>}
+        <CompletionEvidence task={task} />
+        <Card className={s.card}><h3>Assignment history</h3>{detail.assignmentHistory.length ? <div className={s.tableWrap}><table className={s.table}>
+          <thead><tr><th>Staff</th><th>Assigned</th><th>Response</th><th>Ended</th><th>Status / reason</th></tr></thead>
+          <tbody>{detail.assignmentHistory.map(row => <tr key={row.assignmentId}><td>{row.staffName ?? 'Staff unavailable'}</td>
+            <td>{date(row.assignedAt)}</td><td>{date(row.respondedAt)}</td><td>{date(row.endedAt)}</td>
+            <td>{text(row.status)}{row.reason && <p className={s.muted}>{/^[A-Z_]+$/.test(row.reason) ? text(row.reason) : row.reason}</p>}</td></tr>)}</tbody>
+        </table></div> : <p className={s.muted}>No assignment history.</p>}</Card>
+      </div>
       <Card className={s.card}><h3>Timeline</h3><dl className={s.timeline}>
         {([['Created', task.createdAt], ['Assigned', task.assignedAt], ['Accepted', task.acceptedAt], ['Started', task.startedAt],
           ['Submitted', task.submittedAt], ['Verified', detail.verifiedAt], ['Last updated', task.updatedAt]] as const)
+          .filter(([, value]) => value)
           .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{date(value)}</dd></div>)}
       </dl></Card>
-    </aside></div>
+    </div>
   </>;
 }
 
