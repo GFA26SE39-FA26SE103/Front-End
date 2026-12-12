@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveSession } from '../../auth/session';
 import type { ScheduleView, WorkShift, StaffOption, SwapRequest } from '../../api/planning';
 import { mockNativeDialogs } from '../../test/dialog';
@@ -29,7 +29,9 @@ function serve() {
   });
 }
 
-const monday = weekStart(new Date());
+// Keep Sunday assignments outside the 24-hour cutoff regardless of the CI run date.
+const now = new Date('2026-12-08T08:00:00Z');
+const monday = weekStart(now);
 const day = addDays(monday, 6);
 const template = (shiftId: string, name: string, startTime: string, endTime: string): WorkShift =>
   ({ shiftId, weekStart: monday, name, startTime, endTime, hours: shiftHours(startTime, endTime), status: 'ACTIVE', inUse: false });
@@ -67,7 +69,9 @@ function show(path: string, element: React.ReactNode, pattern = path) {
 
 describe('Manager console', () => {
   mockNativeDialogs();
+  afterEach(() => { vi.useRealTimers(); });
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now });
     calls = [];
     routes = {};
     saveSession({ accessToken: 'manager-token', expiresAt: '2099-01-01T00:00:00Z', user: manager }, true);
@@ -83,7 +87,6 @@ describe('Manager console', () => {
   it('keeps a late future roster readable but prevents assignment and publication', async () => {
     const schedule = scheduleWith();
     const cutoff = new Date(`${day}T06:00:00+07:00`).getTime() - 24 * 60 * 60 * 1000;
-    vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(cutoff);
     try {
       storeRoutes();
