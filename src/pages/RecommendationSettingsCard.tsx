@@ -4,6 +4,13 @@ import { loadTextModels, loadAiSettings, saveAiSettings, testAiSettings, type Re
 import { Button, Card, CardHeader } from '../components/ui';
 import s from './NotificationCenter.module.css';
 
+// Exact IDs keep specialist variants and dated snapshots out of the picker.
+// Earlier general-purpose models fill gaps for keys with narrower access.
+const preferredModels = [
+  'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6-luna',
+  'gpt-5.4-mini', 'gpt-5-mini', 'gpt-4.1-mini', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4o',
+];
+
 export default function RecommendationSettingsCard() {
   const [settings, setSettings] = useState<RecommendationSettings>();
   const [failed, setFailed] = useState(false);
@@ -37,11 +44,12 @@ function SettingsForm({ initial }: { initial: RecommendationSettings }) {
   const [loading, setLoading] = useState(false);
   const [requested, setRequested] = useState(false);
   const [retry, setRetry] = useState(0);
-  const models = Array.from(new Set([saved.model, saved.defaultModel, ...catalog].filter((m): m is string => !!m)));
+  const models = preferredModels.filter(m => catalog.includes(m)).slice(0, 4);
+  const current = saved.model ?? saved.defaultModel;
   const dirty = model !== saved.model || keyMode !== 'keep';
   const hasKey = keyMode === 'replace' ? Boolean(key.trim()) :
     keyMode === 'default' || saved.keySource === 'default' ? saved.hasDefaultKey : saved.keySource === 'custom';
-  const ready = !!effectiveModel && hasKey && !busy && models.includes(effectiveModel);
+  const ready = !!effectiveModel && hasKey && !busy && (effectiveModel === current || models.includes(effectiveModel));
   useEffect(() => {
     const controller = new AbortController();
     if (!hasKey || (keyMode === 'replace' && !requested)) return;
@@ -54,6 +62,7 @@ function SettingsForm({ initial }: { initial: RecommendationSettings }) {
     return () => controller.abort();
   }, [saved.revision, keyMode, hasKey, key, requested, retry]);
   function switchKey(mode: 'keep' | 'replace' | 'default', next = '') {
+    if (mode !== 'keep' && model !== saved.model) setModel(saved.model);
     setKeyMode(mode); setKey(next); setRequested(false); setCatalog([]); setCatalogError(''); setLoading(false);
   }
   const clear = () => { setError(''); setMessage(''); };
@@ -100,6 +109,7 @@ function SettingsForm({ initial }: { initial: RecommendationSettings }) {
           onClick={() => { clear(); switchKey('replace'); }}>{hasKey ? 'Change key' : 'Set key'}</Button>}
       </div>
     </div>
+    {catalog.length > 0 && !models.length && <p role="status">No suggested models available for this key.</p>}
     {catalogError && <div className={s.error} role="alert">{catalogError} {keyMode !== 'replace' &&
       <Button variant="secondary" disabled={!!busy} onClick={() => { setCatalogError(''); setRetry(v => v + 1); }}>Retry</Button>}</div>}
     {error && <p role="alert" className={s.error}>{error}</p>}

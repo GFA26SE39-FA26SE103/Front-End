@@ -38,7 +38,7 @@ describe('AI recommendation settings', () => {
 
   it('loads a candidate key only on request and searches text models with the keyboard', async () => {
     vi.mocked(loadAiSettings).mockResolvedValue(ai);
-    vi.mocked(loadTextModels).mockClear().mockResolvedValueOnce(['gpt-5-mini']).mockResolvedValueOnce(['gpt-5.1', 'o3-mini']);
+    vi.mocked(loadTextModels).mockClear().mockResolvedValueOnce(['gpt-5-mini']).mockResolvedValueOnce(['gpt-6.2-sol', 'gpt-6.2-sol-healthcare']);
     render(<RecommendationSettingsCard />);
     await userEvent.click(await screen.findByText('Change key'));
     await userEvent.type(screen.getByLabelText('New API key'), 'fake-key-2');
@@ -46,10 +46,28 @@ describe('AI recommendation settings', () => {
     await userEvent.click(screen.getByText('Load models'));
     expect(loadTextModels).toHaveBeenLastCalledWith('fake-key-2', false, expect.any(AbortSignal));
     const model = screen.getByLabelText('Model');
-    await userEvent.type(model, 'O3');
+    await userEvent.type(model, 'SOL');
     expect(screen.getAllByRole('option')).toHaveLength(1);
     await userEvent.keyboard('{Enter}');
-    expect(model).toHaveValue('o3-mini');
+    expect(model).toHaveValue('gpt-6.2-sol');
+  });
+
+  it('suggests up to four general models for the key without changing a saved model outside the shortlist', async () => {
+    vi.mocked(loadAiSettings).mockResolvedValue({ ...ai, model: 'gpt-5.1' });
+    vi.mocked(loadTextModels).mockResolvedValueOnce([
+      'gpt-6.2-sol-healthcare', 'gpt-6.3-astra-healthcare', 'gpt-6.1-terra-2026-01-01',
+      'gpt-4.1-mini', 'gpt-5-mini', 'gpt-6-luna', 'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra',
+    ]);
+    render(<RecommendationSettingsCard />);
+    const model = await screen.findByLabelText('Model');
+    expect(model).toHaveValue('gpt-5.1');
+    await userEvent.click(model);
+    expect((await screen.findAllByRole('option')).map(o => o.textContent)).toEqual([
+      'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6-luna',
+    ]);
+    await userEvent.keyboard('{Escape}');
+    expect(model).toHaveValue('gpt-5.1');
+    expect(screen.getByText('Save AI settings')).toBeDisabled();
   });
 
   it('retains the current selection if OpenAI is unavailable', async () => {
