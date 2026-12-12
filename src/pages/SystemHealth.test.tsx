@@ -43,6 +43,9 @@ describe('System health', () => {
     const table = await screen.findByRole('table', { name: 'Camera health' });
     expect(within(table).getByText('CAM-01')).toBeInTheDocument();
     expect(within(table).getByText('OFFLINE')).toBeInTheDocument();
+    expect(within(table).getByText('Not ready')).toBeInTheDocument();
+    expect(within(table).getByText('Investigate camera connectivity.')).toBeInTheDocument();
+    expect(within(table).queryByText(/Processing:/)).not.toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Camera status' })).getByText('Needs attention')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Unresolved camera health alerts' })).toBeInTheDocument();
     expect(screen.queryByText('AI PROCESSING')).not.toBeInTheDocument();
@@ -51,11 +54,23 @@ describe('System health', () => {
     expect(timer).toHaveBeenCalledWith(expect.any(Function), 5000);
   });
 
+  it.each(['UNAVAILABLE', 'UNKNOWN'] as const)('explains %s visual checks under Needs attention', async processingAvailability => {
+    data.cameras[0].healthStatus = 'ONLINE';
+    data.cameras[0].processingAvailability = processingAvailability;
+    data.cameras[0].issues = [];
+    render(<MemoryRouter><SystemHealth /></MemoryRouter>);
+    const table = await screen.findByRole('table', { name: 'Camera health' });
+    expect(within(table).getByText(processingAvailability === 'UNAVAILABLE'
+      ? 'Visual health checks are unavailable.' : 'Visual health checks have not completed yet.')).toBeInTheDocument();
+    expect(within(table).queryByText(/Processing:|No current issues/)).not.toBeInTheDocument();
+  });
+
   it('checks a real configured camera and reloads server health', async () => {
     render(<MemoryRouter><SystemHealth /></MemoryRouter>);
     await screen.findByText('OFFLINE');
     fireEvent.click(screen.getByRole('button', { name: 'Check health' }));
     await screen.findByText('ONLINE');
+    expect(within(screen.getByRole('table', { name: 'Camera health' })).getByText('Ready')).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Camera status' })).getByText('Healthy')).toBeInTheDocument();
     expect(calls).toEqual([
       { path: '/api/setup/overview', method: 'GET' },

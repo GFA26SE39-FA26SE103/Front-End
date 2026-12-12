@@ -92,7 +92,7 @@ export default function SetupHealth() {
 }
 
 function Stat({ label, value, note, to }: { label: string; value: string; note?: string; to?: string }) {
-  return <section className={s.stat} aria-label={label}><p>{label}</p><strong>{to ? <Link to={to}>{value}</Link> : value}</strong>{note && <span>{note}</span>}</section>;
+  return <section className={s.stat} aria-label={label}><p>{label}</p><strong>{to ? <Link className={s.statusLink} to={to}>{value}</Link> : value}</strong>{note && <span>{note}</span>}</section>;
 }
 function Requirements({ zone }: { zone: SetupZone }) {
   const cameraIssues = zone.setupReady ? [] : zone.cameras.flatMap(c => c.issues.map(i => ({ code: c.cameraId + i.code, message: c.code + ': ' + i.message })));

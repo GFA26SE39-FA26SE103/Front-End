@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getSlaEscalation, listOperationalEventSlaPolicies, listSlaPolicies, listTaskTypeSlaPolicies, saveOperationalEventSlaPolicy, saveSlaEscalation,
   saveTaskTypeSlaPolicy, type OperationalEventSlaPolicy, type SlaPolicySummary,
@@ -26,6 +26,16 @@ const crowd: OperationalEventSlaPolicy = { eventTypeId: 'event-2', code: 'CONGES
 
 function page() { return render(<MemoryRouter><SlaPolicies /></MemoryRouter>); }
 
+const stubbedMethods: string[] = [];
+beforeAll(() => {
+  for (const [method, open] of [['showModal', true], ['close', false]] as const) {
+    if (HTMLDialogElement.prototype[method]) continue;
+    Object.defineProperty(HTMLDialogElement.prototype, method, { configurable: true, value(this: HTMLDialogElement) { this.open = open; } });
+    stubbedMethods.push(method);
+  }
+});
+afterAll(() => { for (const method of stubbedMethods) Reflect.deleteProperty(HTMLDialogElement.prototype, method); });
+
 describe('SLA policy administration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -42,6 +52,50 @@ describe('SLA policy administration', () => {
     ]);
     vi.mocked(listSlaPolicies).mockResolvedValue([]);
     vi.mocked(getSlaEscalation).mockResolvedValue({ policyId: 'policy-1', problemDomain: 'OPERATIONAL_EVENT', version: 3, warningRoles: ['OPERATOR'], breachRoles: ['OPERATOR', 'MANAGER'], usesDefault: true });
+  });
+
+  it('shows a policy table with explicit actions and no empty editor', async () => {
+    page();
+    const table = await screen.findByRole('table', { name: 'Operational events SLA policies' });
+    expect(within(table).getAllByRole('columnheader').map(header => header.textContent))
+      .toEqual(['Type', 'Priority', 'Response time', 'Resolution time', 'Status', 'Actions']);
+    expect(within(table).getByRole('button', { name: 'Configure Long Queue SLA policy' })).toBeInTheDocument();
+    expect(within(table).getByRole('button', { name: 'Edit Overcrowding SLA policy' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('Select a type to create or edit its SLA policy.')).not.toBeInTheDocument();
+  });
+
+  it('filters policies by code, priority and status without saving anything', async () => {
+    page();
+    await screen.findByRole('table');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search code or name' }), { target: { value: 'CONGESTION' } });
+    expect(screen.queryByRole('button', { name: 'Long Queue' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Overcrowding' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Filter by policy status'), { target: { value: 'MISSING' } });
+    expect(screen.getByText('No policies match your search or filters.')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search code or name' }), { target: { value: '' } });
+    expect(screen.getByRole('button', { name: 'Long Queue' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Filter by policy status'), { target: { value: 'ALL' } });
+    fireEvent.change(screen.getByLabelText('Filter by priority'), { target: { value: 'HIGH' } });
+    expect(screen.getByRole('button', { name: 'Overcrowding' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Long Queue' })).not.toBeInTheDocument();
+    expect(saveOperationalEventSlaPolicy).not.toHaveBeenCalled();
+  });
+
+  it('opens and dismisses the side-panel editor without saving and restores focus', async () => {
+    page();
+    const opener = await screen.findByRole('button', { name: 'Edit Overcrowding SLA policy' });
+    opener.focus(); fireEvent.click(opener);
+    const dialog = screen.getByRole('dialog', { name: 'Edit SLA policy' });
+    expect(within(dialog).getByLabelText('Priority')).toHaveFocus();
+    fireEvent(dialog, new Event('cancel', { cancelable: true, bubbles: true }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Configure Long Queue SLA policy' }));
+    expect(screen.getByRole('dialog', { name: 'Configure SLA policy' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(saveOperationalEventSlaPolicy).not.toHaveBeenCalled();
   });
 
   it('creates a missing OperationalEvent SLA policy with LOW–CRITICAL priority and validated timing', async () => {
