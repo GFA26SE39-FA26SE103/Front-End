@@ -550,7 +550,6 @@ export default function Cameras() {
       {camera && editorOpen && <CameraEditor camera={camera.record} floorLabel={camera.floorLabel} onClose={() => setEditorOpen(false)} onSaved={saved} />}
       {camera && lifecycleConfirmOpen && <Dialog title="Deactivate camera?" busy={lifecycleBusy} onClose={() => { setLifecycleConfirmOpen(false); setLifecycleError(''); }}>
         <p className={s.dialogText}>Deactivate <strong>{camera.code}</strong>? This will disable its connection and stop health checks.</p>
-        <p className={s.dialogText}>Camera metadata, source configuration, zone mappings, health events and incident history are retained. You can reactivate it later.</p>
         {lifecycleError && <p className={s.errorBanner} role="alert">{lifecycleError}</p>}
         <div className={s.dialogActions}><Button variant="secondary" data-autofocus disabled={lifecycleBusy} onClick={() => setLifecycleConfirmOpen(false)}>Cancel</Button><Button className={s.confirmDeactivate} disabled={lifecycleBusy} onClick={() => void changeLifecycle(camera, 'INACTIVE')}>{lifecycleBusy ? 'Deactivating…' : 'Deactivate camera'}</Button></div>
       </Dialog>}

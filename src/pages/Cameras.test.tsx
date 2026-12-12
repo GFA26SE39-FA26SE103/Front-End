@@ -381,6 +381,8 @@ describe('Cameras registration', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Deactivate camera' }));
     const confirmation = screen.getByRole('dialog');
     expect(confirmation).toHaveTextContent('stop health checks');
+    expect(confirmation).toHaveTextContent('disable its connection and stop health checks');
+    expect(confirmation).not.toHaveTextContent('Camera metadata');
     await user.click(within(confirmation).getByRole('button', { name: 'Deactivate camera' }));
 
     await screen.findByText('Reactivate this camera to edit or preview it.');

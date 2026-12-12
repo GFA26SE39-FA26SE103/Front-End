@@ -222,17 +222,43 @@ describe('Users & Roles account integration', () => {
     expect(screen.queryByRole('button', { name: 'Resend account invitation' })).not.toBeInTheDocument();
   });
 
-  it('protects the last active Admin in the UI and handles a backend race rejection', async () => {
+  it('pages ten accounts and combines name or email with role and specialty filters', async () => {
+    const user = userEvent.setup();
+    users = [admin, ...Array.from({ length: 10 }, (_, i) => account('member' + i, 'OPERATOR')),
+      { ...account('alice', 'STAFF'), specialtyId: 'specialty-queue', specialtyName: 'Queue Operations' }];
+    show();
+    await screen.findByText('Page 1 of 2');
+    expect(screen.getAllByRole('button', { name: /^Edit / })).toHaveLength(10);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('alice')).toBeVisible();
+    await user.selectOptions(screen.getByLabelText('Filter by role'), 'role-STAFF');
+    expect(screen.getByText('Page 1 of 1')).toBeVisible();
+    await user.selectOptions(screen.getByLabelText('Filter by specialty'), 'specialty-cleaning');
+    expect(screen.queryByText('alice')).toBeNull();
+    await user.selectOptions(screen.getByLabelText('Filter by specialty'), 'specialty-queue');
+    const search = screen.getByLabelText('Search accounts');
+    await user.type(search, 'Queue');
+    expect(screen.queryByText('alice')).toBeNull();
+    await user.clear(search);
+    await user.type(search, 'ICE@');
+    expect(screen.getByText('alice')).toBeVisible();
+  });
+
+  it('protects the last active Admin in the UI', async () => {
     const user = userEvent.setup();
     users = [admin, account('operator', 'OPERATOR')];
     show();
     await screen.findByRole('button', { name: 'Edit operator@example.test' });
     await user.click(screen.getByRole('button', { name: 'Edit admin@example.test' }));
     expect(screen.getByRole('button', { name: 'Disable account' })).toBeDisabled();
-    expect(screen.getByRole('option', { name: 'Operator' })).toBeDisabled();
+    expect(screen.getByLabelText('Role')).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  });
+
+  it('handles a backend rejection after a concurrent admin change', async () => {
+    const user = userEvent.setup();
     users = [admin, account('second-admin', 'ADMIN')];
-    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    show();
     await screen.findByRole('button', { name: 'Edit second-admin@example.test' });
     await user.click(screen.getByRole('button', { name: 'Edit admin@example.test' }));
     writeError = { code: 'LAST_ACTIVE_ADMIN', detail: 'Last Admin' };
@@ -284,7 +310,7 @@ describe('Users & Roles account integration', () => {
     show();
     await screen.findByRole('button', { name: 'Edit operator@example.test' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Roles' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Roles' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     await user.type(screen.getByLabelText('Full name'), 'Discard name');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -306,14 +332,14 @@ describe('Users & Roles account integration', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('treats native Escape cancellation like Cancel and does not reopen after refresh', async () => {
+  it('treats native Escape cancellation like Cancel', async () => {
     const user = userEvent.setup();
     show();
     await screen.findByRole('button', { name: 'Edit operator@example.test' });
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
     await screen.findByRole('button', { name: 'Edit operator@example.test' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });

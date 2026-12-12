@@ -194,6 +194,7 @@ describe('SLA policy administration', () => {
     page();
     fireEvent.click(await screen.findByRole('tab', { name: 'Task types' }));
     expect(await screen.findByText('Eligible staff · Cleaner')).toBeInTheDocument();
+    expect(screen.queryByText(/SPC-/)).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'Clean Affected Area' }));
     expect(screen.getByLabelText('Specialty')).toHaveDisplayValue('Cleaner');
     fireEvent.click(screen.getByRole('button', { name: 'Create SLA policy' }));

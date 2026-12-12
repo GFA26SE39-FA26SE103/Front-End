@@ -19,7 +19,6 @@
 .zoneCard .head { margin-bottom: 16px; align-items: flex-start; }
 .zoneCard h3 { font-size: 16px; margin: 0 0 6px; overflow-wrap: anywhere; }
 .zoneCode { color: var(--color-text-muted); font-size: 12px; overflow-wrap: anywhere; }
-.configName { font-size: 14px; margin: 0; overflow-wrap: anywhere; }
 .ruleTags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
 .ruleTags span { font-size: 12px; padding: 5px 8px; background: var(--color-primary-tint); border-radius: 5px; color: var(--color-primary); }
 .cardLink { padding-top: 14px; margin-top: auto; color: var(--color-primary); font-size: 13px; font-weight: 600; }
@@ -50,11 +49,8 @@
 .required { margin-left: 8px; font-size: 11px; font-weight: 500; color: var(--color-danger); }
 .rule { border: 1px solid var(--color-border); border-radius: 8px; padding: 18px; margin: 18px 0; }
 .rule h3 { font-size: 14px; margin: 0; }
-.actions { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.actions { display: flex; justify-content: flex-end; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
 .panel ul { padding-left: 20px; line-height: 1.8; margin: 12px 0; }
-.roi { width: 120px; height: 120px; background: var(--color-surface-2); border: 1px solid var(--color-border); }
-.roi polygon { fill: var(--color-primary-tint); stroke: var(--color-primary); stroke-width: 1; }
-.zonePreview { width: min(100%, 640px); aspect-ratio: 16 / 9; margin-top: 12px; }
 @media (min-width: 1500px) { .zoneGrid { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 760px) {
   .head { flex-wrap: wrap; gap: 10px; }
@@ -109,3 +105,5 @@
 .confirmDelete { background: var(--color-danger); }
 .confirmDelete:hover:not(:disabled) { background: color-mix(in srgb, var(--color-danger) 88%, black); }
 .review { scroll-margin-top: 16px; }
+.zoneCard .head > span:last-child { font-size: 13px; font-weight: 700; padding: 5px 10px; filter: contrast(1.2); }
+.confirmDelete:disabled { background: var(--color-surface-2); color: var(--color-text-muted); cursor: not-allowed; }

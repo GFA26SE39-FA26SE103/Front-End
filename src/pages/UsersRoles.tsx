@@ -1,3 +1,5 @@
+import { Pager } from '../components/Pager';
+import { pageCount } from '../components/paging';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createAccount, listAccounts, listRoles, listStaffSpecialties, resendAccountInvitation, setAccountEnabled, updateAccount, type AccountRecord, type RoleRecord, type StaffSpecialtyRecord } from '../api/accounts';
@@ -10,12 +12,7 @@ import s from './UsersRoles.module.css';
 
 type Editor = { userId: string | null; fullName: string; email: string; roleId: string; specialtyId: string };
 const roleTone: Record<string, Tone> = { ADMIN: 'primary', OPERATOR: 'primary', MANAGER: 'purple', STAFF: 'warning' };
-const scopes: Record<string, string> = {
-  ADMIN: 'Account administration and store, floor, zone and camera configuration.',
-  OPERATOR: 'Operational monitoring, incident review and task coordination.',
-  MANAGER: 'Shift planning and operational reports.',
-  STAFF: 'Assigned tasks, check-in and evidence submission.',
-};
+const PAGE_SIZE = 10;
 
 function editUser(user: AccountRecord): Editor {
   return { userId: user.userId, fullName: user.fullName, email: user.email, roleId: user.roleId, specialtyId: user.specialtyId ?? '' };
@@ -64,6 +61,9 @@ export default function UsersRoles() {
   const [roles, setRoles] = useState<RoleRecord[]>([]);
   const [specialties, setSpecialties] = useState<StaffSpecialtyRecord[]>([]);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [roleFilter, setRoleFilter] = useState('');
+  const [specialtyFilter, setSpecialtyFilter] = useState('');
+  const [chosenPage, setPage] = useState(1);
   const [query, setQuery] = useState('');
   const [reload, setReload] = useState(0);
   const [ready, setReady] = useState(false);
@@ -92,7 +92,12 @@ export default function UsersRoles() {
   const activeAdmins = accounts.filter((user) => user.role === 'ADMIN' && user.status === 'ACTIVE').length;
   const lastAdmin = selected?.role === 'ADMIN' && selected.status === 'ACTIVE' && activeAdmins <= 1;
   const self = selected?.userId === loadSession()?.user.userId;
-  const visible = accounts.filter((user) => `${user.fullName} ${user.email} ${user.role} ${user.specialtyName ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const search = query.trim().toLowerCase();
+  const visible = accounts.filter(user =>
+    (!roleFilter || user.roleId === roleFilter) &&
+    (!specialtyFilter || user.specialtyId === specialtyFilter) &&
+    (user.fullName.toLowerCase().includes(search) || user.email.toLowerCase().includes(search)));
+  const page = Math.min(chosenPage, pageCount(visible.length, PAGE_SIZE));
 
   function choose(next: Editor) {
     setEditor(next);
@@ -186,19 +191,28 @@ export default function UsersRoles() {
       <div className={s.workspace}>
         <Card className={s.users}>
           <CardHeader title="Users">
-            <Button variant="secondary" disabled={busy || !ready} onClick={refresh}>Refresh</Button>
             <Button disabled={busy || !ready || !roles.length} onClick={() => choose(newUser(roles))}>Create account</Button>
           </CardHeader>
           {notice && <p className={s.success} role="status">{notice}</p>}
           {loadError ? <div className={s.feedback} role="alert"><p>{loadError}</p><Button variant="secondary" onClick={refresh}>Retry loading accounts</Button></div>
             : !ready ? <p role="status" className={s.note}>Loading accounts, roles and Staff specialties…</p>
             : <>
-              <label className={s.search}>Search accounts<input type="search" placeholder="Name, email or role" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+              <div className={s.filters}>
+                <label className={s.search}>Search accounts<input type="search" placeholder="Name or email" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
+                <label className={s.search}>Filter by role<select value={roleFilter} onChange={event => { setRoleFilter(event.target.value); setPage(1); }}>
+                  <option value="">All roles</option>
+                  {roles.map(role => <option key={role.roleId} value={role.roleId}>{roleLabel(role.name)}</option>)}
+                </select></label>
+                <label className={s.search}>Filter by specialty<select value={specialtyFilter} onChange={event => { setSpecialtyFilter(event.target.value); setPage(1); }}>
+                  <option value="">All specialties</option>
+                  {specialties.map(item => <option key={item.specialtyId} value={item.specialtyId}>{item.name}</option>)}
+                </select></label>
+              </div>
               <div className={s.tableWrap}>
                 <table className={s.table}>
                   <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Specialty</th><th>Status</th><th>Action</th></tr></thead>
-                  <tbody>{visible.map((user) => <tr key={user.userId} className={selected?.userId === user.userId ? s.rowSelected : ''}>
-                    <td className={s.person}>{user.fullName}{user.userId === loadSession()?.user.userId && <span className={s.you}>You</span>}</td>
+                  <tbody>{visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((user) => <tr key={user.userId} className={selected?.userId === user.userId ? s.rowSelected : ''}>
+                    <td className={s.person}>{user.fullName}</td>
                     <td className={s.email}>{user.email}</td>
                     <td><Chip tone={roleTone[user.role] ?? 'neutral'} pill>{roleLabel(user.role)}</Chip></td>
                     <td className={s.specialty}>{user.role === 'STAFF' ? user.specialtyName || 'Not assigned' : '—'}</td>
@@ -207,19 +221,10 @@ export default function UsersRoles() {
                   </tr>)}</tbody>
                 </table>
               </div>
+              <Pager label="User" page={page} pageSize={PAGE_SIZE} total={visible.length} onChange={setPage} />
               {!visible.length && <p className={s.note}>{accounts.length ? 'No accounts match your search.' : 'No accounts yet. Create an account to get started.'}</p>}
             </>}
         </Card>
-
-        {ready && <Card className={s.roles}>
-          <CardHeader title="Roles" />
-          <div className={s.roleGrid}>
-            {roles.map((role) => <div className={s.role} key={role.roleId}>
-              <Chip tone={roleTone[role.name] ?? 'neutral'} pill>{roleLabel(role.name)}</Chip>
-              <p>{role.description || scopes[role.name] || 'Access is defined by the system.'}</p>
-            </div>)}
-          </div>
-        </Card>}
 
         {ready && editor && <AccountDialog title={editor.userId ? 'Edit account' : 'Create account'} busy={busy} onClose={closeEditor}>
             {self && <p className={s.note}>You are editing your own account.</p>}
@@ -228,12 +233,12 @@ export default function UsersRoles() {
                 <label>Full name<input autoComplete="name" required maxLength={150} value={editor.fullName} onChange={(event) => setEditor({ ...editor, fullName: event.target.value })} /></label>
                 <label>Email<input type="email" autoComplete="off" required maxLength={255} readOnly={Boolean(editor.userId)} value={editor.email} onChange={(event) => setEditor({ ...editor, email: event.target.value })} /></label>
                 {!editor.userId && <p className={s.note}>Temporary password will be emailed (valid for 24 hours).</p>}
-                <label>Role<select required value={editor.roleId} onChange={(event) => {
+                <label>Role<select disabled={lastAdmin} required value={editor.roleId} onChange={(event) => {
                   const roleId = event.target.value;
                   const nextRole = roles.find((role) => role.roleId === roleId);
                   setEditor({ ...editor, roleId, specialtyId: nextRole?.name === 'STAFF' ? editor.specialtyId : '' });
                 }}>
-                  {roles.map((role) => <option key={role.roleId} value={role.roleId} disabled={lastAdmin && role.name !== 'ADMIN'}>{roleLabel(role.name)}</option>)}
+                  {roles.map((role) => <option key={role.roleId} value={role.roleId}>{roleLabel(role.name)}</option>)}
                 </select></label>
                 {selectedRole?.name === 'STAFF' && <label>Staff specialty<select aria-label="Staff specialty" value={editor.specialtyId} onChange={(event) => { setEditor({ ...editor, specialtyId: event.target.value }); if (event.target.value && error === 'Please select a specialty') setError(''); }}>
                   <option value="">No specialty assigned</option>

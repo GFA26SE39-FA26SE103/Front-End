@@ -15,6 +15,7 @@ let writes: { path: string; method: string; body: Record<string, unknown>; beare
 let failSave: boolean;
 let failDelete: boolean;
 let ready: boolean;
+let cameraBlocker: 'unmapped' | 'inactive' | undefined;
 let failLoad: boolean;
 let multipleFloors: boolean;
 let requests: string[];
@@ -39,6 +40,7 @@ async function saveRule() { chooseRule(); setQueueExits(); fireEvent.click(scree
 describe('API-backed monitoring configuration', () => {
   beforeEach(() => {
     failDelete = false;
+    cameraBlocker = undefined;
     config = null; writes = []; requests = []; failSave = false; ready = true; failLoad = false; multipleFloors = false; crowdCatalog = false; densityCatalog = false; checkoutCatalog = false; checkoutZone = true; checkoutSupported = false; reviewedAreaM2 = null; criticalTaskType = null;
     URL.createObjectURL = vi.fn(() => 'blob:zone-confidence'); URL.revokeObjectURL = vi.fn();
     saveSession({ accessToken: 'admin-token', expiresAt: '2099-01-01T00:00:00Z', user: { userId: 'admin', email: 'admin@example.test', fullName: 'Admin', roleId: 'role', role: 'ADMIN', status: 'ACTIVE' } }, true);
@@ -50,6 +52,10 @@ describe('API-backed monitoring configuration', () => {
         const floor = { floorId: 'floor-1', supermarketId: 'store-1', floorNumber: 1, name: 'Real floor', mapAssetUrl: null, mapWidth: null, mapHeight: null, status: 'ACTIVE' };
         return json(multipleFloors ? [floor, { ...floor, floorId: 'floor-2', floorNumber: 2, name: 'Upper floor' }] : [floor]);
       }
+      if (path === '/api/setup/overview') return json({ floors: [{ zones: [{ zoneId: 'mapped', cameras: [{ mappingStatus: 'ACTIVE' }] }] }] });
+      if (multipleFloors && path === '/api/floors/floor-1/zones') return json([
+        { ...zone, zoneId: 'unmapped', name: 'Unmapped' }, { ...zone, zoneId: 'mapped', name: 'Mapped' }, zone,
+      ]);
       if (path === '/api/floors/floor-1/zones') return json([checkoutZone ? { ...zone, zoneType: 'CHECKOUT' } : zone]);
       if (path === '/api/floors/floor-2/zones') return json([{ ...zone, zoneId: 'zone-2', floorId: 'floor-2', name: 'Fresh food zone', code: 'FOOD' }]);
       if (path === '/api/operational-event-types/monitoring' && checkoutCatalog) return json([type,
@@ -81,6 +87,14 @@ describe('API-backed monitoring configuration', () => {
       if (path.endsWith('/ai-preview/start') || path.endsWith('/ai-preview/status')) return json({ cameraId: 'camera-1', state: 'LIVE', frameSequence: 1, viewerLeaseId: '00000000-0000-0000-0000-000000000099' });
       if (path.endsWith('/ai-preview/stop')) return json({ cameraId: 'camera-1', state: 'STOPPED', frameSequence: 0 });
       if (path.endsWith('/ai-preview/frame/next')) return new Response('jpeg', { headers: { 'Content-Type': 'image/jpeg', 'X-Frame-Sequence': '1', 'X-Session-Id': '00000000-0000-0000-0000-000000000001' } });
+      if (path.endsWith('/review') && cameraBlocker) return json({
+        configuration: config, zone, canActivate: false, warnings: [],
+        cameras: cameraBlocker === 'unmapped' ? [] : [{ issues: [
+          { code: 'CAMERA_NOT_ACTIVE', message: 'Activate the camera.' },
+          { code: 'CONNECTION_NOT_READY', message: 'Test the connection.' },
+        ] }],
+        issues: [{ code: 'CAMERA_NOT_READY', message: 'Camera not ready' }],
+      });
       if (path.endsWith('/review')) return json({ configuration: config, zone: { ...zone, areaM2: reviewedAreaM2 }, cameras: [{ cameraId: 'camera-1', code: 'CAM-01', name: 'Phone', status: 'ACTIVE', mappingStatus: 'ACTIVE', roiPolygon: zone.mapPolygon, sourceType: 'RECORDED', protocol: 'FILE', isEnabled: true, lastTestResult: 'SUCCESS', lastTestedAt: '2026-10-03T00:00:00Z', ready: true, issues: [] }], issues: ready ? [] : [{ code: 'ROI_INVALID', message: 'Fix camera ROI before activation.' }], warnings: [], canActivate: ready });
       if (path.endsWith('/activate')) { config = { ...config, status: 'ACTIVE' }; return json(config); }
       if (path.endsWith('/deactivate')) { config = { ...config, status: 'INACTIVE' }; return json(config); }
@@ -100,7 +114,7 @@ describe('API-backed monitoring configuration', () => {
     });
   });
 
-  it('edits a saved response policy beside its rule and refreshes the review summary', async () => {
+  it('refreshes the response beside its rule without duplicating it in review', async () => {
     config = savedConfig();
     show();
 
@@ -124,11 +138,12 @@ describe('API-backed monitoring configuration', () => {
     expect(screen.queryByRole('complementary', { name: 'Response policy' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Review & activate' }));
     const review = await screen.findByRole('region', { name: 'Review & activate' });
-    expect(await within(review).findByText(/Create task/)).toBeInTheDocument();
+    expect(await within(screen.getByRole('table')).findByText(/Create task/)).toBeInTheDocument();
+    expect(within(review).queryByText(/Create task/)).toBeNull();
   });
 
   it('offers Congestion when the catalogue only supports people count', async () => {
-    crowdCatalog = true;
+    checkoutZone = false; crowdCatalog = true;
     await create();
     const selector = screen.getByLabelText('Add a rule');
     expect(selector).toBeEnabled();
@@ -194,7 +209,11 @@ describe('API-backed monitoring configuration', () => {
   it('opens an overview grouped by real floors with saved rules and no edit form', async () => {
     config = savedConfig('ACTIVE'); multipleFloors = true; show('/admin/ai-config');
     const lower = await screen.findByRole('region', { name: 'Floor 1: Real floor' });
-    expect(within(lower).getByText('Queue monitoring')).toBeInTheDocument();
+    expect(within(lower).queryByText('Queue monitoring')).toBeNull();
+    expect(within(lower).queryByText(/Confidence:/)).toBeNull();
+    expect(within(lower).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual([
+      'View rules for Actual queue zone', 'View rules for Mapped', 'View rules for Unmapped',
+    ]);
     expect(within(lower).getByText('Long Queue')).toBeInTheDocument();
     expect(within(lower).getByText('Active')).toBeInTheDocument();
     const upper = screen.getByRole('region', { name: 'Floor 2: Upper floor' });
@@ -208,7 +227,7 @@ describe('API-backed monitoring configuration', () => {
   });
 
   it('blocks a legacy density trigger without converting its thresholds', async () => {
-    densityCatalog = true;
+    checkoutZone = false; densityCatalog = true;
     config = { ...savedConfig(), rules: [{ ...savedConfig().rules[0], eventTypeId: 'crowd', eventCode: crowdType.code,
       thresholdUnit: 'PEOPLE_PER_M2', warningThreshold: .6, warningExitThreshold: .5, criticalThreshold: 1, criticalExitThreshold: .9, clearDurationSec: 5 }] };
     show();
@@ -222,7 +241,7 @@ describe('API-backed monitoring configuration', () => {
   });
 
   it('offers only people count and saves Congestion with people thresholds', async () => {
-    densityCatalog = true;
+    checkoutZone = false; densityCatalog = true;
     await create();
     const choices = within(screen.getByLabelText('Add a rule')).getAllByRole('option', { name: /Congestion/ });
     expect(choices).toHaveLength(1);
@@ -238,7 +257,7 @@ describe('API-backed monitoring configuration', () => {
   });
 
   it('shows a legacy density rule as unsupported instead of converting it implicitly', async () => {
-    crowdCatalog = true;
+    checkoutZone = false; crowdCatalog = true;
     config = { ...savedConfig(), rules: [{ ...savedConfig().rules[0], eventTypeId: 'crowd', eventCode: crowdType.code, thresholdUnit: 'PEOPLE_PER_M2', warningThreshold: 2, criticalThreshold: 3, parametersJson: '{"custom":7}' }] };
     show(); fireEvent.click(await screen.findByRole('button', { name: 'Edit configuration' }));
     expect(screen.queryByLabelText('Overcrowding / Congestion unit')).not.toBeInTheDocument();
@@ -251,7 +270,7 @@ describe('API-backed monitoring configuration', () => {
   });
 
   it('keeps the measurement and thresholds of a previously saved people-count rule', async () => {
-    densityCatalog = true;
+    checkoutZone = false; densityCatalog = true;
     config = { ...savedConfig(), rules: [{ ...savedConfig().rules[0], eventTypeId: 'crowd', eventCode: crowdType.code }] };
     show(); fireEvent.click(await screen.findByRole('button', { name: 'Edit configuration' }));
     expect(screen.getByLabelText('Overcrowding / Congestion warning')).toHaveValue(3);
@@ -337,15 +356,13 @@ describe('API-backed monitoring configuration', () => {
     config = savedConfig(); show(); fireEvent.click(await screen.findByRole('button', { name: 'Edit configuration' }));
     const remove = screen.getByRole('button', { name: 'Remove Long Queue' });
     fireEvent.click(remove);
-    let dialog = screen.getByRole('dialog', { name: 'Remove monitoring rule?' });
-    expect(dialog).toHaveTextContent('Saving the configuration applies the removal');
+    const dialog = screen.getByRole('dialog', { name: 'Remove monitoring rule?' });
+    expect(dialog).toHaveTextContent('A configuration must have at least one rule.');
+    expect(within(dialog).getByRole('button', { name: 'Remove rule' })).toBeDisabled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(remove).toBeInTheDocument();
-    fireEvent.click(remove);
-    dialog = screen.getByRole('dialog', { name: 'Remove monitoring rule?' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove rule' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save configuration' })); expect(writes).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(writes).toHaveLength(0);
     expect(screen.getByRole('table')).toHaveTextContent('Long Queue');
   });
 
@@ -365,7 +382,7 @@ describe('API-backed monitoring configuration', () => {
     const saved = writes.find(r => r.method === 'PUT')!;
     expect(saved.path).toBe('/api/zones/zone-1/monitoring'); expect(saved.bearer).toBe('Bearer admin-token'); expect(saved.body.confidenceThreshold).toBe(.7);
     expect(saved.body.rules).toEqual([{ eventTypeId: 'type-1', warningThreshold: 3, criticalThreshold: 5, thresholdUnit: 'PEOPLE', sustainSec: 30, cooldownSec: 300, clearDurationSec: 60, enabled: true, parametersJson: null, warningExitThreshold: 2, criticalExitThreshold: 4 }]);
-    fireEvent.click(screen.getByRole('button', { name: 'Review & activate' })); await screen.findByText('CAM-01');
+    fireEvent.click(screen.getByRole('button', { name: 'Review & activate' })); await screen.findByRole('button', { name: 'Activate configuration' });
     fireEvent.click(screen.getByRole('button', { name: 'Activate configuration' }));
     await waitFor(() => expect(writes.some(r => r.path.endsWith('/activate'))).toBe(true));
     expect(writes.find(r => r.path.endsWith('/activate'))?.body).toEqual({ expectedUpdatedAt: '2026-10-03T01:00:00Z' });
@@ -476,7 +493,7 @@ describe('API-backed monitoring configuration', () => {
     expect(screen.getByLabelText('Long Queue critical')).toHaveAccessibleDescription('Critical must be higher than warning.'); expect(writes).toHaveLength(0);
     fireEvent.change(screen.getByLabelText('Long Queue warning'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save configuration' })); await screen.findByText('Configuration saved as Draft. Review it before activating.');
-    fireEvent.click(screen.getByRole('button', { name: 'Review & activate' })); await screen.findByText('CAM-01');
+    fireEvent.click(screen.getByRole('button', { name: 'Review & activate' })); await screen.findByRole('button', { name: 'Activate configuration' });
     fireEvent.click(screen.getByRole('button', { name: 'Edit configuration' }));
     expect(screen.queryByRole('button', { name: 'Activate configuration' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Review & activate' })).not.toBeInTheDocument();
@@ -500,15 +517,29 @@ describe('API-backed monitoring configuration', () => {
     expect(screen.queryByRole('button', { name: 'Create configuration' })).not.toBeInTheDocument(); expect(writes).toHaveLength(0);
   });
 
-  it('tests saved zone confidence in annotated preview without activating', async () => {
-    await create(); await saveRule(); fireEvent.click(screen.getByRole('button', { name: 'Review & activate' })); await screen.findByText('CAM-01');
-    fireEvent.click(screen.getByRole('button', { name: 'Preview zone: CAM-01' }));
-    const preview = await screen.findByRole('img', { name: 'Tracked preview for camera' });
-    Object.defineProperty(preview, 'naturalWidth', { configurable: true, value: 640 });
-    Object.defineProperty(preview, 'naturalHeight', { configurable: true, value: 360 });
-    fireEvent.load(preview);
-    expect(screen.getByTestId('roi-overlay')).toBeInTheDocument();
-    expect(requests.some(url => url.endsWith('/ai-preview/start?zoneId=zone-1'))).toBe(true); expect(writes.some(r => r.path.endsWith('/activate'))).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Stop zone preview: CAM-01' })); await waitFor(() => expect(writes.some(r => r.path.endsWith('/ai-preview/stop'))).toBe(true));
+  it.each(['unmapped', 'inactive'] as const)('shows one camera blocker for %s and keeps activation disabled', async blocker => {
+    cameraBlocker = blocker;
+    await create(); await saveRule();
+    fireEvent.click(screen.getByRole('button', { name: 'Review & activate' }));
+    const panel = await screen.findByRole('region', { name: 'Review & activate' });
+    expect(panel).toHaveTextContent(blocker === 'unmapped' ? 'No active camera mapping.' : 'CAMERA_NOT_ACTIVE');
+    expect(panel).not.toHaveTextContent(/Camera not ready|Test the connection|Activate the camera/);
+    expect(within(panel).getByRole('button', { name: 'Activate configuration' })).toBeDisabled();
+  });
+
+  it('omits the duplicate camera preview and rule summary during review', async () => {
+    await create(); await saveRule();
+    fireEvent.click(screen.getByRole('button', { name: 'Review & activate' }));
+    expect(await screen.findByRole('button', { name: 'Activate configuration' })).toBeEnabled();
+    expect(screen.getByText('Recorded test footage')).toBeVisible();
+    expect(screen.queryByText('CAM-01')).toBeNull();
+    expect(screen.queryByText(/^Zone:/)).toBeNull();
+    expect(requests.some(url => url.includes('/ai-preview/'))).toBe(false);
+  });
+
+  it('excludes congestion from the checkout rule picker', async () => {
+    crowdCatalog = true;
+    await create();
+    expect(screen.getByLabelText('Add a rule')).toBeDisabled();
   });
 });
