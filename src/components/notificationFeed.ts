@@ -1,3 +1,4 @@
+import { compactNotification } from './notificationText';
 import { useSyncExternalStore } from 'react';
 import { listNotifications, type NotificationItem } from '../api/notifications';
 import { loadSession } from '../auth/session';
@@ -50,7 +51,7 @@ export function createNotificationFeed(
       const known = seen;
       const fresh = known ? items.filter((item) => !item.readAt && !known.has(item.notificationId)).slice(0, MAX_TOASTS) : [];
       seen = new Set(items.map((item) => item.notificationId));
-      const added = fresh.map((item) => ({ id: item.notificationId, title: item.title, message: item.message }));
+      const added = fresh.map(compactNotification).map((item) => ({ id: item.notificationId, title: item.title, message: item.message }));
       emit({ unread: items.filter((item) => !item.readAt).length, toasts: [...added, ...snapshot.toasts].slice(0, MAX_TOASTS) });
       added.forEach((toast) => setTimeout(() => dismiss(toast.id), NOTIFICATION_TOAST_MS));
     } catch {

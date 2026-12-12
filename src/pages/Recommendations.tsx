@@ -120,16 +120,13 @@ function AnalysisSummary({ summary, suggestions }: { summary: HistoricalAnalysis
     <h2>Activity summary</h2>
     <div className={s.toolbar}><p className={s.period}>{periodText(summary.from, summary.to)}</p></div>
     <dl className={s.evidenceMetrics}>
-      <div><dt>Events recorded</dt><dd>{summary.source === 'INCIDENTS' ? '—' : summary.events.total}</dd><span className={s.muted}>{summary.source === 'INCIDENTS'
-        ? 'Not included in this analysis' : `${summary.events.eligible} cleared events used`}</span></div>
-      <div><dt>Incidents recorded</dt><dd>{summary.source === 'EVENTS' ? '—' : summary.incidents.total}</dd><span className={s.muted}>{summary.source === 'EVENTS'
-        ? 'Not included in this analysis' : `${summary.incidents.eligible} analyzed · ${summary.incidents.total - summary.incidents.eligible} dismissed`}</span></div>
+      <div><dt>Events analyzed</dt><dd>{summary.source === 'INCIDENTS' ? <span aria-label="Not included in this analysis">—</span> : summary.events.eligible}</dd></div>
+      <div><dt>Incidents analyzed</dt><dd>{summary.source === 'EVENTS' ? <span aria-label="Not included in this analysis">—</span> : summary.incidents.eligible}</dd></div>
       <div><dt>Suggestions</dt><dd>{suggestions}</dd></div>
     </dl>
     {(summary.excludedRecorded > 0 || summary.excludedUnknown > 0) && <p className={s.muted}>
       Demo videos and records with no known source are excluded.</p>}
-    <div className={s.patterns}><h3>What happened</h3>
-      <p className={s.muted}>Suggestions use 2 or more separate occurrences of the same problem in the same area. They can happen on the same day.</p>
+    <div className={s.patterns}>
       {!summary.groups.length ? <p className={s.muted}>{summary.events.total + summary.incidents.total === 0
         ? 'No matching records were found.' : 'Records are present, but none are eligible for recurrence analysis yet.'}</p>
         : <div className={s.tableWrap}><table className={s.table} aria-label="Activity by problem"><thead><tr><th>Problem / area</th><th>What we found</th><th>Records</th></tr></thead>

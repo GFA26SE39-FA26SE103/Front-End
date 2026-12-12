@@ -47,17 +47,17 @@
 .notificationTable thead { background: var(--color-surface-2); }
 .notificationTable th { padding: 12px 20px; color: var(--color-text-muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; border-bottom: 1px solid var(--color-border); }
 .notificationTable th { position: sticky; top: 0; z-index: 1; background: var(--color-surface-2); }
-.notificationTable th:first-child { padding-left: 72px; }
-.notificationTable td { padding: 17px 20px; border-bottom: 1px solid var(--color-border); vertical-align: middle; font-size: 13px; }
+.notificationTable th:first-child { padding-left: 85px; }
+.notificationTable td { padding: 12px 20px; border-bottom: 1px solid var(--color-border); vertical-align: middle; font-size: 13px; }
 .notificationTable tr:last-child td { border-bottom: 0; }
 .notificationTable tbody tr:hover { background: var(--color-surface-2); }
 .notificationTable td.notificationCell { padding: 0; }
-.notificationLink { display: grid; grid-template-columns: 7px 24px minmax(0, 1fr); align-items: center; gap: 15px; min-height: 86px; padding: 17px 20px 17px 24px; color: inherit; text-decoration: none; }
+.notificationLink { display: grid; grid-template-columns: 7px 24px minmax(0, 1fr); align-items: center; gap: 15px; min-height: 68px; padding: 12px 20px 12px 24px; color: inherit; text-decoration: none; }
 .notificationLink:focus-visible, .rowAction:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -3px; border-radius: 4px; }
 .indicator { width: 7px; height: 7px; border-radius: 50%; background: transparent; }
 .unread .indicator { background: var(--color-primary); }
 .categoryIcon { display: flex; align-items: center; justify-content: center; }
-.notificationContent { display: grid; gap: 5px; min-width: 0; }
+.notificationContent { display: grid; gap: 2px; min-width: 0; }
 .notificationContent strong { font-size: 14px; font-weight: 500; line-height: 1.45; }
 .unread strong { font-weight: 700; }
 .message { color: var(--color-text-muted); font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }

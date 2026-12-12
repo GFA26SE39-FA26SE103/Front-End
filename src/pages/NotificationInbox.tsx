@@ -7,6 +7,7 @@ import { AdminLayout } from '../components/AdminLayout';
 import { Button } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { refreshNotificationFeed } from '../components/notificationFeed';
+import { compactNotification } from '../components/notificationText';
 import s from './NotificationCenter.module.css';
 
 export function OperatorNotifications() {
@@ -73,9 +74,12 @@ function categoryIcon(item: NotificationItem) {
     default: return 'nav-bell';
   }
 }
+const receivedFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short',
+});
 function timestamp(value: string) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 'Time unavailable' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  return Number.isNaN(date.getTime()) ? 'Time unavailable' : receivedFormat.format(date);
 }
 
 function Inbox({ role }: { role: InboxRole }) {
@@ -171,7 +175,7 @@ function Inbox({ role }: { role: InboxRole }) {
   };
   const unread = items.filter((item) => !item.readAt).length;
   const term = query.trim().toLocaleLowerCase();
-  const visible = items.filter((item) => (filter === 'all' || !item.readAt) && (!term || `${item.title} ${item.message} ${category(item)}`.toLocaleLowerCase().includes(term)))
+  const visible = items.map(compactNotification).filter((item) => (filter === 'all' || !item.readAt) && (!term || `${item.title} ${item.message} ${category(item)}`.toLocaleLowerCase().includes(term)))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   return <section className={s.inbox} aria-labelledby="notification-feed-title">

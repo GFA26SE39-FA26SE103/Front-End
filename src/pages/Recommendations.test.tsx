@@ -144,6 +144,7 @@ describe('D14 recommendation screens', () => {
     view('/manager/recommendations?from=2026-11-01&to=2026-11-12');
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
     expect(await screen.findByText(/AI suggestions unavailable/)).toBeInTheDocument();
+    expect(screen.queryByText(/cleared events used|analyzed ·|What happened|Suggestions use 2 or more/i)).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Activity summary' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
     expect(await screen.findByText(/No recurring pattern was found/)).toBeInTheDocument();
@@ -311,6 +312,20 @@ describe('D14 recommendation screens', () => {
     expect(screen.queryByText(/Choose at least 2 days|across different days yet|must also be in the same time slot/)).not.toBeInTheDocument();
   });
 
+  it('counts analyzed records only, excluding dismissed incidents and ineligible events', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith('/zones') || path === '/api/me/notifications') return json([]);
+      if (path.endsWith('/analyze')) return json({ recommendations: [], reason: 'AI_UNAVAILABLE',
+        summary: { ...analysisSummary, events: { total: 4, eligible: 3 }, incidents: { total: 7, eligible: 6 } } });
+      return json({ items: [], page: 1, hasMore: false });
+    });
+    view('/manager/recommendations?from=2026-11-01&to=2026-11-12');
+    await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
+    expect((await screen.findByText('Events analyzed')).nextElementSibling).toHaveTextContent(/^3$/);
+    expect(screen.getByText('Incidents analyzed').nextElementSibling).toHaveTextContent(/^6$/);
+  });
+
   it('does not present a source excluded by the filter as zero activity', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
       const path = new URL(String(input)).pathname;
@@ -321,8 +336,7 @@ describe('D14 recommendation screens', () => {
     });
     view('/manager/recommendations?from=2026-11-01&to=2026-11-12&source=EVENTS');
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    expect(await screen.findByText('Not included in this analysis')).toBeInTheDocument();
-    expect(screen.getByText('—', { selector: 'dd' })).toBeInTheDocument();
+    expect(await screen.findByLabelText('Not included in this analysis')).toHaveTextContent('—');
   });
 
   it('identifies incident history from the recommendation type when the list omits evidence', async () => {

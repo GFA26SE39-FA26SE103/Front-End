@@ -115,6 +115,25 @@ describe('desktop notification inbox', () => {
     expect(within(table).getByRole('link', { name: 'View incidents: Incident closed' })).toHaveAttribute('href', '/operator/incidents');
   });
 
+  it('shows concise SLA alerts with local deadlines and searches the displayed text', async () => {
+    items = [
+      { ...note('a', 'Task response SLA breached', 'SLA_RESPONSE_BREACH'),
+        message: 'Clean Liquid Spill: the SLA deadline has passed — nobody has accepted it yet (deadline 2026-12-12T18:56:05.5170000Z).' },
+      { ...note('b', 'Task resolution SLA breached', 'SLA_RESOLUTION_BREACH'),
+        message: 'Clean aisle: A2: the SLA deadline has passed — the Task is still OFFERED (deadline 2026-12-12T17:03:24.7270000Z).' },
+      { ...note('c', 'Incident resolution SLA warning', 'INCIDENT_SLA_WARNING'),
+        message: 'Leaking tap: 80% of the SLA time has passed — the Incident is still open (deadline 2026-12-12T10:20:00Z).' },
+    ];
+    show('OPERATOR');
+    expect(await screen.findByText('Clean Liquid Spill · Due 13 Dec, 01:56')).toBeVisible();
+    expect(screen.getByText('Clean aisle: A2 · Due 13 Dec, 00:03')).toBeVisible();
+    expect(screen.getByText('Incident resolution due soon')).toBeVisible();
+    expect(screen.queryByText(/OFFERED|5170000Z/)).not.toBeInTheDocument();
+    await userEvent.type(screen.getByPlaceholderText('Search notifications'), 'acceptance overdue');
+    expect(screen.getByText('Task acceptance overdue')).toBeVisible();
+    expect(screen.queryByText('Task resolution overdue')).not.toBeInTheDocument();
+  });
+
   it('opens SLA task alerts in Manager read-only detail and categorizes them as Tasks', async () => {
     items = [note('sla-1', 'Task response SLA breached', 'SLA_RESPONSE_BREACH')];
     show('MANAGER');
