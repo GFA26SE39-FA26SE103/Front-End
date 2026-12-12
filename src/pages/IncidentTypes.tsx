@@ -8,6 +8,7 @@ import {
 } from '../api/operationalEventTypes';
 import { getFallDetection, setFallDetection, setFallDetectionParameters, type FallDetectionStatus } from '../api/monitoringRuntime';
 import { listSlaPolicies, type IncidentSlaPolicy } from '../api/slaPolicies';
+import { TaskTypeList } from './admin/TaskTypeList';
 import { AdminLayout } from '../components/AdminLayout';
 import { Dialog } from '../components/Dialog';
 import { Badge, Button, Card, CardHeader, SearchBox, Segmented } from '../components/ui';
@@ -41,6 +42,7 @@ const problem = (error: unknown) => error instanceof Error ? error.message : 'Th
 const categories = [
   { value: 'STAFF_REPORTED', label: 'Staff incident types' },
   { value: 'OPERATIONAL_EVENT', label: 'Operational event types' },
+  { value: 'TASK', label: 'Task types' },
 ] as const;
 type Category = typeof categories[number]['value'];
 const typeId = (type: CatalogueType) => 'eventTypeId' in type ? type.eventTypeId : type.incidentTypeId;
@@ -218,10 +220,12 @@ export default function IncidentTypes() {
     } catch (cause) { setError(problem(cause)); }
     finally { setUpdatingType(undefined); setBusy(false); }
   }
-  return <AdminLayout title="Event & incident types">
+  const tabs = <Segmented value={category} options={categories} onChange={switchCategory} />;
+  if (category === 'TASK') return <AdminLayout title="Type management"><TaskTypeList tabs={tabs} /></AdminLayout>;
+  return <AdminLayout title="Type management">
     <Card className={s.list}>
       <div className={s.toolbar}>
-        <Segmented value={category} options={categories} onChange={switchCategory} />
+        {tabs}
         <div className={s.actions}>
           <SearchBox value={query} onChange={setQuery} placeholder="Search code or name" width={190} />
           <Button disabled={busy || !types} onClick={() => openEditor()}>

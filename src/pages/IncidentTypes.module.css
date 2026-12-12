@@ -60,6 +60,7 @@
 .form .check { display: flex; align-items: center; }
 
 .form input:not([type='checkbox']),
+.form select,
 .form textarea {
   width: 100%;
   padding: 9px;

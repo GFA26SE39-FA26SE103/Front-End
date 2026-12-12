@@ -5,15 +5,20 @@ export type TaskType = {
   code: string;
   name: string;
   description: string | null;
-  requiredSpecialtyId: string;
+  status: 'ACTIVE' | 'INACTIVE';
+  requiredSpecialtyId: string | null;
 };
 
 export const listTaskTypes = (signal?: AbortSignal) =>
   apiFetch<TaskType[]>('/api/task-types', { signal });
 
-/** Which Staff specialties take a TaskType; usesDefault means the catalogue specialty applies. */
+export type TaskTypeWrite = Omit<TaskType, 'code' | 'taskTypeId'>;
+export const saveTaskType = (id: string | undefined, body: TaskTypeWrite) =>
+  apiFetch<TaskType>(id ? `/api/task-types/${encodeURIComponent(id)}` : '/api/task-types',
+    { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) });
+
 export type TaskTypeSpecialtyRule = {
-  taskTypeId: string; code: string; name: string; requiredSpecialtyId: string;
+  taskTypeId: string; code: string; name: string; requiredSpecialtyId: string | null;
   anySpecialty: boolean; specialtyIds: string[]; usesDefault: boolean; updatedAt: string | null;
 };
 export const listTaskTypeSpecialtyRules = (signal?: AbortSignal) =>

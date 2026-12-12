@@ -160,7 +160,7 @@ export function ResponsePolicyEditor({ ruleId, eventCode, onSaved, compact = fal
   const loading = Boolean(ruleId) && loadedRuleId !== ruleId;
   const configurationInactive = priorities.some(priority => drafts[priority].issues.includes('CONFIGURATION_NOT_ACTIVE'));
   const allowedCodes = eventTaskCodes(resolvedEventCode);
-  const availableTaskTypes = taskTypes.filter(type => allowedCodes.includes(type.code));
+  const availableTaskTypes = taskTypes.filter(type => type.status !== 'INACTIVE' && allowedCodes.includes(type.code));
   const taskPickerDisabled = taskTypesLoading || Boolean(taskTypesError) || availableTaskTypes.length === 0;
 
   function retry() {

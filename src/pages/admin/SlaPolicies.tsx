@@ -62,7 +62,7 @@ async function loadRules(signal?: AbortSignal): Promise<{ rules: TaskTypeSpecial
     if (signal?.aborted) throw cause;
     const types = await listTaskTypes(signal).catch(() => []);
     return { unavailable: true, rules: types.map(type => ({ taskTypeId: type.taskTypeId, code: type.code, name: type.name,
-      requiredSpecialtyId: type.requiredSpecialtyId, anySpecialty: false, specialtyIds: [type.requiredSpecialtyId], usesDefault: true, updatedAt: null })) };
+      requiredSpecialtyId: type.requiredSpecialtyId, anySpecialty: type.requiredSpecialtyId === null, specialtyIds: type.requiredSpecialtyId ? [type.requiredSpecialtyId] : [], usesDefault: true, updatedAt: null })) };
   }
 }
 async function loadRows(signal?: AbortSignal): Promise<Loaded> {
@@ -220,36 +220,34 @@ export default function SlaPolicies() {
             onSaved={async () => { await reload(); setNotice('Escalation saved.'); }} />
             : <p className={s.muted}>Create the policy first to configure who is notified at the warning milestone and at breach.</p>}
           {chosen.rule && rows?.rulesUnavailable && <p className={s.error} role="alert">Eligible staff cannot be edited: the backend does not offer this setting yet. Restart or redeploy the backend.</p>}
-          {chosen.rule && !rows?.rulesUnavailable && <SpecialtyEditor key={`${chosen.rule.taskTypeId}:${chosen.rule.updatedAt ?? 'default'}`} rule={chosen.rule}
-            specialties={rows?.specialties ?? []} onSaved={async () => { await reload(); setNotice('Eligible staff specialties saved. New dispatch uses them right away.'); }} />}
+          {chosen.rule && !rows?.rulesUnavailable && <SpecialtyEditor key={`${chosen.rule.taskTypeId}:${chosen.rule.requiredSpecialtyId ?? 'any'}`} rule={chosen.rule}
+            specialties={rows?.specialties ?? []} onSaved={async () => { await reload(); setNotice('Eligible staff updated.'); }} />}
         </Dialog>}
     </div>
   </AdminLayout>;
 }
 
-/** Which Staff specialties are offered and may be assigned this TaskType: a chosen set, or any specialty (as for a fallen person). */
+/** Which Staff specialties are offered and may be assigned this TaskType: one specialty or any specialty. */
 function SpecialtyEditor({ rule, specialties, onSaved }: { rule: TaskTypeSpecialtyRule; specialties: StaffSpecialtyRecord[]; onSaved: () => Promise<void> }) {
-  const [any, setAny] = useState(rule.anySpecialty);
-  const [chosen, setChosen] = useState<string[]>(rule.anySpecialty ? [] : rule.specialtyIds);
+  const [chosen, setChosen] = useState(rule.requiredSpecialtyId ?? '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function submit() {
-    if (!any && chosen.length === 0) return setError('Choose at least one specialty, or allow any specialty.');
     setBusy(true); setError('');
     try {
-      await saveTaskTypeSpecialtyRule(rule.taskTypeId, { anySpecialty: any, specialtyIds: any ? [] : chosen });
+      await saveTaskTypeSpecialtyRule(rule.taskTypeId, { anySpecialty: !chosen, specialtyIds: chosen ? [chosen] : [] });
       await onSaved();
-    } catch (cause) { setError(problem(cause)); setBusy(false); }
+    } catch (cause) { setError(problem(cause)); } finally { setBusy(false); }
   }
   return <section className={s.escalation} aria-label="Eligible staff">
     <h3>Eligible staff</h3>
     {error && <p className={s.error} role="alert">{error}</p>}
     <fieldset className={s.form} disabled={busy}>
-      <label className={s.check}><input type="checkbox" checked={any} onChange={event => setAny(event.target.checked)} />Any specialty</label>
-      <div className={s.specialties}>{specialties.map(item => <label key={item.specialtyId} className={s.check}>
-        <input type="checkbox" disabled={any} checked={!any && chosen.includes(item.specialtyId)}
-          onChange={() => setChosen(list => list.includes(item.specialtyId) ? list.filter(id => id !== item.specialtyId) : [...list, item.specialtyId])} />
-        {item.name} ({item.code})</label>)}</div>
+      <label>Specialty<select value={chosen} onChange={event => setChosen(event.target.value)}>
+        <option value="">Any specialty</option>
+        {chosen && !specialties.some(item => item.specialtyId === chosen) && <option value={chosen} disabled>Current specialty unavailable</option>}
+        {specialties.map(item => <option key={item.specialtyId} value={item.specialtyId}>{item.name} ({item.code})</option>)}
+      </select></label>
       <Button variant="secondary" disabled={busy} onClick={() => void submit()}>{busy ? 'Saving…' : 'Save eligible staff'}</Button>
     </fieldset>
   </section>;
@@ -278,7 +276,7 @@ function EscalationEditor({ policyId, onSaved }: { policyId: string; onSaved: ()
     try {
       await saveSlaEscalation(policyId, { expectedVersion: escalation.version, warningRoles: warning, breachRoles: breach });
       await onSaved();
-    } catch (cause) { setError(problem(cause)); setBusy(false); }
+    } catch (cause) { setError(problem(cause)); } finally { setBusy(false); }
   }
   return <section className={s.escalation} aria-label="Escalation">
     <h3>Escalation</h3>

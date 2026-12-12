@@ -60,6 +60,30 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+it('creates a manual task type with one specialty and soft-deactivates it', async () => {
+  const writes: RequestInit[] = [];
+  fetchEventApi.mockImplementation(async (url, init) => {
+    if (endpoint(url) === '/api/staff-specialties') return Response.json([{ specialtyId: 'floor', name: 'Floor Staff' }]);
+    if (!init?.body) return Response.json([]);
+    writes.push(init);
+    return Response.json({ taskTypeId: 'new', code: 'CUSTOM-1', ...JSON.parse(String(init.body)) });
+  });
+  render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
+  fireEvent.click(screen.getByRole('tab', { name: 'Task types' }));
+  const add = await screen.findByRole('button', { name: 'Add task type' });
+  await waitFor(() => expect(add).toBeEnabled());
+  fireEvent.click(add);
+  const form = within(screen.getByRole('dialog'));
+  fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Restock' } });
+  fireEvent.change(form.getByLabelText('Specialty'), { target: { value: 'floor' } });
+  fireEvent.click(form.getByRole('button', { name: 'Create' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Deactivate Restock' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Deactivate' }));
+  expect(await screen.findByRole('button', { name: 'Activate Restock' })).toBeInTheDocument();
+  expect(writes.map(w => w.method)).toEqual(['POST', 'PUT']);
+  expect(JSON.parse(String(writes[0].body))).toEqual({ name: 'Restock', description: null, requiredSpecialtyId: 'floor', status: 'ACTIVE' });
+});
+
 it('deactivates only after confirmation and reactivates using the operational event ID', async () => {
   fetchEventApi.mockResolvedValueOnce(Response.json([eventType]))
     .mockResolvedValueOnce(new Response(null, { status: 204 }))
@@ -114,7 +138,7 @@ it('routes the camera event and missing staff incident policy to their own SLA t
   vi.mocked(listIncidentTypes).mockResolvedValue([type, staffType]);
   render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
 
-  expect(screen.getByRole('heading', { name: 'Event & incident types' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Type management' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Staff incident types', selected: true })).toBeInTheDocument();
   expect(await screen.findByRole('link', { name: 'Missing incident SLA for Other Operational Issue' })).toHaveAttribute('href', '/admin/sla-policies?scope=incident');
   expect(screen.queryByRole('button', { name: /Checkout Capacity Issue/ })).not.toBeInTheDocument();

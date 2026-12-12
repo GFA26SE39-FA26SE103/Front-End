@@ -195,7 +195,7 @@ describe('SLA policy administration', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Task types' }));
     expect(await screen.findByText('Eligible staff · Cleaner (SPC-03)')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Clean Affected Area' }));
-    expect(screen.getByRole('checkbox', { name: 'Cleaner (SPC-03)' })).toBeChecked();
+    expect(screen.getByLabelText('Specialty')).toHaveDisplayValue('Cleaner (SPC-03)');
     fireEvent.click(screen.getByRole('button', { name: 'Create SLA policy' }));
     await waitFor(() => expect(saveTaskTypeSlaPolicy).toHaveBeenCalledWith('task-type-1', expect.objectContaining({ expectedVersion: null, priorityCode: 'HIGH' })));
   });
@@ -207,19 +207,18 @@ describe('SLA policy administration', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Task types' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Clean Affected Area' }));
     const section = screen.getByRole('region', { name: 'Eligible staff' });
-    fireEvent.click(within(section).getByRole('checkbox', { name: 'Cleaner (SPC-03)' }));
-    fireEvent.click(within(section).getByRole('button', { name: 'Save eligible staff' }));
-    expect(within(section).getByRole('alert')).toHaveTextContent('Choose at least one specialty, or allow any specialty.');
-    fireEvent.click(within(section).getByRole('checkbox', { name: 'Floor Staff (SPC-02)' }));
+    fireEvent.change(within(section).getByRole('combobox'), { target: { value: 'floor' } });
     fireEvent.click(within(section).getByRole('button', { name: 'Save eligible staff' }));
     await waitFor(() => expect(saveTaskTypeSpecialtyRule).toHaveBeenCalledWith('task-type-1', { anySpecialty: false, specialtyIds: ['floor'] }));
-    fireEvent.click(within(section).getByRole('checkbox', { name: 'Any specialty' }));
-    expect(within(section).getByRole('checkbox', { name: 'Floor Staff (SPC-02)' })).toBeDisabled();
+    await waitFor(() => expect(within(section).getByRole('combobox')).toBeEnabled());
+    fireEvent.change(within(section).getByRole('combobox'), { target: { value: '' } });
+    fireEvent.click(within(section).getByRole('button', { name: 'Save eligible staff' }));
+    await waitFor(() => expect(saveTaskTypeSpecialtyRule).toHaveBeenLastCalledWith('task-type-1', { anySpecialty: true, specialtyIds: [] }));
   });
 
   it('still shows the catalogue specialty and explains why editing is off when the backend lacks the rules API', async () => {
     vi.mocked(listTaskTypeSpecialtyRules).mockRejectedValue(new Error('Not Found'));
-    vi.mocked(listTaskTypes).mockResolvedValue([{ taskTypeId: 'task-type-1', code: 'TT-11', name: 'Clean Affected Area', description: null, requiredSpecialtyId: 'cleaning' }]);
+    vi.mocked(listTaskTypes).mockResolvedValue([{ taskTypeId: 'task-type-1', code: 'TT-11', name: 'Clean Affected Area', description: null, status: 'ACTIVE', requiredSpecialtyId: 'cleaning' }]);
     page();
     fireEvent.click(await screen.findByRole('tab', { name: 'Task types' }));
     expect(await screen.findByText('Eligible staff · Cleaner (SPC-03)')).toBeInTheDocument();
