@@ -265,7 +265,7 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
           {!loading && details.zones.length === 0 && <p className={s.muted}>No zones on this floor yet.</p>}
         </div>
 
-        {workspace === 'manager' ? (
+        {workspace === 'manager' && (
           <section className={s.zoneCameraSection} aria-label="Cameras in selected zone">
             <Overline>CAMERAS IN ZONE</Overline>
             {selectedZone ? (
@@ -290,14 +290,6 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
               </>
             ) : <p className={s.muted}>Select a Zone on the map or in the list to see its cameras.</p>}
           </section>
-        ) : (
-          <>
-            <Overline>ACTIVE INCIDENTS</Overline>
-            <div className={s.incidents}>
-              <strong>No incident feed yet</strong>
-              <p>AI-detected and staff-reported incidents appear here once MF-02 monitoring is connected.</p>
-            </div>
-          </>
         )}
       </aside>
     </>
