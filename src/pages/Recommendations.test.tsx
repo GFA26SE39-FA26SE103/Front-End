@@ -356,12 +356,13 @@ describe('D14 recommendation screens', () => {
       historicalRecords: [{ recordId: 'incident-1', source: 'INCIDENTS', typeName: 'Fall', zoneName: 'Checkout',
         recordedAt: now, status: 'DETECTED', sourceKind: 'LIVE' }] };
     const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => String(url).includes('/incidents/')
-      ? json({ detection: { cameraName: 'RealSense D435' } }) : json(historical));
+      ? json({ title: 'Fall at checkout', detection: { cameraName: 'RealSense D435' } }) : json(historical));
     view(`/manager/recommendations/${id}`);
     const records = await screen.findByText('View records (2)');
     expect(request.mock.calls.some(([url]) => String(url).includes('/incidents/'))).toBe(false);
     await userEvent.click(records);
     expect(await screen.findByText('RealSense D435')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Fall at checkout' })).toBeVisible();
   });
 
   it('links each snapshotted Incident and requires an explicit Manager decision', async () => {
@@ -371,12 +372,14 @@ describe('D14 recommendation screens', () => {
         evidenceVersion: 'historical-pattern-v2', dataScope: 'LIVE' },
       historicalRecords: [{ recordId: 'incident-1', source: 'INCIDENTS', typeName: 'Spill', zoneName: 'Checkout',
         recordedAt: now, status: 'DETECTED', sourceKind: 'STAFF_REPORT' }] };
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(historical));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async url => String(url).endsWith('/incidents/incident-1')
+      ? json({ title: 'Liquid spill on sales floor', status: 'CLOSED' }) : json(historical));
     view(`/manager/recommendations/${id}`);
     const save = await screen.findByRole('button', { name: 'Save decision' });
     expect(save).toBeDisabled();
     await userEvent.click(screen.getByText('View records (2)'));
-    expect(screen.getByRole('link', { name: 'Spill · Checkout' })).toHaveAttribute('href', '/manager/incidents/incident-1');
+    expect(await screen.findByRole('link', { name: 'Liquid spill on sales floor' })).toHaveAttribute('href', '/manager/incidents/incident-1');
+    expect(screen.getByText('detected')).toBeVisible();
     expect(screen.getByText('1 of 2 records')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
     await userEvent.click(screen.getByRole('radio', { name: /Do not accept/ }));

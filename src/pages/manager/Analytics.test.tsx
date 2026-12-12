@@ -87,6 +87,10 @@ describe('Manager analytics', () => {
     expect(screen.getByText('6 samples')).toBeInTheDocument();
     expect(screen.queryByText(/dismissed excluded/i)).not.toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Incidents' })).toBeInTheDocument();
+    for (const label of ['Events detected', 'Incidents', 'Tasks created', 'Response SLA met']) {
+      const title = screen.getByText(label, { selector: 'p' });
+      expect(title.parentElement?.lastElementChild).toBe(title.nextElementSibling);
+    }
     expect(screen.getByText('Incidents', { selector: 'p' }).nextElementSibling).toHaveTextContent(/^3$/);
     fireEvent.click(screen.getByText('SLA calculation'));
     expect(screen.getByText(/Met ÷/)).toBeVisible();

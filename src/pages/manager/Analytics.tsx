@@ -164,10 +164,10 @@ export default function Analytics() {
       {data && summary && period && <>
         {empty && <p className={s.emptyNotice} role="status">No records in this period. Try a different date range or zone. Missing averages and SLA rates appear as —.</p>}
         <div className={s.kpis}>
-          <Card className={s.kpi}><p>Events detected</p><strong><Link className={s.eventLink} to={`/manager/events?${eventFilters}`} aria-label={`View ${summary.events.total} events in this period`}>{number(summary.events.total)}</Link></strong><span>{number(summary.events.active)} currently active · {number(summary.events.latestCritical)} latest critical</span></Card>
+          <Card className={s.kpi}><p>Events detected</p><strong><Link className={s.eventLink} to={`/manager/events?${eventFilters}`} aria-label={`View ${summary.events.total} events in this period`}>{number(summary.events.total)}</Link></strong></Card>
           <Card className={s.kpi}><p>Incidents</p><strong>{number(summary.incidents.total)}</strong></Card>
-          <Card className={s.kpi}><p>Tasks created</p><strong>{number(summary.tasks.total)}</strong><span>{number(summary.tasks.byStatus.VERIFIED ?? 0)} verified · {number(summary.tasks.byStatus.SUBMITTED ?? 0)} awaiting verification</span></Card>
-          <Card className={`${s.kpi} ${s.highlight}`}><p>Response SLA met</p><strong>{percent(summary.tasks.responseSla.metPercent)}</strong><span>{number(summary.tasks.responseSla.evaluated)} evaluated · {number(summary.tasks.responseSla.unavailable)} unavailable</span></Card>
+          <Card className={s.kpi}><p>Tasks created</p><strong>{number(summary.tasks.total)}</strong></Card>
+          <Card className={`${s.kpi} ${s.highlight}`}><p>Response SLA met</p><strong>{percent(summary.tasks.responseSla.metPercent)}</strong></Card>
         </div>
 
         <div className={s.visualRow}>
