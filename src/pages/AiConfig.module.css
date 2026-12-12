@@ -95,5 +95,6 @@ dialog.policyDialog { width: 620px; }
 .confirmDelete { background: var(--color-danger); }
 .confirmDelete:hover:not(:disabled) { background: color-mix(in srgb, var(--color-danger) 88%, black); }
 .review { scroll-margin-top: 16px; }
+.zonePreview { width: min(100%, 640px); aspect-ratio: 16 / 9; margin-top: 12px; }
 .zoneCard .head > span:last-child { font-size: 13px; font-weight: 700; padding: 5px 10px; filter: contrast(1.2); }
 .confirmDelete:disabled { background: var(--color-surface-2); color: var(--color-text-muted); cursor: not-allowed; }

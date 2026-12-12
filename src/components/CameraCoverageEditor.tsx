@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { createCameraRoi, deleteCameraRoi, getCameraPreview, listCameraMappings, updateCameraRoi,
   type CameraRecord, type CameraZoneMapping, type ZoneRecord } from '../api/cameras';
 import { ApiError } from '../api/client';
@@ -59,6 +59,7 @@ function ZoneCoverageEditor({ camera, zones, onDirtyChange, onBusyChange }: Omit
   const [loading, setLoading] = useState(true);
   const [target, setTarget] = useState('');
   const [active, setActive] = useState('');
+  const previousId = useRef('');
   const [selectedId, setSelectedId] = useState('');
   const [draft, setDraft] = useState<RoiDraft>(emptyDraft);
   const [editSession, setEditSession] = useState(0);
@@ -152,11 +153,20 @@ function ZoneCoverageEditor({ camera, zones, onDirtyChange, onBusyChange }: Omit
           : monitoringStatus === 'checking' ? 'Checking monitoring status…' : <>Monitoring status could not be checked.{' '}
             <Button variant="secondary" onClick={monitoring.reload}>Retry</Button></>}
       </div>}
-      <Button variant="secondary" disabled={!target || busy || loading || readOnly} onClick={() => {
-        if (readOnly) return;
-        discardThen(() => { setActive(target); setSelectedId(''); setDraft(emptyDraft()); setEditSession(n => n + 1); setDirty(false); setError(''); setMessage(''); });
-      }}>Add ROI</Button>
-      <Button disabled={!target || !draft.complete || !dirty || busy || readOnly} onClick={() => void save()}>{busy ? 'Saving…' : 'Save ROI to zone'}</Button>
+      <Button disabled={!target || !draft.complete || !dirty || busy || readOnly} onClick={() => void save()}>
+        {busy ? 'Saving…' : savedMapping ? 'Save changes' : 'Save ROI'}
+      </Button>
+      {!readOnly && savedMapping && !dirty && <Button variant="secondary" disabled={busy || loading} onClick={() => {
+        previousId.current = selectedId;
+        setSelectedId(''); setDraft(emptyDraft()); setEditSession(n => n + 1); setError(''); setMessage('');
+      }}>Add ROI</Button>}
+      {!readOnly && !savedMapping && (dirty || active) && <Button variant="secondary" disabled={busy} onClick={() => {
+        const previous = mappings.find(m => m.zoneId === target && m.cameraZoneId === previousId.current);
+        if (previous) { edit(previous); return; }
+        discardThen(() => {
+          setActive(''); setDraft(emptyDraft()); setEditSession(n => n + 1); setDirty(false); setError(''); setMessage('');
+        });
+      }}>Cancel</Button>}
       {!readOnly && (!target || draft.complete) && <p className={s.hint}>{!target ? 'Select the zone you want this camera to monitor.'
         : dirty ? 'The shape is ready. Save it to link this area to the selected zone.'
           : 'The saved ROI is shown on the camera image.'}</p>}

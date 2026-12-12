@@ -112,7 +112,8 @@ describe('Operator evidence verification', () => {
     vi.mocked(rejectTask).mockResolvedValue(result('OFFERED'));
     render(<TaskVerification task={task} canReview onDecided={decided} />);
     expect(await screen.findByText(/replacement Staff member's work/)).toBeInTheDocument();
-    expect(screen.getByText('MANUAL verification')).toBeInTheDocument();
+    expect(screen.queryByText('MANUAL verification')).not.toBeInTheDocument();
+    expect(screen.queryByText(/After photo or completion note/)).not.toBeInTheDocument();
     expect(screen.getByText('No photo · reason: Camera broken')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reject' }));
     await user.type(screen.getByLabelText(/Rejection reason/), 'Still dirty');

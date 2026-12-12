@@ -102,12 +102,11 @@ export function TaskVerification({ task, canReview, onDecided }: { task: Operati
   return <Card>
     <CardHeader title={pending && !awaitingAuto ? 'Evidence verification' : 'Submissions'} />
     {pending && <>
-      <div className={s.badges}>
+      {(evidence.requiresBeforePhoto || evidence.requiresAfterPhoto || task.origin !== 'INCIDENT') && <div className={s.badges}>
         {evidence.requiresBeforePhoto && <Chip tone={has('BEFORE_PHOTO') ? 'success' : 'danger'}>Before photo required</Chip>}
         {evidence.requiresAfterPhoto && <Chip tone={has('AFTER_PHOTO') ? 'success' : 'danger'}>After photo required</Chip>}
-        {mode === 'MANUAL' && <Chip tone="purple">MANUAL verification</Chip>}
-        {!evidence.requiresBeforePhoto && !evidence.requiresAfterPhoto && <Chip tone="neutral">{task.origin === 'INCIDENT' ? 'After photo or completion note · before photo optional' : 'Completion note required · photos optional'}</Chip>}
-      </div>
+        {!evidence.requiresBeforePhoto && !evidence.requiresAfterPhoto && <Chip tone="neutral">Completion note required · photos optional</Chip>}
+      </div>}
       <TaskSubmissionSummary submission={pending} awaitingAuto={awaitingAuto} />
       {awaitingAuto ? <p className={s.info}>{task.eventClearedAt
         ? 'Automatic verification is pending.'

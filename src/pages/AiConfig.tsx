@@ -1,6 +1,7 @@
 import { displayStatus } from '../displayStatus';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { AnnotatedPreview } from '../components/AnnotatedPreview';
 import { AdminLayout } from '../components/AdminLayout';
 import { getSetupOverview } from '../api/setup';
 import { useConfirm } from '../components/ConfirmDialog';
@@ -105,6 +106,28 @@ function checkoutParameters(rule: Pick<MonitoringRule, 'parametersJson'>): Recor
     // An existing malformed draft still needs editable fields.
   }
   return {};
+}
+
+function ZonePreview({ review, busy }: { review: MonitoringReview; busy: boolean }) {
+  const [previewCameraId, setPreviewCameraId] = useState<string | null>(null);
+  const { zone, cameras } = review;
+  const zoneId = zone.zoneId;
+  const uniqueCameras = Array.from(new Map(cameras.map(camera => [camera.cameraId, camera])).values());
+  const previewRegions = cameras.filter(camera => camera.cameraId === previewCameraId && camera.roiPolygon.length >= 3)
+    .map((camera, index) => ({ id: `${zoneId}:${index}`, label: `${zone.name} ROI ${index + 1}`,
+      color: zone.colorHex ?? '#0d9494', points: camera.roiPolygon }));
+
+  return <>
+    {uniqueCameras.map(camera => (
+      <Button key={camera.cameraId} variant="secondary" disabled={busy || !camera.ready}
+        onClick={() => setPreviewCameraId(current => current === camera.cameraId ? null : camera.cameraId)}>
+        {previewCameraId === camera.cameraId ? 'Stop zone preview: ' : 'Preview zone: '}{camera.code}
+      </Button>
+    ))}
+    {previewCameraId && <div className={s.zonePreview}>
+      <AnnotatedPreview key={previewCameraId} cameraId={previewCameraId} zoneId={zoneId} regions={previewRegions} enabled />
+    </div>}
+  </>;
 }
 
 function reviewMessages(review: MonitoringReview) {
@@ -568,6 +591,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
       <h3>Mapped cameras & camera ROI</h3>
       {review.cameras.some(camera => camera.sourceType === 'RECORDED') && <Chip tone="warning">Recorded test footage</Chip>}
       <p className={s.help}><a href="/admin/store-layout">Review or edit camera ROI in Store layout</a></p>
+      <ZonePreview key={zoneId} review={review} busy={busy} />
       {reviewMessages(review).map(message => <p key={message} className={s.error}>{message}</p>)}
       <Button disabled={busy || dirty || active || !review.canActivate || densityBlocked || needsThresholdUpdate} onClick={() => void changeActive(true)}>Activate configuration</Button>
     </section>}

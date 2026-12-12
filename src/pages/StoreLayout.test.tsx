@@ -355,7 +355,7 @@ describe('StoreLayout', () => {
       await user.click(screen.getByRole('button', { name: 'Configure coverage' }));
       await screen.findByRole('img', { name: 'Camera preview for CAM-01' });
       await user.selectOptions(screen.getByLabelText('Target zone'), zone.zoneId);
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Add ROI' })).toBeEnabled());
+      await screen.findByRole('toolbar', { name: 'ROI drawing tools' });
       return user;
     };
 
@@ -386,7 +386,7 @@ describe('StoreLayout', () => {
       });
       for (const [clientX, clientY] of [[10, 10], [80, 10], [70, 80]]) fireEvent.click(layer, { clientX, clientY });
       await user.click(screen.getByRole('button', { name: 'Finish shape' }));
-      await user.click(screen.getByRole('button', { name: 'Save ROI to zone' }));
+      await user.click(screen.getByRole('button', { name: 'Save ROI' }));
       await waitFor(() => expect(createCameraRoi).toHaveBeenCalledOnce());
 
       await user.click(screen.getByRole('button', { name }));

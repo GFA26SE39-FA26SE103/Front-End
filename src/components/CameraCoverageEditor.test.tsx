@@ -66,13 +66,14 @@ describe('CameraCoverageEditor', () => {
 
     expect(await screen.findByRole('img', { name: 'Camera preview for CAM-01' })).toHaveAttribute('src', 'blob:camera-preview');
     await user.selectOptions(screen.getByLabelText('Target zone'), 'zone-frozen');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Add ROI' })).toBeEnabled());
+    await screen.findByRole('toolbar', { name: 'ROI drawing tools' });
+    expect(screen.queryByRole('button', { name: 'Add ROI' })).not.toBeInTheDocument();
     const layer = screen.getByTestId('roi-drawing-layer');
     vi.spyOn(layer, 'getBoundingClientRect').mockReturnValue(previewRect);
     fireEvent.click(layer, { clientX: 180, clientY: 90 });
     fireEvent.click(layer, { clientX: 740, clientY: 90 });
     fireEvent.click(layer, { clientX: 660, clientY: 370 });
-    const save = screen.getByRole('button', { name: 'Save ROI to zone' });
+    const save = screen.getByRole('button', { name: 'Save ROI' });
     expect(save).toBeDisabled();
     expect(screen.queryByTestId('active-roi')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Finish shape' }));
@@ -87,6 +88,13 @@ describe('CameraCoverageEditor', () => {
     expect(await screen.findByText('ROI saved for Frozen aisle.')).toBeInTheDocument();
     expect(screen.getByTestId('active-roi')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Configure monitoring for Frozen aisle' })).toHaveAttribute('href', '/admin/ai-config?zoneId=zone-frozen');
+    await user.click(screen.getByRole('button', { name: 'Add ROI' }));
+    expect(screen.queryByRole('button', { name: 'Add ROI' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save ROI' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByTestId('active-roi')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    expect(createCameraRoi).toHaveBeenCalledOnce();
   });
 
   it('loads an existing ROI for editing and removes only that camera-zone mapping', async () => {
@@ -120,8 +128,8 @@ describe('CameraCoverageEditor', () => {
     expect(await screen.findByText(/Monitoring is active/)).toBeInTheDocument();
     expect(screen.getByTestId('active-roi')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Resize ROI point|Start over|Finish shape/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add ROI' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Save ROI to zone' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Add ROI' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Remove ROI for Frozen aisle' })).toBeDisabled();
   });
 
@@ -145,7 +153,7 @@ describe('CameraCoverageEditor', () => {
     render(<CameraCoverageEditor camera={camera} zones={zones} onClose={close} />);
     await screen.findByRole('img', { name: 'Camera preview for CAM-01' });
     await user.selectOptions(screen.getByLabelText('Target zone'), 'zone-frozen');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Add ROI' })).toBeEnabled());
+    await screen.findByRole('toolbar', { name: 'ROI drawing tools' });
     const layer = screen.getByTestId('roi-drawing-layer');
     vi.spyOn(layer, 'getBoundingClientRect').mockReturnValue(previewRect);
     fireEvent.click(layer, { clientX: 180, clientY: 90 });
