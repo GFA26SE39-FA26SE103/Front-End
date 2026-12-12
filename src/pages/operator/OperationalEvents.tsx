@@ -1,3 +1,4 @@
+import { EventMeasurement } from '../../components/EventMeasurement';
 import { useHistoryScroll } from '../../components/useHistoryScroll';
 import { DetailBack, DetailLink } from '../manager/DetailNavigation';
 import { displayStatus } from '../../displayStatus';
@@ -115,9 +116,9 @@ export function OperationalEventDetail({ workspace = 'operator' }: { workspace?:
     {visible && event && <>
       <div className={s.summaryGrid}>
       <Card><div className={s.heading}><div><h2>{event.eventTypeName}</h2><p>{event.sourceCode}</p></div><Badges event={event} /></div>
-        <dl className={s.facts}><div><dt>Zone</dt><dd>{event.zoneName}</dd></div><div><dt>Camera</dt><dd>{workspace === 'operator' ? <Link to={`/operator/cameras/${encodeURIComponent(event.cameraId)}`}>{event.cameraName} · {event.cameraCode}</Link> : `${event.cameraName} · ${event.cameraCode}`}</dd></div><div><dt>Latest recorded metric</dt><dd>{event.metricValue.toLocaleString(undefined, { maximumFractionDigits: 4 })} <span className={s.note}>({event.measurementType === 'CROWD_DENSITY' ? 'people/m²' : event.measurementType === 'UNAVAILABLE' ? 'unit unavailable' : event.measurementType})</span></dd></div><div><dt>Event type</dt><dd>{event.eventTypeCode}</dd></div></dl>
+        <dl className={s.facts}><div><dt>Zone</dt><dd>{event.zoneName}</dd></div><div><dt>Camera</dt><dd>{workspace === 'operator' ? <Link to={`/operator/cameras/${encodeURIComponent(event.cameraId)}`}>{event.cameraName} · {event.cameraCode}</Link> : `${event.cameraName} · ${event.cameraCode}`}</dd></div><div><EventMeasurement {...event} /></div><div><dt>Event type</dt><dd>{event.eventTypeCode}</dd></div></dl>
       </Card>
-      <Card><h3>Timeline · Vietnam time</h3><dl className={s.facts}><div><dt>Detected</dt><dd>{date(event.detectedAt)}</dd></div><div><dt>Last observed</dt><dd>{date(event.lastObservedAt)}</dd></div><div><dt>Cleared</dt><dd>{date(event.clearedAt)}</dd></div><div><dt>Last updated</dt><dd>{date(event.updatedAt)}</dd></div></dl></Card>
+      <Card><h3>Timeline</h3><dl className={s.facts}><div><dt>Detected</dt><dd>{date(event.detectedAt)}</dd></div><div><dt>Last observed</dt><dd>{date(event.lastObservedAt)}</dd></div><div><dt>Cleared</dt><dd>{date(event.clearedAt)}</dd></div><div><dt>Last updated</dt><dd>{date(event.updatedAt)}</dd></div></dl></Card>
       </div>
       <Card><h3>Detection evidence</h3>
         {visible.evidence?.length ? <div className={s.evidenceList}>{visible.evidence.map(frame => <div className={s.heading} key={frame.priority}>

@@ -79,7 +79,7 @@ function TaskSummary({ detail }: { detail: ManagerTaskView }) {
     <Card className={s.card}><div className={s.toolbar}><h2>{task.title}</h2><div className={s.badges}>
       <Chip tone={task.priority === 'CRITICAL' ? 'danger' : 'neutral'}>{task.slaPriorityCode ?? task.priority}</Chip>
       <Chip tone={task.status === 'VERIFIED' ? 'success' : 'primary'}>{labels[task.status] ?? task.status}</Chip>
-    </div></div><p className={s.muted}>{task.zoneName} · {origin[task.origin] ?? task.origin} · {task.sourceCode}</p>
+    </div></div><p className={s.muted}>{task.zoneName} · {origin[task.origin] ?? task.origin}</p>
       {explanation && <p>{explanation}</p>}
       {(response.startsWith('Overdue') || resolution.startsWith('Overdue')) && <p className={s.notice}>SLA overdue. Ask the Operator to review progress and coordinate the next action.</p>}
     </Card>
@@ -104,11 +104,11 @@ function TaskSummary({ detail }: { detail: ManagerTaskView }) {
           <td>{text(row.status)}{row.reason && <p className={s.muted}>{/^[A-Z_]+$/.test(row.reason) ? text(row.reason) : row.reason}</p>}</td></tr>)}</tbody>
       </table></div> : <p className={s.muted}>No assignment history.</p>}</Card>
     </div><aside className={s.stack}>
-      <Card className={s.card}><h3>SLA · Vietnam time</h3><SlaDeadline title="Response" deadline={task.responseDeadlineAt} label={response} />
+      <Card className={s.card}><h3>SLA</h3><SlaDeadline title="Response" deadline={task.responseDeadlineAt} label={response} />
         <SlaDeadline title="Resolution" deadline={task.resolutionDeadlineAt} label={resolution} />
         <p className={s.muted}>Response ends at first acceptance. Resolution ends when verified.</p>
       </Card>
-      <Card className={s.card}><h3>Timeline · Vietnam time</h3><dl className={s.timeline}>
+      <Card className={s.card}><h3>Timeline</h3><dl className={s.timeline}>
         {([['Created', task.createdAt], ['Assigned', task.assignedAt], ['Accepted', task.acceptedAt], ['Started', task.startedAt],
           ['Submitted', task.submittedAt], ['Verified', detail.verifiedAt], ['Last updated', task.updatedAt]] as const)
           .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{date(value)}</dd></div>)}

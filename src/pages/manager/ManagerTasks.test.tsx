@@ -41,6 +41,8 @@ it('has a dedicated sidebar page and read-only rows with assignee and resolution
   expect(screen.getByText('Floor Staff')).toBeVisible();
   expect(screen.queryByText(/read.only/i)).not.toBeInTheDocument();
   expect(screen.getByText('Overdue by 5 min')).toBeVisible();
+  expect(screen.getByText(/Due 10 Dec 2026, 19:05/)).toBeVisible();
+  expect(screen.queryByText(/EVT-01/)).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Assign|Verify|Create task/i })).not.toBeInTheDocument();
   expect(calls.some(url => url.pathname.includes('operator') || url.pathname.includes('assignable-staff'))).toBe(false);
   expect(fetch.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true);

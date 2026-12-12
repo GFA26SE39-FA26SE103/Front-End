@@ -1,3 +1,6 @@
+import { EventMeasurement } from '../components/EventMeasurement';
+import { getIncident } from '../api/incidents';
+import nav from './manager/DetailNavigation.module.css';
 import { DetailLink } from './manager/DetailNavigation';
 import { displayStatus } from '../displayStatus';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -59,20 +62,56 @@ function Status({ status }: { status: RecommendationStatus }) {
   </Chip>;
 }
 
+function basis(item: Recommendation) {
+  const source = item.historicalEvidence?.source;
+  if (source) return source === 'INCIDENTS' ? 'Incidents' : 'Operational events';
+  switch (item.recommendationType) {
+    case 'REVIEW_HISTORICAL_INCIDENT_PREVENTION': return 'Incidents';
+    case 'INSPECT_HISTORICAL_CONGESTION':
+    case 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE': return 'Operational events';
+    default: return item.eventId ? 'Operational event' : 'Source unavailable';
+  }
+}
+
+function RecordSource({ record }: { record: HistoricalSourceRecord }) {
+  const [camera, setCamera] = useState('');
+  const { sourceKind, source, recordId } = record;
+  useEffect(() => {
+    if (sourceKind !== 'LIVE' && sourceKind !== 'RECORDED') return;
+    const controller = new AbortController();
+    const request = source === 'EVENTS'
+      ? getOperationalEvent(recordId, controller.signal).then(({ event }) => event.cameraName || event.cameraCode)
+      : getIncident(recordId, controller.signal).then(incident => incident.detection?.cameraName);
+    void request.then(name => {
+      if (!controller.signal.aborted && name) setCamera(name);
+    }).catch(() => { /* Keep the recorded source kind when details are unavailable. */ });
+    return () => controller.abort();
+  }, [sourceKind, source, recordId]);
+  if (sourceKind === 'LIVE') return camera || 'Live camera';
+  if (sourceKind === 'RECORDED') return camera ? `${camera} · Recorded video` : 'Recorded video (demo)';
+  if (sourceKind === 'MANUAL') return 'Manual entry';
+  return sourceKind === 'STAFF_REPORT' ? 'Staff report' : 'Source unknown';
+}
+
 function SourceRecords({ records, total }: { records?: HistoricalSourceRecord[] | null; total: number }) {
   const [open, setOpen] = useState(false);
+  const [page, setPage] = useState(0);
   if (!records?.length) return <p className={s.muted}>Record links are unavailable for this older suggestion.</p>;
   const visible = records.filter(record => record.recordId !== '00000000-0000-0000-0000-000000000000');
-  return <><Button variant="secondary" onClick={() => setOpen(true)}>View records ({total})</Button>
+  return <><Button variant="secondary" onClick={() => { setPage(0); setOpen(true); }}>View records ({total})</Button>
     {open && <Dialog title="Source records" busy={false} onClose={() => setOpen(false)} className={s.recordsDialog}>
-    <p className={s.muted}>{visible.length} of {total} records · Vietnam time</p>
+    <p className={s.muted}>{visible.length} of {total} records</p>
     <div className={s.tableWrap}><table className={s.table}><thead><tr><th>Recorded</th><th>Record</th><th>Source</th><th>Status at analysis</th></tr></thead>
-      <tbody>{visible.map(record => <tr key={`${record.source}-${record.recordId}`}>
+      <tbody>{visible.slice(page * 6, page * 6 + 6).map(record => <tr key={`${record.source}-${record.recordId}`}>
         <td>{date(record.recordedAt)}</td><td><DetailLink to={record.source === 'EVENTS'
-          ? `/manager/events/${encodeURIComponent(record.recordId)}` : `/manager/incidents?incidentId=${encodeURIComponent(record.recordId)}`}>
-          {record.typeName} · {record.zoneName}</DetailLink></td><td>{record.sourceKind === 'RECORDED' ? 'Recorded video (demo)'
-            : record.sourceKind === 'LIVE' ? 'Live camera' : record.sourceKind === 'UNKNOWN' ? 'Source unknown' : 'Staff report'}</td>
+          ? `/manager/events/${encodeURIComponent(record.recordId)}` : `/manager/incidents/${encodeURIComponent(record.recordId)}`}>
+          {record.typeName} · {record.zoneName}</DetailLink></td><td><RecordSource record={record} /></td>
         <td>{record.status.replaceAll('_', ' ').toLowerCase()}</td></tr>)}</tbody></table></div>
+    {visible.length > 6 && <div className={s.toolbar}>
+      <Button variant="secondary" disabled={!page} onClick={() => setPage(page - 1)}>Previous</Button>
+      <span>Page {page + 1} of {Math.ceil(visible.length / 6)}</span>
+      <Button variant="secondary" disabled={(page + 1) * 6 >= visible.length} onClick={() => setPage(page + 1)}>Next</Button>
+    </div>}
     </Dialog>}</>;
 }
 
@@ -84,7 +123,7 @@ function AnalysisSummary({ summary, suggestions }: { summary: HistoricalAnalysis
       <div><dt>Events recorded</dt><dd>{summary.source === 'INCIDENTS' ? '—' : summary.events.total}</dd><span className={s.muted}>{summary.source === 'INCIDENTS'
         ? 'Not included in this analysis' : `${summary.events.eligible} cleared events used`}</span></div>
       <div><dt>Incidents recorded</dt><dd>{summary.source === 'EVENTS' ? '—' : summary.incidents.total}</dd><span className={s.muted}>{summary.source === 'EVENTS'
-        ? 'Not included in this analysis' : `${summary.incidents.eligible} incidents used`}</span></div>
+        ? 'Not included in this analysis' : `${summary.incidents.eligible} analyzed · ${summary.incidents.total - summary.incidents.eligible} dismissed`}</span></div>
       <div><dt>Suggestions</dt><dd>{suggestions}</dd></div>
     </dl>
     {(summary.excludedRecorded > 0 || summary.excludedUnknown > 0) && <p className={s.muted}>
@@ -103,12 +142,11 @@ function AnalysisSummary({ summary, suggestions }: { summary: HistoricalAnalysis
   </Card>;
 }
 
-function HistoricalEvidenceCard({ evidence, records, model }: { evidence: HistoricalRecommendationEvidence; records?: HistoricalSourceRecord[] | null; model?: string | null }) {
+function HistoricalEvidenceCard({ evidence, records }: { evidence: HistoricalRecommendationEvidence; records?: HistoricalSourceRecord[] | null }) {
   return <div className={s.compactBasis}>
     <h3>Evidence</h3><p>{factLine(evidence)}</p>
     <SourceRecords records={records} total={evidence.eventCount} />
     <p className={s.period}>{periodText(evidence.from, evidence.to)}</p>
-    {model && <p className={s.muted}>Model: <span>{model}</span></p>}
     {evidence.dataScope !== 'LIVE' && <p className={s.muted}>{scopeLabel(evidence.dataScope)}</p>}
   </div>;
 }
@@ -206,8 +244,7 @@ function ManagerRecommendations() {
         {item.historicalEvidence && <p className={s.basis}>{factLine(item.historicalEvidence)}</p>}
         <p className={s.suggestionText}>{concise(item.description)}</p>
         <div className={s.cardActions}>
-        <Link to={`/manager/recommendations/${encodeURIComponent(item.recommendationId)}`}>Review recommendation</Link>
-        {item.historicalEvidence && !!item.historicalRecords?.length && <SourceRecords records={item.historicalRecords} total={item.historicalEvidence.eventCount} />}
+        <Link className={nav.action} to={`/manager/recommendations/${encodeURIComponent(item.recommendationId)}`}>Review recommendation</Link>
         </div>
       </Card>)}
     </section>}
@@ -224,9 +261,9 @@ function ManagerRecommendations() {
       {!value && !error && <p role="status">Loading recommendations…</p>}
       {value && <>
         {!value.items.length ? <p className={s.muted}>No recommendations on this page.</p> : <div className={s.tableWrap}><table className={s.table} aria-label="Recommendations">
-          <thead><tr><th scope="col">Recommendation</th><th scope="col">Based on</th><th scope="col">Status</th><th scope="col">Generated · Vietnam time</th></tr></thead>
-          <tbody>{value.items.map(item => <tr key={item.recommendationId}><th scope="row"><Link to={`/manager/recommendations/${encodeURIComponent(item.recommendationId)}`}>{problemTitle(item)}</Link></th>
-            <td>{item.historicalEvidence ? scopeLabel(item.historicalEvidence.dataScope) : 'Legacy recommendation'}</td>
+          <thead><tr><th scope="col">Recommendation</th><th scope="col">Based on</th><th scope="col">Status</th><th scope="col">Generated</th></tr></thead>
+          <tbody>{value.items.map(item => <tr key={item.recommendationId}><th scope="row"><Link className={nav.action} to={`/manager/recommendations/${encodeURIComponent(item.recommendationId)}`}>{problemTitle(item)}</Link></th>
+            <td>{basis(item)}</td>
             <td><Status status={item.status} /></td><td>{date(item.generatedAt)}</td></tr>)}</tbody>
         </table></div>}
         <div className={s.toolbar}><span className={s.muted}>Page {value.page}</span><div className={s.actions}>
@@ -249,7 +286,7 @@ function Detail({ workspace, id }: { workspace: RecommendationWorkspace; id: str
   const load = useCallback((signal: AbortSignal) => getRecommendation(workspace, id, signal), [workspace, id]);
   const { value, error, refresh, replace } = useResource(load);
   return <Layout workspace={workspace} detail>
-    <div className={s.toolbar}><Link to={fromNotifications ? '/operator/notifications' : path(workspace)}>{fromNotifications ? '← Back to Notifications' : '← Recommendations'}</Link><Button variant="secondary" onClick={refresh}>Refresh</Button></div>
+    <div className={s.toolbar}><Link className={nav.back} to={fromNotifications ? '/operator/notifications' : path(workspace)}>{fromNotifications ? '← Back to Notifications' : '← Recommendations'}</Link><Button variant="secondary" onClick={refresh}>Refresh</Button></div>
     {error && <p className={s.error} role="alert">{error}</p>}
     {!value && !error && <p role="status">Loading recommendation…</p>}
     {value && <RecommendationReview workspace={workspace} value={value} onSaved={replace} />}
@@ -278,7 +315,7 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
         <Card className={s.reviewCard}>
           <div className={s.sectionHeading}><span className={s.sectionIcon}><Icon name="nav-recommendation" size={20} /></span><h3>{value.historicalEvidence ? value.title : 'Suggested next step'}</h3></div>
           <p className={s.actionDescription}>{value.description}</p>
-          {value.historicalEvidence && <HistoricalEvidenceCard evidence={value.historicalEvidence} records={value.historicalRecords} model={value.historicalModel} />}
+          {value.historicalEvidence && <HistoricalEvidenceCard evidence={value.historicalEvidence} records={value.historicalRecords} />}
         {value.guidance && <div className={s.guidance}>
           <section aria-labelledby="recommendation-why"><h3 id="recommendation-why">Why this action</h3><p>{value.guidance.rationale}</p></section>
           <section aria-labelledby="recommendation-steps"><h3 id="recommendation-steps">Suggested checks</h3>
@@ -296,7 +333,7 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
         <summary>Supporting evidence</summary>
         <dl className={s.facts}>
           <div><dt>Observation</dt><dd>{value.evidence.signal.metric.toLocaleString()} {value.evidence.signal.unit}</dd></div>
-          <div><dt>Observed · Vietnam time</dt><dd>{date(value.evidence.observedAt)}</dd></div>
+          <div><dt>Observed</dt><dd>{date(value.evidence.observedAt)}</dd></div>
           <div><dt>Alert level</dt><dd>{displayStatus(value.evidence.signal.alertLevel)}</dd></div>
           <div><dt>SLA priority</dt><dd>{value.evidence.signal.slaPriority ?? 'Unavailable'}</dd></div>
           <div><dt>Warning threshold</dt><dd>{value.evidence.signal.warningThreshold}</dd></div>
@@ -308,6 +345,18 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
       </details></Card>}
       {workspace === 'operator' && (value.eventId ? <CurrentEvent key={value.eventId} eventId={value.eventId} />
         : !value.historicalEvidence && <Card><h3>Current event</h3><p className={s.muted}>No source event is linked to this recommendation.</p></Card>)}
+        <Card className={s.reviewCard}>
+          <h3>Review record</h3>
+          <dl className={s.reviewFacts}>
+            <div><dt>Generated</dt><dd>{date(value.generatedAt)}</dd></div>
+            {value.expiresAt && pendingReview && <div><dt>Review deadline</dt><dd>{date(value.expiresAt)}</dd></div>}
+            {!historical && value.expiresAt && value.status === 'EXPIRED' && <div><dt>Review window ended</dt><dd>{date(value.expiresAt)}</dd></div>}
+            {value.reviewedAt && <div><dt>Last reviewed</dt><dd>{date(value.reviewedAt)}</dd></div>}
+            {value.reviewedByUserId && <div><dt>Reviewed by</dt><dd>{reviewerName}</dd></div>}
+            {workspace === 'manager' && value.eventId && <div><dt>Source</dt><dd><DetailLink to={`/manager/events/${encodeURIComponent(value.eventId)}`}>Open operational event</DetailLink></dd></div>}
+          </dl>
+          {value.decisionReason && <section className={s.decisionNote}><h3>Decision note</h3><p>{value.decisionReason}</p></section>}
+        </Card>
       </div>
       <aside className={s.reviewSidebar} aria-label="Manager review">
         {workspace === 'manager' && onSaved && (value.status === 'AVAILABLE' || value.status === 'DEFERRED') && <DecisionForm item={value} onSaved={onSaved} />}
@@ -319,18 +368,6 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
           <p className={s.muted}>Follow-up is manual.</p>
         </Card>}
         {workspace === 'manager' && value.status === 'DISMISSED' && <Card><p role="status">Your decision has been recorded. This suggestion was not accepted.</p></Card>}
-        <Card className={s.reviewCard}>
-          <h3>Review record</h3>
-          <dl className={s.reviewFacts}>
-            <div><dt>Generated · Vietnam time</dt><dd>{date(value.generatedAt)}</dd></div>
-            {value.expiresAt && pendingReview && <div><dt>Review deadline</dt><dd>{date(value.expiresAt)}</dd></div>}
-            {!historical && value.expiresAt && value.status === 'EXPIRED' && <div><dt>Review window ended</dt><dd>{date(value.expiresAt)}</dd></div>}
-            {value.reviewedAt && <div><dt>Last reviewed</dt><dd>{date(value.reviewedAt)}</dd></div>}
-            {value.reviewedByUserId && <div><dt>Reviewed by</dt><dd>{reviewerName}</dd></div>}
-            {workspace === 'manager' && value.eventId && <div><dt>Source</dt><dd><DetailLink to={`/manager/events/${encodeURIComponent(value.eventId)}`}>Open operational event</DetailLink></dd></div>}
-          </dl>
-          {value.decisionReason && <section className={s.decisionNote}><h3>Decision note</h3><p>{value.decisionReason}</p></section>}
-        </Card>
       </aside>
     </div>
   </>;
@@ -350,8 +387,8 @@ function CurrentEvent({ eventId }: { eventId: string }) {
       <dl className={s.facts}>
         <div><dt>Event status</dt><dd>{displayStatus(value.event.status)}</dd></div>
         <div><dt>Alert level</dt><dd>{displayStatus(value.event.priority)}</dd></div>
-        <div><dt>Latest recorded metric</dt><dd>{value.event.metricValue.toLocaleString()} ({value.event.measurementType})</dd></div>
-        <div><dt>Last observed · Vietnam time</dt><dd>{date(value.event.lastObservedAt)}</dd></div>
+        <div><EventMeasurement {...value.event} /></div>
+        <div><dt>Last observed</dt><dd>{date(value.event.lastObservedAt)}</dd></div>
       </dl>
       <h3 className={s.linkedTasks}>Linked tasks</h3>
       {value.tasks.length === 0 ? <p className={s.muted}>No tasks are linked to this event.</p> : <ul className={s.taskList}>

@@ -48,10 +48,13 @@ export default function ManagerTasks() {
               const priority = task.slaPriorityCode ?? task.priority;
               return <tr key={task.taskId}>
                 <th scope="row">{task.title}
-                  <p className={list.note}>{origins[task.origin] ?? task.origin} · {task.sourceCode}</p></th>
+                  <p className={list.note}>{origins[task.origin] ?? task.origin}</p></th>
                 <td>{task.zoneName}</td><td><Chip tone={priority === 'CRITICAL' ? 'danger' : priority === 'HIGH' ? 'warning' : 'neutral'}>{priority}</Chip></td>
                 <td><Chip tone={task.status === 'VERIFIED' ? 'success' : task.status === 'SUBMITTED' ? 'purple' : 'neutral'}>{labels[task.status]}</Chip></td>
-                <td>{task.assigneeName ?? 'Unassigned'}</td><td><Chip tone={sla.startsWith('Overdue') || sla === 'Completed late' ? 'danger' : sla === 'Met' ? 'success' : 'neutral'}>{sla}</Chip></td>
+                <td>{task.assigneeName ?? 'Unassigned'}</td><td><Chip tone={sla.startsWith('Overdue') || sla === 'Completed late' ? 'danger' : sla === 'Met' ? 'success' : 'neutral'}>{sla}</Chip>
+                  {task.resolutionDeadlineAt && <p className={list.note}>Due {new Date(task.resolutionDeadlineAt).toLocaleString('en-GB', {
+                    timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short',
+                  })}</p>}</td>
                 <td><DetailLink to={`/manager/tasks/${encodeURIComponent(task.taskId)}`} aria-label={`View details for ${task.title}`}>View details</DetailLink></td>
               </tr>;
             })}</tbody>

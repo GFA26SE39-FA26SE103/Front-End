@@ -93,7 +93,7 @@ export default function OperatorTasks() {
         {!!board.count && <div className={list.tableWrap}><table className={list.table}>
           <thead><tr><th>Task / source</th><th>Zone</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Planned start</th><th>Actions</th></tr></thead>
           <tbody>{board.items.map(task => <tr key={task.taskId}>
-            <td><strong>{task.title}</strong><p className={s.muted}>{source(task.origin)} · {task.sourceCode}</p>{task.eventClearedAt && <p className={s.muted}>Source event cleared</p>}</td>
+            <td><strong>{task.title}</strong><p className={s.muted}>{source(task.origin)}</p>{task.eventClearedAt && <p className={s.muted}>Source event cleared</p>}</td>
             <td>{task.zoneName}<p className={s.muted}>{task.cameraCode ?? '—'}</p></td>
             <td><Priority value={task.priority} /></td>
             <td><TaskStatusChip task={task} /></td>
@@ -214,7 +214,7 @@ function TaskDetail({ taskId }: { taskId: string }) {
       {notice && <p className={s.success} role="status">{notice}</p>}
       {error && <p className={s.error} role="alert">{error}{task ? ' Details may be stale; assignment is disabled until data is available.' : ''} <Button variant="secondary" onClick={refresh}>Retry task</Button></p>}
       {!task && !error && <p className={s.message} role="status">Loading task…</p>}
-      <Card><div className={s.heading}><div><h2>{task?.title ?? 'Task unavailable'}</h2>{task && <p className={s.muted}>{task.zoneName} · {source(task.origin)} · {task.sourceCode}</p>}</div>
+      <Card><div className={s.heading}><div><h2>{task?.title ?? 'Task unavailable'}</h2>{task && <p className={s.muted}>{task.zoneName} · {source(task.origin)}</p>}</div>
         {task && <div className={s.badges}><Priority value={task.priority} /><TaskStatusBadges task={task} />{task.needsAssignment && <Chip tone="warning">Needs assignment</Chip>}<AssignmentFlags task={task} /></div>}
       </div></Card>
       {task && <>

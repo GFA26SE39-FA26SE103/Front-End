@@ -63,7 +63,7 @@ describe('D14 recommendation screens', () => {
     view(`/manager/recommendations/${id}`);
     expect(await screen.findByRole('heading', { name: 'Evidence' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: historical.title })).toBeVisible();
-    expect(screen.getByText('test-model')).toBeVisible();
+    expect(screen.queryByText('test-model')).not.toBeInTheDocument();
     expect(screen.getByText('6 events on 4 different days, between 17:00 and 18:00.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('radio', { name: /Accept suggestion/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
@@ -229,7 +229,7 @@ describe('D14 recommendation screens', () => {
     view('/operator/notifications');
     await userEvent.click(await screen.findByRole('link', { name: /Recommendation accepted:/ }));
     expect(await screen.findByRole('heading', { name: row.title })).toBeInTheDocument();
-    expect(await screen.findByText('2 (QUEUE_LENGTH)')).toBeInTheDocument();
+    expect(await screen.findByText('2 people')).toBeInTheDocument();
     expect(screen.getByText('7 PEOPLE')).toBeInTheDocument();
     expect(screen.getByText('Cleared')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save decision' })).not.toBeInTheDocument();
@@ -325,6 +325,31 @@ describe('D14 recommendation screens', () => {
     expect(screen.getByText('—', { selector: 'dd' })).toBeInTheDocument();
   });
 
+  it('identifies incident history from the recommendation type when the list omits evidence', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async url => String(url).includes('/zones') ? json([]) : json({
+      items: [{ ...row, eventId: null, recommendationType: 'REVIEW_HISTORICAL_INCIDENT_PREVENTION' }], page: 1, hasMore: false,
+    }));
+    view('/manager/recommendations');
+    const history = await screen.findByRole('row', { name: new RegExp(row.title) });
+    expect(within(history).getByText('Incidents')).toBeVisible();
+  });
+
+  it('looks up the camera only when opening live incident records', async () => {
+    const historical: Recommendation = { ...row, eventId: null, recommendationType: 'REVIEW_HISTORICAL_INCIDENT_PREVENTION',
+      historicalEvidence: { from: '2026-11-01', to: '2026-11-12', timeZone: 'Asia/Ho_Chi_Minh', zoneName: 'Checkout',
+        eventTypeName: 'Fall', source: 'INCIDENTS', localHour: null, eventCount: 2, daysWithEvents: 2, periodDays: 12,
+        evidenceVersion: 'historical-pattern-v3', dataScope: 'LIVE' },
+      historicalRecords: [{ recordId: 'incident-1', source: 'INCIDENTS', typeName: 'Fall', zoneName: 'Checkout',
+        recordedAt: now, status: 'DETECTED', sourceKind: 'LIVE' }] };
+    const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => String(url).includes('/incidents/')
+      ? json({ detection: { cameraName: 'RealSense D435' } }) : json(historical));
+    view(`/manager/recommendations/${id}`);
+    const records = await screen.findByText('View records (2)');
+    expect(request.mock.calls.some(([url]) => String(url).includes('/incidents/'))).toBe(false);
+    await userEvent.click(records);
+    expect(await screen.findByText('RealSense D435')).toBeVisible();
+  });
+
   it('links each snapshotted Incident and requires an explicit Manager decision', async () => {
     const historical: Recommendation = { ...row, eventId: null, recommendationType: 'REVIEW_HISTORICAL_INCIDENT_PREVENTION',
       historicalEvidence: { from: '2026-11-01', to: '2026-11-12', timeZone: 'Asia/Ho_Chi_Minh', zoneName: 'Checkout',
@@ -337,8 +362,8 @@ describe('D14 recommendation screens', () => {
     const save = await screen.findByRole('button', { name: 'Save decision' });
     expect(save).toBeDisabled();
     await userEvent.click(screen.getByText('View records (2)'));
-    expect(screen.getByRole('link', { name: 'Spill · Checkout' })).toHaveAttribute('href', '/manager/incidents?incidentId=incident-1');
-    expect(screen.getByText('1 of 2 records · Vietnam time')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Spill · Checkout' })).toHaveAttribute('href', '/manager/incidents/incident-1');
+    expect(screen.getByText('1 of 2 records')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
     await userEvent.click(screen.getByRole('radio', { name: /Do not accept/ }));
     expect(save).toBeDisabled();
@@ -372,7 +397,7 @@ describe('D14 recommendation screens', () => {
     const records = within(lastRow).getByRole('button', { name: 'View records (2)' });
     await userEvent.click(records);
     expect(screen.getByRole('dialog', { name: 'Source records' })).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Spill · Aisle 6' })).toHaveAttribute('href', '/manager/incidents?incidentId=incident-6');
+    expect(screen.getByRole('link', { name: 'Spill · Aisle 6' })).toHaveAttribute('href', '/manager/incidents/incident-6');
     await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
     expect(records).toHaveFocus();
     expect(within(table).getByText('Aisle 6')).toBeVisible();

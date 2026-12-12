@@ -85,6 +85,14 @@ describe('Operational Event history', () => {
     expect(await screen.findByText('Active')).toBeInTheDocument();
     expect(screen.queryByText('Cleared', { selector: 'span' })).not.toBeInTheDocument();
   });
+  it('shows the last zone count in plain language', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({
+      event: { ...event, measurementType: 'PEOPLE_COUNT', metricValue: 1 }, tasks: [], hasMoreTasks: false,
+    }));
+    show('/operator/events/event-1');
+    expect(await screen.findByText('1 person')).toBeVisible();
+    expect(screen.getByText('Last zone count')).toBeVisible();
+  });
   it('applies combined server filters, paginates them and clears to All history', async () => {
     show(); await screen.findByRole('link', { name: 'View details for Long queue' });
     fireEvent.change(screen.getByLabelText('Event status'), { target: { value: 'ACTIVE' } });
