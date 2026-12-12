@@ -24,6 +24,13 @@ export type SetupOverview = {
   floors: SetupFloor[]; cameras: SetupCamera[];
   healthEvents: { healthEventId: string; cameraId: string; cameraCode: string; eventType: string; status: string; detectedAt: string }[];
 };
+export function getSystemHealthStatus(data: SetupOverview | null): 'Healthy' | 'Needs attention' | 'Not configured' {
+  if (!data?.cameras.length) return 'Not configured';
+  const enabled = data.cameras.filter(camera => camera.status === 'ACTIVE' && camera.isEnabled && camera.connectionValid);
+  return data.totals.unresolvedHealthEventCount === 0 && enabled.length > 0
+    && enabled.every(camera => camera.monitoringReadiness === 'READY') ? 'Healthy' : 'Needs attention';
+}
+
 export const getSetupOverview = (signal?: AbortSignal) => apiFetch<SetupOverview>('/api/setup/overview', { signal });
 export type CameraHealth = { cameraId: string; connectionStatus: string; processingAvailability: string; monitoringReadiness: string; activeHealthIssues: string[]; lastSeenAt: string | null; observedAt: string | null };
 export const checkCameraHealth = (cameraId: string, signal?: AbortSignal) => apiFetch<CameraHealth>(`/api/cameras/${encodeURIComponent(cameraId)}/health/check`, { method: 'POST', signal });

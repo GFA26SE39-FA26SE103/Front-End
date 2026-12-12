@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CAMERA_HEALTH_POLL_MS, checkCameraHealth, getSetupOverview, type SetupCamera, type SetupOverview } from '../api/setup';
+import { CAMERA_HEALTH_POLL_MS, checkCameraHealth, getSetupOverview, getSystemHealthStatus, type SetupCamera, type SetupOverview } from '../api/setup';
 import { AdminLayout } from '../components/AdminLayout';
 import { cameraName, cameraCode } from '../components/cameraIdentity';
 import { Button, Chip, type Tone } from '../components/ui';
@@ -64,7 +64,7 @@ export default function SystemHealth() {
   const cameras = data?.cameras ?? [];
   const enabled = cameras.filter(camera => camera.status === 'ACTIVE' && camera.isEnabled && camera.connectionValid);
   const ready = enabled.filter(camera => camera.monitoringReadiness === 'READY').length;
-  const overall = !cameras.length ? 'Not configured' : data && data.totals.unresolvedHealthEventCount === 0 && enabled.length > 0 && ready === enabled.length ? 'Healthy' : 'Needs attention';
+  const overall = getSystemHealthStatus(data);
 
   return <AdminLayout title="System health"
     actions={<><span className={s.updated}>{data ? 'Fetched ' + time(data.generatedAt) : 'Loading system health'}</span><Button variant="secondary" disabled={refreshing || checking !== null} onClick={() => setRefreshKey(key => key + 1)}>{refreshing ? 'Refreshing…' : 'Refresh'}</Button></>}>

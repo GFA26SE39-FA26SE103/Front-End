@@ -5,7 +5,17 @@ import { Button, Chip } from '../components/ui';
 import s from './SetupHealth.module.css';
 
 // The API includes the configured store offset. Preserve it even on a remote administrator's device.
-const storeTime = (iso: string) => iso.replace('T', ' ').replace(/\.\d+(?=[+-]|Z$)/, ' ');
+const storeDateTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric',
+  hour: 'numeric', minute: '2-digit', second: '2-digit', hourCycle: 'h12',
+});
+const storeTime = (iso: string) => {
+  // Format the store's supplied wall-clock time, not the administrator's device timezone.
+  if (!/(?:Z|[+-]\d{2}:\d{2})$/.test(iso)) return '—';
+  const date = new Date(iso.replace(/(?:Z|[+-]\d{2}:\d{2})$/, 'Z'));
+  if (!Number.isFinite(date.getTime())) return '—';
+  return storeDateTime.formatToParts(date).map(part => part.type === 'dayPeriod' ? part.value.toUpperCase() : part.value).join('');
+};
 
 export default function ServiceHealthPanel() {
   const [data, setData] = useState<ServiceHealthView | null>(null);
@@ -46,7 +56,7 @@ export default function ServiceHealthPanel() {
         <td>{check.service}</td><td><Chip tone={check.status === 'HEALTHY' ? 'success' : check.status === 'UNAVAILABLE' ? 'danger' : check.status === 'DEGRADED' ? 'warning' : 'neutral'}>{check.status}</Chip></td>
         <td>{check.checkedAt ? storeTime(check.checkedAt) : 'Awaiting first check'}</td>
         <td>{check.responseMs === null ? '—' : check.responseMs + ' ms'}</td>
-        <td>{check.severity} · {check.summary}{check.reference && <span className={s.muted}>Reference {check.reference}</span>}</td>
+        <td>{check.severity} · {check.summary}</td>
       </tr>)}</tbody></table></div>
       <h3>Service issues and recoveries</h3>
       {!data.historyAvailable ? <p role="alert">Service issue history is temporarily unavailable.</p>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminLayout } from '../components/AdminLayout';
 import { Button, Chip, type Tone } from '../components/ui';
-import { getSetupOverview, type SetupZone, type SetupOverview } from '../api/setup';
+import { getSetupOverview, getSystemHealthStatus, type SetupZone, type SetupOverview } from '../api/setup';
 import s from './SetupHealth.module.css';
 
 const layoutLink = (floorId: string, cameraId?: string) => '/admin/store-layout?floorId=' + encodeURIComponent(floorId) + (cameraId ? '&cameraId=' + encodeURIComponent(cameraId) : '');
@@ -44,7 +44,7 @@ export default function SetupHealth() {
   const match = (value: string) => value.toLowerCase().includes(normalized);
   const floors = data?.floors.filter(f => !floorId || f.floorId === floorId) ?? [];
   const zones = floors.flatMap(f => f.zones.filter(z => (!attentionOnly || !z.setupReady) && (!normalized || match(z.code + ' ' + z.name + ' ' + (z.configuration?.name ?? '') + ' ' + f.name))).map(zone => ({ floor: f, zone })));
-  return <AdminLayout title="MF-01 setup overview"
+  return <AdminLayout title="Store setup overview"
     actions={<></>}>
     <div className={s.page}>
       {error && <div className={s.alert} role="alert">{error}{data && <p>Showing the last successful snapshot. Status may have changed.</p>}<Button variant="secondary" disabled={refreshing} onClick={() => setRefreshKey(k => k + 1)}>Retry loading setup</Button></div>}
@@ -55,7 +55,7 @@ export default function SetupHealth() {
           <Stat label="Floor & zone structure" value={data.totals.floorCount + ' floors · ' + data.totals.zoneCount + ' zones'} />
           <Stat label="Configuration activation" value={data.totals.activeConfigurationCount + ' / ' + data.totals.zoneCount} note={data.totals.readyToActivateCount + ' ready for review · ' + data.totals.configuredZoneCount + ' configured'} />
           <Stat label="Camera setup" value={(data.steps.find(step => step.code === 'test-enable')?.completed ?? 0) + ' / ' + data.totals.cameraCount} />
-          <Stat label="System health" value="View health" />
+          <Stat label="System health" value={getSystemHealthStatus(data)} to="/admin/system-health" />
         </div>
         <section className={s.panel}>
           <div className={s.head}><div><h2>Setup progress</h2></div><Link className={s.linkButton} to="/admin/users">Manage accounts</Link></div>
@@ -91,8 +91,8 @@ export default function SetupHealth() {
   </AdminLayout>;
 }
 
-function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
-  return <section className={s.stat} aria-label={label}><p>{label}</p><strong>{value}</strong>{note && <span>{note}</span>}</section>;
+function Stat({ label, value, note, to }: { label: string; value: string; note?: string; to?: string }) {
+  return <section className={s.stat} aria-label={label}><p>{label}</p><strong>{to ? <Link to={to}>{value}</Link> : value}</strong>{note && <span>{note}</span>}</section>;
 }
 function Requirements({ zone }: { zone: SetupZone }) {
   const cameraIssues = zone.setupReady ? [] : zone.cameras.flatMap(c => c.issues.map(i => ({ code: c.cameraId + i.code, message: c.code + ': ' + i.message })));

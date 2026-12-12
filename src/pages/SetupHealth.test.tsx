@@ -54,6 +54,18 @@ describe('MF-01 setup dashboard', () => {
     expect(screen.queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument();
   });
 
+  it.each(['Healthy', 'Needs attention', 'Not configured'] as const)('links the %s status to System Health', async status => {
+    if (status === 'Healthy') {
+      data.totals.unresolvedHealthEventCount = 0;
+      data.cameras[0].monitoringReadiness = 'READY';
+    } else if (status === 'Not configured') {
+      data.cameras = [];
+    }
+    show(); await screen.findByText('Checkout queue');
+    expect(within(screen.getByRole('region', { name: 'System health' })).getByRole('link', { name: status }))
+      .toHaveAttribute('href', '/admin/system-health');
+  });
+
   it('filters zones by floor, search and missing setup', async () => {
     show(); await screen.findByText('Checkout queue');
     fireEvent.change(screen.getByLabelText('Filter dashboard by floor'), { target: { value: 'floor-2' } });

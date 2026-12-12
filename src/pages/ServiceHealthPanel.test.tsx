@@ -44,19 +44,27 @@ describe('Service health panel', () => {
     render(<ServiceHealthPanel />);
     const table = await screen.findByRole('table', { name: 'Service health' });
     for (const status of ['HEALTHY', 'UNAVAILABLE', 'DEGRADED', 'UNKNOWN']) expect(within(table).getByText(status)).toBeInTheDocument();
-    expect(within(table).getAllByText('2026-12-11 17:05:00 +07:00')).toHaveLength(4);
+    expect(within(table).getAllByText('11 Dec 2026, 5:05:00 PM')).toHaveLength(4);
+    expect(screen.queryByText(/Reference|ref-1/)).not.toBeInTheDocument();
     const history = screen.getByRole('table', { name: 'Service issue history' });
     expect(within(history).getByText('Open')).toBeInTheDocument();
-    expect(within(history).getByText('Resolved 2026-12-11 16:02:00 +07:00')).toBeInTheDocument();
+    expect(within(history).getByText('Resolved 11 Dec 2026, 4:02:00 PM')).toBeInTheDocument();
   });
 
   it('runs a manual check and shows the recovery', async () => {
     render(<ServiceHealthPanel />);
     await screen.findByText('Open');
     fireEvent.click(screen.getByRole('button', { name: 'Check services' }));
-    await screen.findByText('Resolved 2026-12-11 17:06:00 +07:00');
+    await screen.findByText('Resolved 11 Dec 2026, 5:06:00 PM');
     expect(screen.queryByText('Open')).not.toBeInTheDocument();
     expect(calls).toContainEqual({ path: '/api/admin/service-health/check', method: 'POST' });
+  });
+
+  it.each(['2026-12-12T11:00:45.000+07:00', '2026-12-12T11:00:45.000-04:00'])('preserves the supplied store time and seconds for %s', async checkedAt => {
+    view.services[0].checkedAt = checkedAt;
+    render(<ServiceHealthPanel />);
+    const table = await screen.findByRole('table', { name: 'Service health' });
+    expect(within(table).getByText('12 Dec 2026, 11:00:45 AM')).toBeInTheDocument();
   });
 
   it('says when issue history is unavailable instead of showing no issues', async () => {

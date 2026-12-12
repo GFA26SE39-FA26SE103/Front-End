@@ -43,6 +43,7 @@ describe('System health', () => {
     const table = await screen.findByRole('table', { name: 'Camera health' });
     expect(within(table).getByText('CAM-01')).toBeInTheDocument();
     expect(within(table).getByText('OFFLINE')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Camera status' })).getByText('Needs attention')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Unresolved camera health alerts' })).toBeInTheDocument();
     expect(screen.queryByText('AI PROCESSING')).not.toBeInTheDocument();
     expect(screen.queryByText('MOBILE SYNC')).not.toBeInTheDocument();
@@ -55,6 +56,7 @@ describe('System health', () => {
     await screen.findByText('OFFLINE');
     fireEvent.click(screen.getByRole('button', { name: 'Check health' }));
     await screen.findByText('ONLINE');
+    expect(within(screen.getByRole('region', { name: 'Camera status' })).getByText('Healthy')).toBeInTheDocument();
     expect(calls).toEqual([
       { path: '/api/setup/overview', method: 'GET' },
       { path: '/api/cameras/camera-1/health/check', method: 'POST' },
