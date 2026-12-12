@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { getNotificationSettings, updateNotificationSettings, type NotificationSettings } from '../api/notifications';
 import { AdminLayout } from '../components/AdminLayout';
 import { Button, Card, CardHeader, Callout, Toggle } from '../components/ui';
+import RecommendationSettingsCard from './RecommendationSettingsCard';
 import s from './NotificationCenter.module.css';
 
 type Draft = Pick<NotificationSettings, 'pushEnabled' | 'taskOfferPushEnabled' | 'taskUpdatePushEnabled' | 'shiftSwapPushEnabled'>;
@@ -98,6 +99,7 @@ export default function GlobalSettings() {
             </div>
           )}
         </Card>
+        <RecommendationSettingsCard />
       </div>
     </AdminLayout>
   );

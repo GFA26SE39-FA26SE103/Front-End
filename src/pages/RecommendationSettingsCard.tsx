@@ -1,0 +1,93 @@
+import { useEffect, useState } from 'react';
+import { loadAiSettings, saveAiSettings, testAiSettings, type RecommendationSettings } from '../api/recommendationSettings';
+import { Button, Card, CardHeader } from '../components/ui';
+import s from './NotificationCenter.module.css';
+
+export default function RecommendationSettingsCard() {
+  const [settings, setSettings] = useState<RecommendationSettings>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    loadAiSettings().then(value => { if (active) setSettings(value); })
+      .catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [attempt]);
+  return <Card>
+    <CardHeader title="AI recommendations" />
+    {settings ? <SettingsForm initial={settings} /> : failed ?
+      <div className={s.state}><p role="alert">Could not load AI settings.</p>
+        <Button variant="secondary" onClick={() => { setFailed(false); setAttempt(attempt + 1); }}>Retry</Button></div>
+      : <p>Loading AI settings…</p>}
+  </Card>;
+}
+
+function SettingsForm({ initial }: { initial: RecommendationSettings }) {
+  const [saved, setSaved] = useState(initial);
+  const [model, setModel] = useState(initial.model);
+  const [keyMode, setKeyMode] = useState<'keep' | 'replace' | 'default'>('keep');
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState<'test' | 'save' | null>(null);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const effectiveModel = model || saved.defaultModel;
+  const models = Array.from(new Set([saved.defaultModel, ...Object.keys(saved.models)].filter((m): m is string => !!m)));
+  const dirty = model !== saved.model || keyMode !== 'keep';
+  const hasKey = keyMode === 'replace' ? Boolean(key.trim()) :
+    keyMode === 'default' || saved.keySource === 'default' ? saved.hasDefaultKey : saved.keySource === 'custom';
+  const ready = Boolean(effectiveModel) && hasKey && !busy;
+  const clear = () => { setError(''); setMessage(''); };
+  function reset(value: RecommendationSettings) {
+    setSaved(value); setModel(value.model);
+    setKeyMode('keep'); setKey(''); clear();
+  }
+  async function submit(action: 'test' | 'save') {
+    const change = { revision: saved.revision, model, reasoningEffort: model === saved.model ? saved.reasoningEffort : null,
+      apiKey: keyMode === 'replace' ? key.trim() : undefined, useDefaultKey: keyMode === 'default' };
+    setBusy(action); clear();
+    try {
+      if (action === 'test') {
+        await testAiSettings(change);
+        setMessage(dirty ? 'Connected. Save to apply these changes.' : 'Connection successful.');
+      } else {
+        reset(await saveAiSettings(change));
+        setMessage('AI settings saved.');
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not verify the AI settings.');
+    } finally { setBusy(null); }
+  }
+  return <div className={s.settingsBody}>
+    <div className={s.aiFields}>
+      <label>Model
+        <select disabled={!!busy} value={effectiveModel ?? ''} onChange={e => {
+          clear(); setModel(e.target.value === saved.defaultModel ? null : e.target.value);
+        }}>
+          {!saved.defaultModel && <option disabled value="">Choose model</option>}
+          {models.map(m => <option key={m} value={m}>{m}</option>)}
+        </select>
+      </label>
+      <div className={s.aiKey}>
+        <div><strong>API key</strong>
+          {keyMode === 'replace' ?
+            <input type="password" aria-label="New API key" autoComplete="new-password" placeholder="Enter new API key"
+              disabled={!!busy} value={key} onChange={e => { clear(); setKey(e.target.value); }} /> :
+            <span className={s.maskedKey} aria-label={hasKey ? 'API key configured' : undefined}>
+              {hasKey ? '••••••' : saved.keySource === 'unreadable' ? 'Key unavailable' : 'Not configured'}
+            </span>}
+        </div>
+        {saved.keySource !== 'default' && saved.hasDefaultKey && keyMode !== 'default' &&
+          <Button variant="secondary" disabled={!!busy} onClick={() => { clear(); setKey(''); setKeyMode('default'); }}>Reset key</Button>}
+        {keyMode !== 'replace' && <Button variant="secondary" disabled={!!busy}
+          onClick={() => { clear(); setKeyMode('replace'); }}>{hasKey ? 'Change key' : 'Set key'}</Button>}
+      </div>
+    </div>
+    {error && <p role="alert" className={s.error}>{error}</p>}
+    {message && <p role="status" className={s.success}>{message}</p>}
+    <div className={s.actions}>
+      {dirty && <Button variant="secondary" disabled={!!busy} onClick={() => reset(saved)}>Cancel</Button>}
+      <Button variant="secondary" disabled={!ready} onClick={() => void submit('test')}>{busy === 'test' ? 'Testing…' : 'Test connection'}</Button>
+      <Button disabled={!ready || !dirty} onClick={() => void submit('save')}>{busy === 'save' ? 'Verifying…' : 'Save AI settings'}</Button>
+    </div>
+  </div>;
+}
