@@ -62,6 +62,9 @@ describe('Operational Event history', () => {
   it('keeps Manager event history focused on events without live recommendation generation', async () => {
     show('/manager/events?status=ACTIVE&page=2', 'manager');
     await screen.findByRole('table', { name: 'Operational event history' });
+    expect(screen.getByText(event.sourceCode)).toBeVisible();
+    expect(screen.getByText(event.cameraCode)).toBeVisible();
+    expect(screen.getByText(/Page 2 of 2.*1 shown/)).toBeVisible();
     expect(screen.queryByRole('columnheader', { name: 'Linked tasks' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /AI recommendation/ })).not.toBeInTheDocument();
     expect(calls.every(call => !call.pathname.includes('/recommendations'))).toBe(true);
@@ -70,6 +73,11 @@ describe('Operational Event history', () => {
   it('defaults to All statuses, priorities, dates and zones and opens the linked task from detail', async () => {
     show();
     expect(await screen.findByRole('link', { name: 'View details for Long queue' })).toBeInTheDocument();
+    expect(screen.queryByText(/^(Event history|Updated )/)).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Zone' })).toBeVisible();
+    expect(screen.queryByText(event.sourceCode)).not.toBeInTheDocument();
+    expect(screen.queryByText(event.cameraCode)).not.toBeInTheDocument();
+    expect(screen.getByText('Page 1 of 2')).toBeVisible();
     expect(screen.getByLabelText('Event status')).toHaveValue('ALL');
     expect(screen.getByLabelText('Event priority')).toHaveValue('ALL');
     expect(screen.getByLabelText('Detected from')).toHaveValue('');

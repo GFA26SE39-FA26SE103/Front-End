@@ -25,15 +25,6 @@ const workload = (count: number) => count === 0 ? 'No active tasks' : `${count} 
 function TaskStatusChip({ task }: { task: OperationalTask }) {
   return <Chip tone={task.status === 'VERIFIED' ? 'success' : task.status === 'IN_PROGRESS' ? 'primary' : task.status === 'SUBMITTED' ? 'purple' : 'neutral'}>{labels[task.status] ?? displayStatus(task.status)}</Chip>;
 }
-function TaskStatusBadges({ task }: { task: OperationalTask }) {
-  if (task.status === 'SUBMITTED' && task.verificationMode === 'AUTO') {
-    return <Chip tone="primary">Awaiting auto verification</Chip>;
-  }
-  return <>
-    <TaskStatusChip task={task} />
-    {task.verificationMode && <Chip tone={task.verificationMode === 'AUTO' ? 'primary' : 'purple'}>{task.verificationMode} verification</Chip>}
-  </>;
-}
 function Priority({ value }: { value: string }) { return <Chip tone={value === 'CRITICAL' ? 'danger' : value === 'HIGH' || value === 'WARNING' ? 'warning' : 'neutral'}>{displayStatus(value)}</Chip>; }
 const endReason: Record<string, string> = {
   REJECTED_TWICE: 'Re-dispatched after 2 rejections',
@@ -43,7 +34,6 @@ function AssignmentFlags({ task }: { task: OperationalTask }) {
   return <>
     {!!task.rejectionCount && <Chip tone="danger">Rejected {task.rejectionCount}×</Chip>}
     {task.lastAssignmentEndReason && endReason[task.lastAssignmentEndReason] && <Chip tone="warning">{endReason[task.lastAssignmentEndReason]}</Chip>}
-    {task.pendingManualStaffName && <Chip tone="neutral">Waiting for {task.pendingManualStaffName}</Chip>}
   </>;
 }
 const assignmentMethod = (task: OperationalTask) => task.assigneeUserId
@@ -56,19 +46,14 @@ export default function OperatorTasks() {
   const [params] = useSearchParams();
   const requested = params.get('status') ?? '';
   const status = requested === 'ALL' || taskStatuses.some(value => value === requested) ? requested : '';
-  const needsAssignment = params.get('needsAssignment') === 'true';
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<OperationalTask>();
   const canCreate = loadSession()?.user.role === 'OPERATOR';
-  const load = useCallback((signal: AbortSignal) => listTasks({ status: status === 'ALL' ? taskStatuses.join(',') : status, needsAssignment }, signal), [status, needsAssignment]);
-  const { data: tasks, error, checkedAt, refresh } = useTaskPolling(load);
+  const load = useCallback((signal: AbortSignal) => listTasks({ status: status === 'ALL' ? taskStatuses.join(',') : status }, signal), [status]);
+  const { data: tasks, error, refresh } = useTaskPolling(load);
   const board = useBoard(tasks, 'Task');
-  return <OperatorLayout title="Tasks"  updatedAt={error ? undefined : checkedAt?.toISOString()}>
+  return <OperatorLayout title="Tasks">
     <div ref={scroll} className={list.page}>
-      <div className={s.heading}>
-        <h2>Task history</h2>
-        {canCreate && <Button onClick={() => { setCreated(undefined); setCreating(true); }}>Create task</Button>}
-      </div>
       {canCreate && creating && <CreateTaskDialog onClose={() => setCreating(false)} onSaved={saved => {
         setCreating(false); setCreated(saved); refresh();
       }} />}
@@ -77,27 +62,29 @@ export default function OperatorTasks() {
       <div className={s.stats}>
         {[['Total tasks', tasks?.length], ['Needs assignment', tasks?.filter(t => t.needsAssignment).length], ['In progress', tasks?.filter(t => t.status === 'IN_PROGRESS').length], ['Pending verification', tasks?.filter(t => t.status === 'SUBMITTED').length]].map(([label, count]) => <div className={s.stat} key={label}><span className={s.muted}>{label}</span><strong>{count ?? '—'}</strong></div>)}
       </div>
-      {board.filters(<>
+      {board.filters(
         <label>Status<select value={status} onChange={event => board.change({ status: event.target.value })}>
           <option value="">Active tasks</option><option value="ALL">All tasks</option>
           {taskStatuses.map(value => <option key={value} value={value}>{labels[value]}</option>)}
         </select></label>
-        <label className={s.assignmentFilter}><input type="checkbox" checked={needsAssignment}
-          onChange={event => board.change({ needsAssignment: event.target.checked ? 'true' : '' })} />Needs assignment only</label>
-      </>)}
+      )}
       <Card>
-        {tasks && <div className={list.heading}><h3>{board.count} matching tasks</h3></div>}
+        <div className={list.heading}>
+          {tasks && <h3>{board.count} matching tasks</h3>}
+          {canCreate && <Button onClick={() => { setCreated(undefined); setCreating(true); }}>Create task</Button>}
+        </div>
         {error && <p className={s.error} role="alert">{error}{tasks ? ' Showing the last successful result; data may have changed.' : ''} <Button variant="secondary" onClick={refresh}>Retry tasks</Button></p>}
         {!tasks && !error && <p className={s.message} role="status">Loading tasks…</p>}
         {tasks && !board.count && <p className={s.message}>No tasks match these filters.</p>}
         {!!board.count && <div className={list.tableWrap}><table className={list.table}>
-          <thead><tr><th>Task / source</th><th>Zone</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Task</th><th>Zone</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Created</th><th>Actions</th></tr></thead>
           <tbody>{board.items.map(task => <tr key={task.taskId}>
-            <td><strong>{task.title}</strong><p className={s.muted}>{source(task.origin)}</p>{task.eventClearedAt && <p className={s.muted}>Source event cleared</p>}</td>
+            <td><strong>{task.title}</strong><p className={s.muted}>{source(task.origin)}</p></td>
             <td>{task.zoneName}</td>
             <td><Priority value={task.priority} /></td>
             <td><TaskStatusChip task={task} /></td>
             <td>{task.needsAssignment ? <Chip tone="warning">Needs assignment</Chip> : task.assigneeName ?? 'Unassigned'}</td>
+            <td>{date(task.createdAt)}</td>
             <td><DetailLink to={`/operator/tasks/${encodeURIComponent(task.taskId)}`} aria-label={`View details for ${task.title}`}>View details</DetailLink></td>
           </tr>)}</tbody>
         </table></div>}
@@ -213,9 +200,7 @@ function TaskDetail({ taskId }: { taskId: string }) {
       {notice && <p className={s.success} role="status">{notice}</p>}
       {error && <p className={s.error} role="alert">{error}{task ? ' Details may be stale; assignment is disabled until data is available.' : ''} <Button variant="secondary" onClick={refresh}>Retry task</Button></p>}
       {!task && !error && <p className={s.message} role="status">Loading task…</p>}
-      <Card><div className={s.heading}><div><h2>{task?.title ?? 'Task unavailable'}</h2>{task && <p className={s.muted}>{task.zoneName} · {source(task.origin)}</p>}</div>
-        {task && <div className={s.badges}><Priority value={task.priority} /><TaskStatusBadges task={task} />{task.needsAssignment && <Chip tone="warning">Needs assignment</Chip>}<AssignmentFlags task={task} /></div>}
-      </div></Card>
+      <Card><h2 className={s.taskTitle}>{task?.title ?? 'Task unavailable'}</h2></Card>
       {task && <>
         {task.needsAssignment && <p className={s.error}>Operator exception: {task.lastAssignmentEndReason === 'REJECTED_AFTER_REASSIGNMENT'
           ? 'the replacement Staff member\'s work was rejected, so automatic dispatch stopped.'
@@ -232,13 +217,10 @@ function TaskDetail({ taskId }: { taskId: string }) {
             <li>Created · {date(task.createdAt)}</li><li>Assigned · {date(task.assignedAt)}</li><li>Accepted · {date(task.acceptedAt)}</li>
             {task.plannedStartAt && <li>Planned start · {date(task.plannedStartAt)}</li>}<li>Started · {date(task.startedAt)}</li><li>Submitted · {date(task.submittedAt)}</li>
           </ol></Card>
-          <Card><CardHeader title="SLA snapshot" /><dl className={s.kv}>
-            <dt>Priority</dt><dd>{task.slaPriorityCode ?? 'Unavailable'}</dd><dt>Policy version</dt><dd>{task.slaPolicyVersion ?? '—'}</dd>
-            <dt>Respond by</dt><dd>{date(task.responseDeadlineAt ?? null)}</dd><dt>Resolve by</dt><dd>{date(task.resolutionDeadlineAt ?? null)}</dd>
-          </dl>{!task.slaPolicyId && <p className={s.info}>No SLA policy available.</p>}</Card>
           <TaskVerification task={task} canReview={canAssign} onDecided={message => { setNotice(message); refresh(); }} />
         </div><div className={s.stack}><Card><CardHeader title="Assignment" />
-          <dl className={s.kv}><dt>Staff</dt><dd>{task.assigneeName ?? 'Unassigned'}</dd><dt>Method</dt><dd>{assignmentMethod(task)}</dd><dt>Verification</dt><dd>{task.verificationMode ? `${task.verificationMode}${task.verificationMethod ? ` · ${task.verificationMethod.replaceAll('_', ' ').toLowerCase()}` : ''}` : '—'}</dd><dt>Updated</dt><dd>{date(task.updatedAt)}</dd></dl>
+          <dl className={s.kv}><dt>Status</dt><dd>{labels[task.status] ?? displayStatus(task.status)}</dd><dt>Staff</dt><dd>{task.assigneeName ?? 'Unassigned'}</dd><dt>Method</dt><dd>{assignmentMethod(task)}</dd><dt>Verification</dt><dd>{task.verificationMode ? `${task.verificationMode}${task.verificationMethod ? ` · ${task.verificationMethod.replaceAll('_', ' ').toLowerCase()}` : ''}` : '—'}</dd><dt>Updated</dt><dd>{date(task.updatedAt)}</dd></dl>
+          {!!task.rejectionCount && <div className={s.badges}><AssignmentFlags task={task} /></div>}
           {canAssign && ['OFFERED', 'ACCEPTED'].includes(task.status) ? <Button disabled={!!error} onClick={() => setAssigning(true)}>{task.assigneeUserId ? 'Reassign task' : 'Assign task'}</Button>
             : <p className={s.muted}>{!canAssign ? 'Assignment actions require an Operator account.' : 'Assignment is available for offered or accepted tasks before work starts.'}</p>}
         </Card><TaskOffers taskId={task.taskId} onLoaded={setRingOffersSent} /></div></div>

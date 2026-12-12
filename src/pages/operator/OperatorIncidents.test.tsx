@@ -38,6 +38,13 @@ describe('Operator incident board', () => {
     const user = userEvent.setup();
     render(<MemoryRouter><OperatorIncidents /></MemoryRouter>);
     const row = await screen.findByRole('row', { name: /Spill at entrance/ });
+    expect(screen.queryByText(/^(Incident history|Updated )/)).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Status' })).toBeVisible();
+    expect(screen.getByRole('columnheader', { name: 'SLA' })).toBeVisible();
+    const cells = within(row).getAllByRole('cell');
+    expect(cells[0].textContent).toBe(open.title);
+    expect(cells[2]).toHaveTextContent(/^In progress$/i);
+    expect(cells[3]).toHaveTextContent(/^HIGH$/);
     expect(screen.queryByRole('columnheader', { name: 'Tasks' })).not.toBeInTheDocument();
     expect(within(row).queryByText(/Linked tasks/)).not.toBeInTheDocument();
     expect(within(row).queryByRole('link', { name: 'Clean spill' })).not.toBeInTheDocument();

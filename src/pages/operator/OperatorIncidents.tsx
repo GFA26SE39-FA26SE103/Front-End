@@ -28,12 +28,11 @@ export default function OperatorIncidents() {
   const [target, setTarget] = useState<IncidentRow>();
   const [notice, setNotice] = useState('');
   const load = useCallback((signal: AbortSignal) => listIncidents(state, signal), [state]);
-  const { data: incidents, error, checkedAt, refresh } = useTaskPolling(load, !!target);
+  const { data: incidents, error, refresh } = useTaskPolling(load, !!target);
   const board = useBoard(incidents, 'Incident', true);
   const canDismiss = loadSession()?.user.role === 'OPERATOR';
-  return <OperatorLayout title="Incidents" updatedAt={error ? undefined : checkedAt?.toISOString()}>
+  return <OperatorLayout title="Incidents">
     <div ref={scroll} className={list.page}>
-      <div className={list.heading}><h2>Incident history</h2></div>
       {notice && <p className={s.success} role="status">{notice}</p>}
       {board.filters(<label>Status<select value={state} onChange={event => board.change({ state: event.target.value })}>
         <option value="open">Open incidents</option><option value="ended">Closed or dismissed</option><option value="all">All incidents</option>
@@ -44,11 +43,12 @@ export default function OperatorIncidents() {
         {!incidents && !error && <p className={s.message} role="status">Loading incidents…</p>}
         {incidents && !board.count && <p className={s.message}>No incidents match this filter.</p>}
         {!!board.count && <div className={list.tableWrap}><table className={list.table}>
-          <thead><tr><th>Incident</th><th>Zone</th><th>Status / SLA</th><th>Closed / due</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Incident</th><th>Zone</th><th>Status</th><th>SLA</th><th>Closed / due</th><th>Actions</th></tr></thead>
           <tbody>{board.items.map(row => <tr key={row.incidentId}>
-            <td><strong>{row.title}</strong><p className={list.note}>{row.incidentTypeName}</p></td>
+            <td><strong>{row.title}</strong></td>
             <td>{row.zoneName}</td>
-            <td><Chip tone={statusTone(row)}>{displayStatus(row.status)}</Chip> {row.slaPriorityCode && <Chip tone="neutral">{row.slaPriorityCode}</Chip>}</td>
+            <td><Chip tone={statusTone(row)}>{displayStatus(row.status)}</Chip></td>
+            <td>{row.slaPriorityCode ? <Chip tone="neutral">{row.slaPriorityCode}</Chip> : '—'}</td>
             <td>{row.isOpen && row.resolutionDeadlineAt ? <>Resolve by {date(row.resolutionDeadlineAt)}</> : date(row.closedAt)}</td>
             <td><div className={s.rowActions}><DetailLink to={`/operator/incidents/${encodeURIComponent(row.incidentId)}`} aria-label={`View details for ${row.title}`}>View details</DetailLink>{row.isOpen && canDismiss && <Button variant="dangerGhost" onClick={() => setTarget(row)}>Dismiss</Button>}</div></td>
           </tr>)}</tbody>

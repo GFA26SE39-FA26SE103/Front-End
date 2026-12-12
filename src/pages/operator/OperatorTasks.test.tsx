@@ -91,11 +91,25 @@ describe('Operator Task Board', () => {
     expect(await screen.findByRole('link', { name: `View details for ${task.title}` })).toHaveAttribute('href', '/operator/tasks/task-1');
     expect(screen.getByText('Operational event')).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Status'), 'ALL');
-    await waitFor(() => expect(listTasks).toHaveBeenLastCalledWith({ status: 'OFFERED,ACCEPTED,IN_PROGRESS,SUBMITTED,VERIFIED,CANCELLED', needsAssignment: false }, expect.any(AbortSignal)));
+    await waitFor(() => expect(listTasks).toHaveBeenLastCalledWith({ status: 'OFFERED,ACCEPTED,IN_PROGRESS,SUBMITTED,VERIFIED,CANCELLED' }, expect.any(AbortSignal)));
     await user.selectOptions(screen.getByLabelText('Status'), 'IN_PROGRESS');
-    await waitFor(() => expect(listTasks).toHaveBeenLastCalledWith({ status: 'IN_PROGRESS', needsAssignment: false }, expect.any(AbortSignal)));
-    await user.click(screen.getByLabelText('Needs assignment only'));
-    await waitFor(() => expect(listTasks).toHaveBeenLastCalledWith({ status: 'IN_PROGRESS', needsAssignment: true }, expect.any(AbortSignal)));
+    await waitFor(() => expect(listTasks).toHaveBeenLastCalledWith({ status: 'IN_PROGRESS' }, expect.any(AbortSignal)));
+    expect(screen.queryByLabelText('Needs assignment only')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^(Task history|Updated )/)).not.toBeInTheDocument();
+  });
+  it('shows the creation time and source type without identifiers or clearance notes', async () => {
+    vi.mocked(listTasks).mockResolvedValue([
+      { ...task, eventClearedAt: task.createdAt },
+      { ...task, taskId: 'spill', title: 'Clean spill', origin: 'INCIDENT', sourceCode: 'INC-1234' },
+    ]);
+    page();
+    const table = within(await screen.findByRole('table'));
+    expect(table.getByRole('columnheader', { name: 'Task' })).toBeVisible();
+    expect(table.getByRole('columnheader', { name: 'Created' })).toBeVisible();
+    expect(table.getByText('Operational event')).toBeVisible();
+    expect(table.getByText('Incident')).toBeVisible();
+    expect(table.queryByText(/INC-|EVT-|Source event cleared/)).not.toBeInTheDocument();
+    expect(table.getAllByText(/25 Oct 2026.*11:00/)).toHaveLength(2);
   });
   it('updates offered, accepted, in-progress and needs-assignment states when returning to the tab', async () => {
     const accepted = { ...task, taskId: 'task-2', title: 'Accepted task', status: 'ACCEPTED' as const, assigneeUserId: 'staff-1', assigneeName: 'Linh', needsAssignment: false };
@@ -239,10 +253,13 @@ describe('Operator Task Board', () => {
     expect(await dialog.findByText(/No eligible Staff available/)).toBeInTheDocument();
     expect(dialog.getByRole('button', { name: 'Confirm assignment' })).toBeDisabled();
   });
-  it('shows AUTO/MANUAL verification, rejection history and the Operator exception', async () => {
+  it('keeps the task heading clean and preserves verification and exception information', async () => {
     vi.mocked(getTask).mockResolvedValue({ ...task, verificationMode: 'MANUAL', verificationMethod: 'OPERATOR_EVIDENCE', rejectionCount: 3, lastAssignmentEndReason: 'REJECTED_AFTER_REASSIGNMENT' });
     page('/operator/tasks/task-1');
-    expect(await screen.findByText('MANUAL verification')).toBeInTheDocument();
+    const title = await screen.findByRole('heading', { name: task.title });
+    expect(title.parentElement?.textContent).toBe(task.title);
+    expect(screen.queryByText('SLA snapshot')).not.toBeInTheDocument();
+    expect(screen.getByText(/MANUAL.*operator evidence/)).toBeVisible();
     expect(screen.getByText('Rejected 3×')).toBeInTheDocument();
     expect(screen.getByText('Replacement rejected · Operator must assign')).toBeInTheDocument();
     expect(screen.getByText(/Operator exception: the replacement Staff member/)).toBeInTheDocument();
