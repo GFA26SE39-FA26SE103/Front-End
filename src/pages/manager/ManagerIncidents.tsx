@@ -175,7 +175,7 @@ function IncidentList() {
     next.set('page', String(value));
     setParams(next);
   }
-  const { data, error, checkedAt, refresh } = useTaskPolling(loadIncidents, false);
+  const { data, error, refresh } = useTaskPolling(loadIncidents, false);
   const zones = useMemo(() => [...new Map((data ?? []).map(row => [row.zoneId, row.zoneName])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [data]);
   const visible = useMemo(() => (data ?? []).filter(row => {
     const day = localDay(row.createdAt);
@@ -191,13 +191,12 @@ function IncidentList() {
     setFilterError('');
     setParams(Object.fromEntries(Object.entries(draft).filter(([key, value]) => value !== emptyFilters[key as keyof Filters])));
   }
-  return <ManagerLayout title="Incidents" updatedAt={error ? undefined : checkedAt?.toISOString()}><div className={detail.workspace}>
+  return <ManagerLayout title="Incidents"><div className={detail.workspace}>
     <div className={`${s.page} ${s.managerPage}`}>
-      <div className={s.heading}><h2>Incident history</h2></div>
       <Card><form onSubmit={apply} className={s.filters} aria-label="Incident filters">
-        <label>Search<input type="search" placeholder="Title, type or zone" maxLength={200} value={draft.search} onChange={e => setDraft({ ...draft, search: e.target.value })} /></label>
         <label>Status<select value={draft.state} onChange={e => setDraft({ ...draft, state: e.target.value as IncidentState })}><option value="all">All statuses</option><option value="open">Open incidents</option><option value="ended">Closed or dismissed</option></select></label>
         <label className={s.zoneFilter}>Zone<select value={draft.zone} onChange={e => setDraft({ ...draft, zone: e.target.value })}><option value="">All zones</option>{zones.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+        <label>Search<input type="search" placeholder="Title, type or zone" maxLength={200} value={draft.search} onChange={e => setDraft({ ...draft, search: e.target.value })} /></label>
         <label>From<input type="date" value={draft.from} onChange={e => setDraft({ ...draft, from: e.target.value })} /></label>
         <label>To<input type="date" value={draft.to} onChange={e => setDraft({ ...draft, to: e.target.value })} /></label>
         <Button type="submit">Apply filters</Button><Button variant="secondary" onClick={() => { setDraft(emptyFilters); setParams({}); setFilterError(''); }}>Clear filters</Button>
@@ -207,15 +206,16 @@ function IncidentList() {
           <div className={s.heading}><h3>{visible.length} matching incidents</h3></div>
           {data.length >= 200 && <p className={s.note}>Filters apply to the 200 most recent incidents returned by the server.</p>}
           {!visible.length ? <p className={s.empty}>No incidents match these filters.</p> : <div className={s.tableWrap}><table className={s.table} aria-label="Incident history">
-            <thead><tr><th scope="col">Incident</th><th scope="col">Zone</th><th scope="col">Status / SLA</th><th scope="col">Created</th><th scope="col">Closed</th><th scope="col">Actions</th></tr></thead>
+            <thead><tr><th scope="col">Incident</th><th scope="col">Zone</th><th scope="col">Status</th><th scope="col">SLA</th><th scope="col">Created</th><th scope="col">Closed</th><th scope="col">Actions</th></tr></thead>
             <tbody>{visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(row => <tr key={row.incidentId}>
-              <th scope="row">{row.title}<p className={s.note}>{row.incidentTypeName ?? '—'}</p></th><td>{row.zoneName}</td>
-              <td><div className={s.badges}><Status status={row.status} />{row.slaPriorityCode && <Chip tone="neutral">{row.slaPriorityCode}</Chip>}</div></td>
+              <th scope="row">{row.title}</th><td>{row.zoneName}</td>
+              <td><Status status={row.status} /></td>
+              <td>{row.slaPriorityCode ? <Chip tone="neutral">{row.slaPriorityCode}</Chip> : '—'}</td>
               <td>{date(row.createdAt)}</td><td>{date(row.closedAt)}</td>
               <td><DetailLink to={`/manager/incidents/${encodeURIComponent(row.incidentId)}`} aria-label={`View details for ${row.title}`}>View details</DetailLink></td>
             </tr>)}</tbody>
           </table></div>}
-          <div className={s.pagination}><span className={s.note}>Page {currentPage} of {pages} · {visible.length} loaded matches</span><div><Button variant="secondary" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button><Button variant="secondary" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next</Button></div></div>
+          <div className={s.pagination}><span className={s.note}>Page {currentPage} of {pages}</span><div><Button variant="secondary" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button><Button variant="secondary" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next</Button></div></div>
         </Card>}
     </div>
   </div></ManagerLayout>;

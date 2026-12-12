@@ -3,15 +3,12 @@ import { DetailLink } from './DetailNavigation';
 import list from '../operator/OperationalEvents.module.css';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/client';
-import { listManagerTasks, taskStatuses, type ManagerTaskPage, type TaskStatus } from '../../api/tasks';
+import { listManagerTasks, taskStatuses, type ManagerTaskPage } from '../../api/tasks';
 import { ManagerLayout } from '../../components/ManagerLayout';
 import { Button, Card, Chip } from '../../components/ui';
 import { useTaskPolling } from '../operator/useTaskPolling';
+import { date, labels, origins } from './taskDisplay';
 import s from './ManagerTasks.module.css';
-
-const labels: Record<TaskStatus, string> = { OFFERED: 'Awaiting acceptance', ACCEPTED: 'Accepted', IN_PROGRESS: 'In progress',
-  SUBMITTED: 'Awaiting verification', VERIFIED: 'Verified', CANCELLED: 'Cancelled' };
-const origins: Record<string, string> = { OPERATIONAL_EVENT: 'Event', INCIDENT: 'Incident', STAFF_REPORT: 'Staff report', MANUAL: 'Manual' };
 
 export default function ManagerTasks() {
   const [params, setParams] = useSearchParams();
@@ -28,8 +25,7 @@ export default function ManagerTasks() {
   const { data, error, refresh } = useTaskPolling(load);
   const visible = error ? undefined : data;
   const changePage = (value: number) => { const next = new URLSearchParams(params); next.set('page', String(value)); setParams(next); };
-  return <ManagerLayout title="Tasks" updatedAt={visible?.asOf}><div className={`${list.page} ${list.managerPage}`}>
-    <div className={list.heading}><h2>Task history</h2></div>
+  return <ManagerLayout title="Tasks"><div className={`${list.page} ${list.managerPage}`}>
     <Card>
       <Filters key={location.search} status={status} zoneId={zoneId} search={search} zones={visible?.zones ?? []}
         onApply={next => setParams(next)} />
@@ -41,15 +37,16 @@ export default function ManagerTasks() {
         <div className={list.heading}><h3>{visible.total} matching {visible.total === 1 ? 'task' : 'tasks'}</h3></div>
         {visible.items.length === 0 ? <p className={s.empty}>No tasks match these filters.</p>
           : <div className={list.tableWrap}><table className={list.table} aria-label="Tasks">
-            <thead><tr><th>Task</th><th>Zone</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Task</th><th>Zone</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Created</th><th>Actions</th></tr></thead>
             <tbody>{visible.items.map(({ task }) => {
               const priority = task.slaPriorityCode ?? task.priority;
               return <tr key={task.taskId}>
                 <th scope="row">{task.title}
                   <p className={list.note}>{origins[task.origin] ?? task.origin}</p></th>
                 <td>{task.zoneName}</td><td><Chip tone={priority === 'CRITICAL' ? 'danger' : priority === 'HIGH' ? 'warning' : 'neutral'}>{priority}</Chip></td>
-                <td><Chip tone={task.status === 'VERIFIED' ? 'success' : task.status === 'SUBMITTED' ? 'purple' : 'neutral'}>{labels[task.status]}</Chip></td>
+                <td><Chip tone={task.status === 'VERIFIED' ? 'success' : task.status === 'IN_PROGRESS' ? 'primary' : task.status === 'SUBMITTED' ? 'purple' : 'neutral'}>{labels[task.status]}</Chip></td>
                 <td>{task.assigneeName ?? 'Unassigned'}</td>
+                <td>{date(task.createdAt)}</td>
                 <td><DetailLink to={`/manager/tasks/${encodeURIComponent(task.taskId)}`} aria-label={`View details for ${task.title}`}>View details</DetailLink></td>
               </tr>;
             })}</tbody>

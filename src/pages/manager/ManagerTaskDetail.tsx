@@ -9,14 +9,9 @@ import { Button, Card, Chip } from '../../components/ui';
 import { TaskSubmissionSummary } from '../operator/TaskVerification';
 import { useTaskPolling } from '../operator/useTaskPolling';
 import s from './ManagerTaskDetail.module.css';
+import { date, labels, origins } from './taskDisplay';
 import { taskSlaLabel } from './taskSla';
 
-const date = (value?: string | null) => value ? new Date(value).toLocaleString('en-GB', {
-  timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short',
-}) : '—';
-const labels: Record<string, string> = { OFFERED: 'Awaiting acceptance', ACCEPTED: 'Accepted', IN_PROGRESS: 'In progress',
-  SUBMITTED: 'Awaiting verification', VERIFIED: 'Verified', CANCELLED: 'Cancelled' };
-const origin: Record<string, string> = { OPERATIONAL_EVENT: 'Event', INCIDENT: 'Incident', STAFF_REPORT: 'Staff report', MANUAL: 'Manual' };
 const text = (value: string) => value.replaceAll('_', ' ').toLowerCase();
 const problem = (cause: unknown) => cause instanceof ApiError && cause.status === 404 ? 'Task not found or no longer available.'
   : cause instanceof ApiError && cause.status === 403 ? 'You do not have access to this task.'
@@ -60,7 +55,7 @@ function TaskDetail({ taskId }: { taskId: string }) {
   }, [taskId]);
   const { data, error, refresh } = useTaskPolling(load);
   const visible = error ? undefined : data;
-  return <ManagerLayout title="Task details" updatedAt={visible?.asOf}><div className={s.page}>
+  return <ManagerLayout title="Task details"><div className={s.page}>
     <div className={s.toolbar}><DetailBack fallback="/manager/tasks" /></div>
     {error && <p className={s.error} role="alert">{error} <Button variant="secondary" onClick={refresh}>Retry task</Button></p>}
     {!visible && !error && <p role="status">Loading task…</p>}
@@ -76,28 +71,22 @@ function TaskSummary({ detail }: { detail: ManagerTaskView }) {
     : task.status === 'SUBMITTED' ? task.verificationMode === 'AUTO' ? 'Waiting for automatic verification.' : 'Waiting for Operator verification.'
       : task.status === 'ACCEPTED' ? 'Accepted; work has not started yet.' : task.status === 'IN_PROGRESS' ? 'Staff is working on this task.' : null;
   return <>
-    <Card className={s.card}><div className={s.toolbar}><h2>{task.title}</h2><div className={s.badges}>
-      <Chip tone={task.priority === 'CRITICAL' ? 'danger' : 'neutral'}>{task.slaPriorityCode ?? task.priority}</Chip>
-      <Chip tone={task.status === 'VERIFIED' ? 'success' : 'primary'}>{labels[task.status] ?? task.status}</Chip>
-    </div></div><p className={s.muted}>{task.zoneName} · {origin[task.origin] ?? task.origin}</p>
-      {explanation && <p>{explanation}</p>}
-      {(response.startsWith('Overdue') || resolution.startsWith('Overdue')) && <p className={s.notice}>SLA overdue. Ask the Operator to review progress and coordinate the next action.</p>}
-    </Card>
+    <Card className={s.card}><h2>{task.title}</h2></Card>
     <div className={s.columns}>
-      <Card className={s.card}><h3>Task information</h3><dl className={s.facts}>
-        <div><dt>Assignee</dt><dd>{task.assigneeName ?? 'Unassigned'}</dd></div>
-        <div><dt>Zone</dt><dd>{task.zoneName}</dd></div><div><dt>Verification</dt><dd>{task.verificationMode === 'AUTO' ? 'Automatic' : task.verificationMode === 'MANUAL' ? 'Operator review' : 'Not available'}</dd></div>
-        {task.plannedStartAt && <div><dt>Planned start</dt><dd>{date(task.plannedStartAt)}</dd></div>}
-      </dl>{task.pendingManualStaffName && <p className={s.muted}>Awaiting acceptance from {task.pendingManualStaffName}.</p>}
+      <div className={s.stack}>
+        <Card className={s.card}><h3>Task information</h3><dl className={s.facts}>
+          <div><dt>Status</dt><dd>{labels[task.status] ?? task.status}</dd></div>
+          <div><dt>Priority</dt><dd>{task.slaPriorityCode ?? task.priority}</dd></div>
+          <div><dt>Origin</dt><dd>{origins[task.origin] ?? task.origin}</dd></div>
+          <div><dt>Assignee</dt><dd>{task.assigneeName ?? 'Unassigned'}</dd></div>
+          <div><dt>Zone</dt><dd>{task.zoneName}</dd></div><div><dt>Verification</dt><dd>{task.verificationMode === 'AUTO' ? 'Automatic' : task.verificationMode === 'MANUAL' ? 'Operator review' : 'Not available'}</dd></div>
+        </dl>
+        {task.pendingManualStaffName ? <p className={s.muted}>Awaiting acceptance from {task.pendingManualStaffName}.</p>
+          : explanation && <p className={s.muted}>{explanation}</p>}
         {task.instructions && <p className={s.instructions}>{task.instructions}</p>}
         <div className={s.badges}>{detail.eventId && <DetailLink to={`/manager/events/${encodeURIComponent(detail.eventId)}`}>View source event</DetailLink>}
           {detail.incidentId && <DetailLink to={`/manager/incidents/${encodeURIComponent(detail.incidentId)}`}>View source incident</DetailLink>}</div>
-      </Card>
-      <Card className={s.card}><h3>SLA</h3><SlaDeadline title="Response" deadline={task.responseDeadlineAt} label={response} />
-        <SlaDeadline title="Resolution" deadline={task.resolutionDeadlineAt} label={resolution} />
-        <p className={s.muted}>Response ends at first acceptance. Resolution ends when verified.</p>
-      </Card>
-      <div className={s.stack}>
+        </Card>
         {!!task.detectionEvidence?.length && <Card className={s.card}><h3>Detection evidence</h3><div className={s.badges}>
           {task.detectionEvidence.map(frame => <DetectionImage key={frame.priority} imageUrl={frame.imageUrl} label={`View ${text(frame.priority)} image`} />)}
         </div></Card>}
@@ -110,17 +99,20 @@ function TaskSummary({ detail }: { detail: ManagerTaskView }) {
         </table></div> : <p className={s.muted}>No assignment history.</p>}</Card>
       </div>
       <Card className={s.card}><h3>Timeline</h3><dl className={s.timeline}>
-        {([['Created', task.createdAt], ['Assigned', task.assignedAt], ['Accepted', task.acceptedAt], ['Started', task.startedAt],
+        {([['Created', task.createdAt], ['Assigned', task.assignedAt], ['Accepted', task.acceptedAt],
+          ['Planned start', task.plannedStartAt], ['Started', task.startedAt],
           ['Submitted', task.submittedAt], ['Verified', detail.verifiedAt], ['Last updated', task.updatedAt]] as const)
           .filter(([, value]) => value)
           .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{date(value)}</dd></div>)}
+        <SlaDeadline title="Respond by" deadline={task.responseDeadlineAt} label={response} />
+        <SlaDeadline title="Resolve by" deadline={task.resolutionDeadlineAt} label={resolution} />
       </dl></Card>
     </div>
   </>;
 }
 
 function SlaDeadline({ title, deadline, label }: { title: string; deadline?: string | null; label: string }) {
-  return <section className={s.deadline}><div className={s.toolbar}><strong>{title}</strong>
-    <Chip tone={label.startsWith('Overdue') || label === 'Completed late' ? 'danger' : label === 'Met' ? 'success' : 'neutral'}>{label}</Chip></div>
-    <p>{date(deadline)}</p></section>;
+  return <div><dt>{title}</dt><dd className={s.deadline}>{date(deadline)}
+    <Chip tone={label.startsWith('Overdue') || label === 'Completed late' ? 'danger' : label === 'Met' ? 'success' : 'neutral'}>{label}</Chip>
+  </dd></div>;
 }

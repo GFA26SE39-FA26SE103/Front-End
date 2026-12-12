@@ -29,6 +29,18 @@ beforeEach(() => {
   vi.mocked(apiFetch).mockResolvedValue({ title: 'Spill report', description: 'Wet floor', locationDescription: 'Shelf A', photos: [] });
 });
 
+it('keeps only the incident title and separates status from SLA without Operator actions', () => {
+  mocks.rows[0] = { ...mocks.rows[0], incidentTypeName: 'Spill / Broken Equipment', slaPriorityCode: 'HIGH' };
+  show();
+  expect(screen.queryByRole('heading', { name: 'Incident history' })).not.toBeInTheDocument();
+  expect(screen.queryByText(/loaded matches/)).not.toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: 'Status' })).toBeVisible();
+  expect(screen.getByRole('columnheader', { name: 'SLA' })).toBeVisible();
+  expect(screen.getByRole('rowheader', { name: 'Spill' })).toBeVisible();
+  expect(screen.getByRole('cell', { name: 'HIGH' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /dismiss/i })).not.toBeInTheDocument();
+});
+
 it('filters loaded incidents by zone and date, and can clear the filters', () => {
   show();
   expect(screen.getByRole('table', { name: 'Incident history' })).toHaveTextContent('Equipment fault');

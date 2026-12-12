@@ -39,6 +39,11 @@ it('has a dedicated sidebar page and read-only rows with assignee and no SLA col
   expect(await screen.findByRole('link', { name: 'View details for Clear checkout queue' })).toHaveAttribute('href', '/manager/tasks/task-1');
   expect(screen.getByRole('link', { name: 'Tasks' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByText('Floor Staff')).toBeVisible();
+  expect(screen.queryByText(/^(Task history|Updated |Planned start|Needs assignment only|Source event cleared)/)).not.toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: 'Created' })).toBeVisible();
+  expect(screen.getByText(/10 Dec 2026.*18:00/)).toBeVisible();
+  expect(screen.getByText('Operational event')).toBeVisible();
+  expect(screen.getByRole('cell', { name: 'Checkout 1' })).toBeVisible();
   expect(screen.queryByText(/read.only/i)).not.toBeInTheDocument();
   expect(screen.queryByText(/Resolution SLA|Overdue by|Due 10 Dec/)).not.toBeInTheDocument();
   expect(screen.queryByText(/EVT-01/)).not.toBeInTheDocument();

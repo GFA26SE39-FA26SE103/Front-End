@@ -6,7 +6,7 @@
 .card { min-width: 0; padding: 22px; gap: 16px; }
 .toolbar, .badges { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .toolbar { justify-content: space-between; }
-.columns { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 18px; }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) 350px; align-items: start; gap: 18px; }
 .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; }
 .facts dt, .timeline dt, .muted { color: var(--color-text-muted); font-size: 12px; line-height: 1.7; }
 .facts dd { margin: 4px 0 0; }
@@ -16,10 +16,9 @@
 .timeline > div + div { border-top: 1px solid var(--color-border); margin-top: 12px; padding-top: 12px; }
 .timeline dd { margin: 0; font-variant-numeric: tabular-nums; }
 .instructions { white-space: pre-wrap; font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; }
-.error, .notice { border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.7; }
+.error { border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.7; }
 .error { color: var(--color-danger); background: var(--color-danger-tint); }
-.notice { color: var(--color-text); background: var(--color-surface-2); }
-.deadline { display: grid; gap: 8px; padding-bottom: 16px; border-bottom: 1px solid var(--color-border); font-size: 13px; }
+.deadline { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .tableWrap { overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
 .table th, .table td { border-bottom: 1px solid var(--color-border); padding: 12px 8px; vertical-align: top; }

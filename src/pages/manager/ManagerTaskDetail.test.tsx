@@ -32,7 +32,11 @@ it('shows current status, separate SLA clocks and source links using only readab
     return json([]);
   });
   show();
-  await screen.findByRole('heading', { name: 'Clear queue' });
+  const title = await screen.findByRole('heading', { name: 'Clear queue' });
+  expect(title.parentElement?.textContent).toBe('Clear queue');
+  expect(screen.queryByRole('heading', { name: /SLA/i })).not.toBeInTheDocument();
+  expect(screen.getByText('Respond by')).toBeVisible();
+  expect(screen.getByText('Resolve by')).toBeVisible();
   expect(screen.getByText('Floor Staff')).toBeVisible();
   expect(screen.queryByText(/read.only/i)).not.toBeInTheDocument();
   expect(screen.getByText('Met')).toBeVisible();

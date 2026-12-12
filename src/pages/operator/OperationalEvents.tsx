@@ -15,9 +15,9 @@ import s from './OperationalEvents.module.css';
 
 type Workspace = 'operator' | 'manager';
 const date = (value: string | null) => value ? new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short' }) : '—';
-function Layout({ workspace, detail, children, updatedAt }: { workspace: Workspace; detail?: boolean; children: ReactNode; updatedAt?: string }) {
+function Layout({ workspace, detail, children }: { workspace: Workspace; detail?: boolean; children: ReactNode }) {
   const title = detail ? 'Event details' : 'Operational events';
-  return workspace === 'manager' ? <ManagerLayout title={title} updatedAt={updatedAt}>{children}</ManagerLayout> : <OperatorLayout title={title} updatedAt={updatedAt}>{children}</OperatorLayout>;
+  return workspace === 'manager' ? <ManagerLayout title={title}>{children}</ManagerLayout> : <OperatorLayout title={title}>{children}</OperatorLayout>;
 }
 function Badges({ event }: { event: OperationalEvent }) {
   return <span className={s.badges}><Chip tone={event.priority === 'CRITICAL' ? 'danger' : event.priority === 'WARNING' ? 'warning' : 'neutral'}>{displayStatus(event.priority)}</Chip><Chip tone={event.status === 'ACTIVE' ? 'primary' : 'neutral'}>{event.status === 'CLEARED' ? 'Cleared' : event.status === 'ACTIVE' ? 'Active' : displayStatus(event.status)}</Chip></span>;
@@ -54,8 +54,7 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
       from: values.get('from') || undefined, to: values.get('to') || undefined, page: Number(values.get('page') || 1), pageSize: 20 };
   }, [search]);
   const load = useCallback((signal: AbortSignal) => listOperationalEvents(query, signal), [query]);
-  const { data, error, refresh, checkedAt } = useTaskPolling(load);
-  const manager = workspace === 'manager';
+  const { data, error, refresh } = useTaskPolling(load);
   const visible = error ? undefined : data;
   const [zones, setZones] = useState<EventZone[]>([]);
   const [zoneError, setZoneError] = useState('');
@@ -74,8 +73,7 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
   }
   const scroll = useHistoryScroll<HTMLDivElement>();
   const pageCount = visible ? Math.max(1, Math.ceil(visible.totalCount / visible.pageSize)) : 1;
-  return <Layout workspace={workspace} updatedAt={manager && !error ? checkedAt?.toISOString() : undefined}><div className={s.workspace}><div ref={scroll} className={`${s.page} ${workspace === 'manager' ? s.managerPage : ''}`}>
-    {manager && <div className={s.heading}><h2>Event history</h2></div>}
+  return <Layout workspace={workspace}><div className={s.workspace}><div ref={scroll} className={`${s.page} ${workspace === 'manager' ? s.managerPage : ''}`}>
     <Card>
       <Filters key={search} query={query} zones={zones} onApply={apply} />
       {zoneError && !error && <div className={s.catalogError} role="alert">Zone choices unavailable. {zoneError}<Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>Retry zones</Button></div>}
@@ -85,15 +83,15 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
     {visible && <Card>
       <div className={s.heading}><h3>{visible.totalCount.toLocaleString()} matching events</h3></div>
       {visible.items.length === 0 ? <p className={s.empty}>No events match these filters. Clear filters to include all statuses and history.</p> : <div className={s.tableWrap}><table className={s.table}>
-        <caption className={s.srOnly}>Operational event history</caption><thead><tr><th scope="col">Event</th><th scope="col">{manager ? 'Zone / camera' : 'Zone'}</th><th scope="col">Priority / status</th><th scope="col">Detected</th><th scope="col">Cleared</th><th scope="col">Actions</th></tr></thead>
+        <caption className={s.srOnly}>Operational event history</caption><thead><tr><th scope="col">Event</th><th scope="col">Zone</th><th scope="col">Priority / status</th><th scope="col">Detected</th><th scope="col">Cleared</th><th scope="col">Actions</th></tr></thead>
         <tbody>{visible.items.map(event => <tr key={event.eventId}>
-          <th scope="row">{event.eventTypeName}{manager && <p className={s.note}>{event.sourceCode}</p>}</th>
-          <td>{event.zoneName}{manager && <p className={s.note}>{event.cameraCode}</p>}</td><td><Badges event={event} /></td><td>{date(event.detectedAt)}</td><td>{date(event.clearedAt)}</td>
+          <th scope="row">{event.eventTypeName}</th>
+          <td>{event.zoneName}</td><td><Badges event={event} /></td><td>{date(event.detectedAt)}</td><td>{date(event.clearedAt)}</td>
           <td><DetailLink to={`${base}/${encodeURIComponent(event.eventId)}${search ? `?${search}` : ''}`} aria-label={`View details for ${event.eventTypeName}`}>View details</DetailLink></td>
 
         </tr>)}</tbody>
       </table></div>}
-      <div className={s.pagination}><span className={s.note}>Page {visible.page}{visible.page <= pageCount ? ` of ${pageCount}` : ' · no rows'}{manager && ` · ${visible.items.length} shown`}</span><div><Button variant="secondary" disabled={visible.page <= 1} onClick={() => apply({ ...query, page: visible.page - 1 })}>Previous</Button><Button variant="secondary" disabled={visible.page >= pageCount} onClick={() => apply({ ...query, page: visible.page + 1 })}>Next</Button></div></div>
+      <div className={s.pagination}><span className={s.note}>Page {visible.page}{visible.page <= pageCount ? ` of ${pageCount}` : ' · no rows'}</span><div><Button variant="secondary" disabled={visible.page <= 1} onClick={() => apply({ ...query, page: visible.page - 1 })}>Previous</Button><Button variant="secondary" disabled={visible.page >= pageCount} onClick={() => apply({ ...query, page: visible.page + 1 })}>Next</Button></div></div>
     </Card>}
   </div>
   </div></Layout>;

@@ -62,9 +62,12 @@ describe('Operational Event history', () => {
   it('keeps Manager event history focused on events without live recommendation generation', async () => {
     show('/manager/events?status=ACTIVE&page=2', 'manager');
     await screen.findByRole('table', { name: 'Operational event history' });
-    expect(screen.getByText(event.sourceCode)).toBeVisible();
-    expect(screen.getByText(event.cameraCode)).toBeVisible();
-    expect(screen.getByText(/Page 2 of 2.*1 shown/)).toBeVisible();
+    expect(screen.queryByText(/^(Event history|Updated )/)).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Zone' })).toBeVisible();
+    expect(screen.queryByText(event.sourceCode)).not.toBeInTheDocument();
+    expect(screen.queryByText(event.cameraCode)).not.toBeInTheDocument();
+    expect(screen.getByText('Page 2 of 2')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'View details for Long queue' })).toHaveAttribute('href', expect.stringMatching(/^\/manager\/events\/event-1/));
     expect(screen.queryByRole('columnheader', { name: 'Linked tasks' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /AI recommendation/ })).not.toBeInTheDocument();
     expect(calls.every(call => !call.pathname.includes('/recommendations'))).toBe(true);
