@@ -45,6 +45,14 @@ describe('desktop notification inbox', () => {
     });
   });
 
+  it('offers a retry only when the inbox failed to load', async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(json({ detail: 'Inbox unavailable' }, 503));
+    show('OPERATOR');
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Task needs assignment')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+
   it('lets Admin open a health notification and marks only that item read', async () => {
     items = [{ ...note('health-1', 'Camera needs attention', 'CAMERA_HEALTH_OPENED'), taskId: null, eventId: null }];
     show('ADMIN');
@@ -61,6 +69,37 @@ describe('desktop notification inbox', () => {
     expect(posts).toEqual(['/api/me/notifications/n-1/read']);
     expect(items[1].readAt).toBeNull();
     expect(posts).toHaveLength(1);
+  });
+
+  it.each(['OPERATOR', 'MANAGER', 'ADMIN'] as const)('paginates ten notifications at a time for %s', async role => {
+    const user = userEvent.setup();
+    items = Array.from({ length: 21 }, (_, i) => note(String(i), 'Alert ' + (i + 1)));
+    items[0].readAt = items[0].createdAt;
+    show(role);
+    expect(await screen.findByText('Page 1 of 3')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
+    expect(screen.getAllByRole('link', { name: /^Alert / })).toHaveLength(10);
+    expect(screen.queryByText('Alert 11')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('Alert 11')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getAllByRole('link', { name: /^Alert / })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Previous' }));
+    expect(screen.getByText('Page 2 of 3')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Unread 20' }));
+    expect(screen.getByText('Page 1 of 2')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.type(screen.getByRole('searchbox'), 'Alert 2');
+    expect(screen.getByText('Page 1 of 1')).toBeVisible();
+    expect(screen.getByText('Alert 2')).toBeVisible();
+    expect(screen.getByText('Alert 21')).toBeVisible();
+    await user.clear(screen.getByRole('searchbox'));
+    expect(screen.getByText('Page 1 of 2')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Mark all as read' }));
+    expect(await screen.findByText('No unread notifications.')).toBeVisible();
+    expect(screen.queryByRole('navigation', { name: 'Notification pages' })).not.toBeInTheDocument();
   });
 
   it('filters unread, searches messages and marks all loaded notifications read', async () => {

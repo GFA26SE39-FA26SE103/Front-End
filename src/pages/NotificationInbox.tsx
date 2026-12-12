@@ -8,7 +8,11 @@ import { Button } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { refreshNotificationFeed } from '../components/notificationFeed';
 import { compactNotification } from '../components/notificationText';
+import { pageCount } from '../components/paging';
+import list from './operator/OperationalEvents.module.css';
 import s from './NotificationCenter.module.css';
+
+const PAGE_SIZE = 10;
 
 export function OperatorNotifications() {
   return <OperatorLayout title="Notifications"><div className={`${s.inboxPage} ${s.operatorPage}`}><Inbox role="operator" /></div></OperatorLayout>;
@@ -92,27 +96,19 @@ function Inbox({ role }: { role: InboxRole }) {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'all' | 'unread'>(role !== 'admin' && search.get('filter') === 'unread' ? 'unread' : 'all');
   const [query, setQuery] = useState(role !== 'admin' ? search.get('query') ?? '' : '');
-  function remember(key: 'filter' | 'query', value: string) {
-    if (role === 'admin') return;
+  function remember(key: 'filter' | 'query' | 'page', value: string) {
     const next = new URLSearchParams(search);
-    if (value) next.set(key, value); else next.delete(key);
+    next.delete('page');
+    if (key === 'page' || role !== 'admin') {
+      if (value) next.set(key, value); else next.delete(key);
+    }
     setSearch(next, { replace: true });
   }
   const [reading, setReading] = useState<Set<string>>(new Set());
   const pending = useRef(new Map<string, Promise<boolean>>());
-  const loaded = useRef(0);
+  const [retry, setRetry] = useState(0);
   const acknowledged = useRef(new Map<string, string>());
 
-  const load = useCallback(async () => {
-    const generation = ++loaded.current;
-    setLoading(true); setError('');
-    try {
-      const value = await listNotifications();
-      if (loaded.current === generation) setItems(value.map((item) => ({ ...item, readAt: item.readAt ?? acknowledged.current.get(item.notificationId) ?? null })));
-    } catch (reason) {
-      if (loaded.current === generation) setError(reason instanceof Error ? reason.message : 'Notifications could not be loaded.');
-    } finally { if (loaded.current === generation) setLoading(false); }
-  }, []);
   const read = useCallback((item: NotificationItem): Promise<boolean> => {
     if (item.readAt || acknowledged.current.has(item.notificationId)) return Promise.resolve(true);
     const existing = pending.current.get(item.notificationId);
@@ -138,21 +134,20 @@ function Inbox({ role }: { role: InboxRole }) {
     return request;
   }, []);
   useEffect(() => {
-    const state = loaded;
-    const generation = ++state.current;
+    let active = true;
     listNotifications().then((value) => {
-      if (state.current !== generation) return;
+      if (!active) return;
       setItems(value.map((item) => ({ ...item, readAt: item.readAt ?? acknowledged.current.get(item.notificationId) ?? null })));
       const requested = value.find((item) => item.notificationId === requestedId);
       if (requested) void read(requested).then((saved) => {
-        if (saved && state.current === generation) navigate(destination(requested, role), role !== 'admin'
+        if (saved && active) navigate(destination(requested, role), role !== 'admin'
           ? { replace: true, state: { inboxReturn: true } } : undefined);
       });
     }).catch((reason: unknown) => {
-      if (state.current === generation) setError(reason instanceof Error ? reason.message : 'Notifications could not be loaded.');
-    }).finally(() => { if (state.current === generation) setLoading(false); });
-    return () => { state.current++; };
-  }, [read, requestedId, navigate, role]);
+      if (active) setError(reason instanceof Error ? reason.message : 'Notifications could not be loaded.');
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [read, requestedId, navigate, role, retry]);
   const open = async (event: MouseEvent<HTMLAnchorElement>, item: NotificationItem) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) { void read(item); return; }
     event.preventDefault();
@@ -178,11 +173,15 @@ function Inbox({ role }: { role: InboxRole }) {
   const visible = items.map(compactNotification).filter((item) => (filter === 'all' || !item.readAt) && (!term || `${item.title} ${item.message} ${category(item)}`.toLocaleLowerCase().includes(term)))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
+  const pages = pageCount(visible.length, PAGE_SIZE);
+  const requestedPage = Number(search.get('page'));
+  const page = Number.isSafeInteger(requestedPage) ? Math.min(pages, Math.max(1, requestedPage)) : 1;
+  const rows = visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
   return <section className={s.inbox} aria-labelledby="notification-feed-title">
     <div className={s.inboxHeader}>
       <div><h2 id="notification-feed-title">Inbox</h2><p>{loading ? 'Loading your inbox…' : unread ? `${unread} unread ${unread === 1 ? 'notification' : 'notifications'}` : 'You are all caught up'}</p></div>
       <div className={s.inboxActions}>
-        <Button variant="secondary" onClick={() => void load()} disabled={loading || busy}>Refresh</Button>
         <Button variant="secondary" onClick={() => void readAll()} disabled={!unread || busy}>{busy ? 'Updating…' : 'Mark all as read'}</Button>
       </div>
     </div>
@@ -193,14 +192,16 @@ function Inbox({ role }: { role: InboxRole }) {
       </div>
       <input type="search" aria-label="Search notifications" placeholder="Search notifications" value={query} onChange={(event) => { setQuery(event.target.value); remember('query', event.target.value); }} />
     </div>
-    {error && <p className={s.error} role="alert">{error}</p>}
-    <div className={s.inboxListPane}>
+    {error && <p className={s.error} role="alert">{error} {!items.length && <Button variant="secondary" onClick={() => {
+      setError(''); setLoading(true); setRetry(value => value + 1);
+    }}>Retry</Button>}</p>}
+    <div className={s.inboxListPane} key={page}>
       <table className={s.notificationTable} aria-label="Notifications">
         <colgroup><col className={s.notificationColumn} /><col className={s.categoryColumn} /><col className={s.receivedColumn} /><col className={s.openColumn} /></colgroup>
         <thead><tr><th scope="col">Notification</th><th scope="col">Category</th><th scope="col">Received</th><th scope="col">Open</th></tr></thead>
         <tbody>{loading || !visible.length ? <tr><td colSpan={4}>
           <p className={s.state} role={loading ? 'status' : undefined}>{loading ? 'Loading notifications…' : term ? 'No notifications match your search.' : filter === 'unread' ? 'No unread notifications.' : 'No notifications yet.'}</p>
-        </td></tr> : visible.map((item) => <tr key={item.notificationId} className={item.readAt ? '' : s.unread}>
+        </td></tr> : rows.map((item) => <tr key={item.notificationId} className={item.readAt ? '' : s.unread}>
           <td className={s.notificationCell}>
             <Link to={destination(item, role)} className={s.notificationLink} aria-label={`${item.title}: ${item.message}`} aria-busy={reading.has(item.notificationId)} onClick={(event) => void open(event, item)}>
               <span className={s.indicator} aria-label={item.readAt ? 'Read' : 'Unread'} />
@@ -216,5 +217,12 @@ function Inbox({ role }: { role: InboxRole }) {
         </tr>)}</tbody>
       </table>
     </div>
+    {!loading && visible.length > 0 && <nav className={`${list.pagination} ${s.inboxPager}`} aria-label="Notification pages">
+      <span className={list.note} aria-live="polite">Page {page} of {pages}</span>
+      <div>
+        <Button variant="secondary" disabled={page <= 1} onClick={() => remember('page', page === 2 ? '' : String(page - 1))}>Previous</Button>
+        <Button variant="secondary" disabled={page >= pages} onClick={() => remember('page', String(page + 1))}>Next</Button>
+      </div>
+    </nav>}
   </section>;
 }
