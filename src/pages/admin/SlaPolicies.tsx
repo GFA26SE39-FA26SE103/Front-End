@@ -50,7 +50,7 @@ function problem(reason: unknown) {
 export function specialtyLabel(rule: TaskTypeSpecialtyRule | undefined, catalog: StaffSpecialtyRecord[]) {
   if (!rule) return 'Unavailable';
   if (rule.anySpecialty) return 'Any specialty';
-  const names = rule.specialtyIds.map(id => catalog.find(item => item.specialtyId === id)).filter(item => !!item).map(item => `${item.name} (${item.code})`);
+  const names = rule.specialtyIds.map(id => catalog.find(item => item.specialtyId === id)).filter(item => !!item).map(item => item.name);
   return names.length ? names.join(', ') : 'Unavailable';
 }
 
@@ -246,7 +246,7 @@ function SpecialtyEditor({ rule, specialties, onSaved }: { rule: TaskTypeSpecial
       <label>Specialty<select value={chosen} onChange={event => setChosen(event.target.value)}>
         <option value="">Any specialty</option>
         {chosen && !specialties.some(item => item.specialtyId === chosen) && <option value={chosen} disabled>Current specialty unavailable</option>}
-        {specialties.map(item => <option key={item.specialtyId} value={item.specialtyId}>{item.name} ({item.code})</option>)}
+        {specialties.map(item => <option key={item.specialtyId} value={item.specialtyId}>{item.name}</option>)}
       </select></label>
       <Button variant="secondary" disabled={busy} onClick={() => void submit()}>{busy ? 'Saving…' : 'Save eligible staff'}</Button>
     </fieldset>

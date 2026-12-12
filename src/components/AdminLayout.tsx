@@ -13,7 +13,7 @@ const NAV = [
   { to: '/admin/cameras', label: 'Cameras', icon: 'nav-camera', activeIcon: 'nav-camera-active' },
   { to: '/admin/live-floor-map', label: 'Live floor map', icon: 'layers' },
   { to: '/admin/ai-config', label: 'Monitoring rules', icon: 'nav-sliders', activeIcon: 'nav-sliders-active' },
-  { to: '/admin/incident-types', label: 'Type management', icon: 'nav-tag', activeIcon: 'nav-tag-active' },
+  { to: '/admin/incident-types', label: 'Event, incident & task types', icon: 'nav-tag', activeIcon: 'nav-tag-active' },
   { to: '/admin/sla-policies', label: 'SLA policies', icon: 'nav-activity' },
   { to: '/admin/users', label: 'Users & Roles', icon: 'nav-users', activeIcon: 'nav-users-active' },
   { to: '/admin/audit-logs', label: 'Audit Logs', icon: 'nav-file' },

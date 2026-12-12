@@ -285,8 +285,8 @@ export default function IncidentTypes() {
     finally { setUpdatingType(undefined); setBusy(false); }
   }
   const tabs = <Segmented value={category} options={categories} onChange={switchCategory} />;
-  if (category === 'TASK') return <AdminLayout title="Type management"><TaskTypeList tabs={tabs} /></AdminLayout>;
-  return <AdminLayout title="Type management">
+  if (category === 'TASK') return <AdminLayout title="Event, incident & task types"><TaskTypeList tabs={tabs} /></AdminLayout>;
+  return <AdminLayout title="Event, incident & task types">
     <Card className={s.list}>
       <div className={s.toolbar}>
         {tabs}

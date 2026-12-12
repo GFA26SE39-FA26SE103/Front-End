@@ -32,8 +32,22 @@ const REASONS: Record<string, string> = { PERSONAL: 'Personal matter', HEALTH: '
 const CHECK_NAMES: Record<string, string> = {
   ACTIVE_STAFF: 'Active staff', FUTURE_SHIFT: 'Shift not started', DECISION_DEADLINE: 'Decision deadline', DIFFERENT_SHIFT: 'Different shifts',
   ONE_OPEN_REQUEST: 'One open request', NO_OVERLAP: 'No overlapping shift', AVAILABLE: 'Staff availability', WEEKLY_HOURS: 'Weekly hour limit',
-  ZONE_COVERAGE: 'Zone coverage',
+  ZONE_COVERAGE: 'Zone coverage', SPECIALTY_COMPATIBLE: 'Matching specialties', SHIFT_LENGTH: 'Shift duration',
+  WORK_SHIFT_NO_OVERLAP: 'Shift schedule overlap', ZONE_REQUIRED: 'Zone assignment', DAILY_HOURS: 'Daily hour limit',
 };
+
+const storeDeadline = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Ho_Chi_Minh', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+});
+
+// Check messages contain both UTC instants and local work dates. Only instants need conversion.
+function checkMessage(message: string) {
+  return message.replace(/\b\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)?\b/g, value => {
+    if (value.length === 10) return longDayLabel(value);
+    const instant = new Date(/(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? value : value + 'Z');
+    return storeDeadline.format(instant);
+  });
+}
 
 const needsAssignment = (r: SwapRequest) => r.status === 'PENDING_MANAGER' && !r.target;
 const statusOf = (r: SwapRequest) => needsAssignment(r)
@@ -228,7 +242,7 @@ export function SwapRequestDetail() {
                   </div>
                   <div className={s.reviewStatus}>
                     <Badge tone={statusOf(r).tone}>{statusOf(r).label}</Badge>
-                    <div className={s.deadline}><span>Decide before</span><strong>{r.expiresAt ? dateTime(r.expiresAt) : '—'}</strong></div>
+                    <div className={s.deadline}><span>Decide before</span><strong>{r.expiresAt ? storeDeadline.format(new Date(r.expiresAt)) : '—'}</strong></div>
                   </div>
                 </div>
                 <div className={s.comparisonWrap}>
@@ -267,7 +281,7 @@ export function SwapRequestDetail() {
                   <ul className={s.ruleList}>
                     {/* Per-person rules (overlap, availability, hours) appear once for each Staff member. */}
                     {(showChecks ? r.checks : failing).map((c, i) => (
-                      <li key={`${c.code}-${i}`} className={c.passed ? s.pass : s.fail}><b>{CHECK_NAMES[c.code] ?? c.code}:</b> {c.message}</li>
+                      <li key={`${c.code}-${i}`} className={c.passed ? s.pass : s.fail}><b>{CHECK_NAMES[c.code] ?? c.code.toLowerCase().replaceAll('_', ' ')}:</b> {checkMessage(c.message)}</li>
                     ))}
                   </ul>
                 )}

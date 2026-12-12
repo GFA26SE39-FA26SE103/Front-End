@@ -567,6 +567,8 @@ describe('Manager console', () => {
       cancellationReason: null, viewerRole: 'MANAGER', canCancel: false, canRespond: false, canDecide: true, updatedAt: '2026-10-20T04:00:00Z',
       checks: [
         { code: 'NO_OVERLAP', passed: true, message: 'Both free at the new times.' },
+        { code: 'DAILY_HOURS', passed: true, message: 'Scheduled on 2026-12-18.' },
+        { code: 'DECISION_DEADLINE', passed: true, message: 'Decide by (2026-12-17T03:00:00.0000000+00:00).' },
         { code: 'WEEKLY_HOURS', passed: false, message: 'Minh Đức would work 50 h (limit 48 h).' },
       ],
     };
@@ -584,6 +586,10 @@ describe('Manager console', () => {
     expect(within(rows[2]).getAllByText(/Evening/)).toHaveLength(2);
     expect(screen.getByText(/Minh Đức would work 50 h/)).toBeInTheDocument();
     expect(screen.getByText('1 check needs attention')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'View checks' }));
+    expect(screen.getByText('Daily hour limit:')).toBeInTheDocument();
+    expect(screen.getByText(/Scheduled on Fri 18 Dec/)).toBeInTheDocument();
+    expect(screen.getByText(/Decide by .*Thu.*17 Dec.*10:00/)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Reject request' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Write a reason before rejecting');

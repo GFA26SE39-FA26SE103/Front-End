@@ -155,7 +155,7 @@ it('routes the camera event and missing staff incident policy to their own SLA t
   vi.mocked(listIncidentTypes).mockResolvedValue([type, staffType]);
   render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
 
-  expect(screen.getByRole('heading', { name: 'Type management' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Event, incident & task types' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Staff incident types', selected: true })).toBeInTheDocument();
   expect(await screen.findByRole('link', { name: 'Missing incident SLA for Other Operational Issue' })).toHaveAttribute('href', '/admin/sla-policies?scope=incident');
   expect(screen.queryByRole('button', { name: /Checkout Capacity Issue/ })).not.toBeInTheDocument();

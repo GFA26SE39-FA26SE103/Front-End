@@ -193,9 +193,9 @@ describe('SLA policy administration', () => {
     vi.mocked(saveTaskTypeSlaPolicy).mockResolvedValue({ taskTypeId: 'task-type-1', code: 'TT-11', name: 'Clean Affected Area', sourceCategory: 'Cleanliness Problems', policy: summary, issues: [] });
     page();
     fireEvent.click(await screen.findByRole('tab', { name: 'Task types' }));
-    expect(await screen.findByText('Eligible staff · Cleaner (SPC-03)')).toBeInTheDocument();
+    expect(await screen.findByText('Eligible staff · Cleaner')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Clean Affected Area' }));
-    expect(screen.getByLabelText('Specialty')).toHaveDisplayValue('Cleaner (SPC-03)');
+    expect(screen.getByLabelText('Specialty')).toHaveDisplayValue('Cleaner');
     fireEvent.click(screen.getByRole('button', { name: 'Create SLA policy' }));
     await waitFor(() => expect(saveTaskTypeSlaPolicy).toHaveBeenCalledWith('task-type-1', expect.objectContaining({ expectedVersion: null, priorityCode: 'HIGH' })));
   });
@@ -221,7 +221,7 @@ describe('SLA policy administration', () => {
     vi.mocked(listTaskTypes).mockResolvedValue([{ taskTypeId: 'task-type-1', code: 'TT-11', name: 'Clean Affected Area', description: null, status: 'ACTIVE', requiredSpecialtyId: 'cleaning' }]);
     page();
     fireEvent.click(await screen.findByRole('tab', { name: 'Task types' }));
-    expect(await screen.findByText('Eligible staff · Cleaner (SPC-03)')).toBeInTheDocument();
+    expect(await screen.findByText('Eligible staff · Cleaner')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Clean Affected Area' }));
     expect(screen.getByText(/Restart or redeploy the backend/)).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Eligible staff' })).not.toBeInTheDocument();
