@@ -12,6 +12,7 @@ export function FloorEditor({ storeId, floor, suggestedNumber, onClose, onSaved,
   const [name, setName] = useState(floor?.name ?? '');
   const [number, setNumber] = useState(String(floor?.floorNumber ?? suggestedNumber));
   const [pending, setPending] = useState<'save' | 'delete' | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const busy = pending !== null;
   const [error, setError] = useState('');
   const controller = useRef<AbortController | null>(null);
@@ -36,7 +37,7 @@ export function FloorEditor({ storeId, floor, suggestedNumber, onClose, onSaved,
     } finally { if (!abort.signal.aborted) setPending(null); }
   }
   async function remove() {
-    if (!floor || busy || !window.confirm(`Delete floor "${floor.name}"? This cannot be undone.`)) return;
+    if (!floor || busy) return;
     setPending('delete');
     setError('');
     const abort = new AbortController();
@@ -48,6 +49,14 @@ export function FloorEditor({ storeId, floor, suggestedNumber, onClose, onSaved,
       if (!abort.signal.aborted) setError(e instanceof Error ? e.message : 'Could not delete the floor.');
     } finally { if (!abort.signal.aborted) setPending(null); }
   }
+  if (floor && confirmDelete) return <Dialog title="Delete floor?" busy={busy} onClose={() => setConfirmDelete(false)}>
+    <p>Delete <strong>{floor.name}</strong>? This cannot be undone.</p>
+    {error && <p role="alert" className={s.error}>{error}</p>}
+    <div className={s.actions}>
+      <Button variant="secondary" data-autofocus disabled={busy} onClick={() => setConfirmDelete(false)}>Cancel</Button>
+      <Button variant="dangerGhost" disabled={busy} onClick={() => void remove()}>{busy ? 'Deleting…' : 'Delete floor'}</Button>
+    </div>
+  </Dialog>;
   return <Dialog title={floor ? 'Edit floor' : 'Create floor'} busy={busy} onClose={onClose}>
     <form className={s.form} noValidate onSubmit={event => void save(event)}>
       <fieldset disabled={busy}>
@@ -56,7 +65,7 @@ export function FloorEditor({ storeId, floor, suggestedNumber, onClose, onSaved,
       </fieldset>
       {error && <p className={s.error} role="alert">{error}</p>}
       <div className={s.actions}>
-        {floor && <Button className={s.delete} variant="dangerGhost" disabled={busy} onClick={() => void remove()}>
+        {floor && <Button className={s.delete} variant="dangerGhost" disabled={busy} onClick={() => { setError(''); setConfirmDelete(true); }}>
           {pending === 'delete' ? 'Deleting…' : 'Delete floor'}
         </Button>}
         <Button variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>

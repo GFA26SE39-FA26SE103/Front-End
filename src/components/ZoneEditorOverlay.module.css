@@ -147,6 +147,7 @@
   flex-wrap: wrap;
 }
 
+.editorActions button,
 .actions button,
 .closePolygon {
   min-height: 30px;
@@ -156,6 +157,7 @@
   background: var(--color-surface-2);
   color: var(--color-text);
 }
+.editorActions .delete,
 .actions .delete {
   border-color: var(--color-danger);
   color: var(--color-danger);
@@ -296,6 +298,7 @@
   margin-right: auto;
 }
 
+.editorActions .save,
 .actions .save {
   border-color: var(--color-primary);
   background: var(--color-primary);
@@ -340,3 +343,7 @@
 .zoneLayer .zone {
   pointer-events: none;
 }
+
+.editorActions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.editorActions .save { grid-column: 2; }
+.editorActions button:first-child:nth-last-child(3) { grid-column: 1 / -1; }

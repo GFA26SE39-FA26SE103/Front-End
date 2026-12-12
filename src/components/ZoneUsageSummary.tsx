@@ -30,7 +30,7 @@ export function ZoneUsageSummary({ zoneId }: { zoneId: string }) {
             <div className={s.monitoringUsage}>
               <p><strong>{monitoring.name}</strong> <span className={s.usageStatus}>{monitoring.status}</span></p>
               {monitoring.rules.length > 0 && <ul>
-                {monitoring.rules.map(rule => <li key={rule.ruleId}>{rule.name} · {rule.enabled ? 'Enabled' : 'Disabled'}</li>)}
+                {monitoring.rules.map(rule => <li key={rule.ruleId}>{rule.name} · {monitoring.status !== 'ACTIVE' ? 'Inactive' : rule.enabled ? 'Enabled' : 'Disabled'}</li>)}
               </ul>}
               <a className={s.usageLink} href={`/admin/ai-config?zoneId=${encodeURIComponent(zoneId)}`} target="_blank" rel="noopener noreferrer"
                 aria-label="View AI configuration (opens in a new tab)">View AI configuration</a>

@@ -10,7 +10,11 @@ import {
 } from '../../api/slaPolicies';
 import { AdminLayout } from '../../components/AdminLayout';
 import { Dialog } from '../../components/Dialog';
-import { Button, Card, CardHeader, Chip, SearchBox, Segmented, Select } from '../../components/ui';
+import { Pager } from '../../components/Pager';
+import { pageCount } from '../../components/paging';
+import { Button, Card, CardHeader, Chip, SearchBox, Segmented, Select, Toggle } from '../../components/ui';
+import { duration } from './slaFormat';
+import { SlaHistory } from './SlaHistory';
 import s from './SlaPolicies.module.css';
 
 /** L1: SLA timing (priority, response, resolution, offer timeout, warning %) and escalation routing for every SLA scope. */
@@ -23,6 +27,7 @@ const scopes: { id: Scope; label: string }[] = [
   { id: 'TASK', label: 'Task types' },
   { id: 'INCIDENT', label: 'Incident types' },
 ];
+const PAGE_SIZE = 10;
 const roles: EscalationRole[] = ['OPERATOR', 'MANAGER'];
 const emptyDraft: Draft = { isEnabled: true, priorityCode: 'HIGH', responseTargetSec: '120', resolutionTargetSec: '1200', offerTimeoutSec: '60', warningPercent: '80' };
 const issueLabels: Record<string, string> = {
@@ -33,7 +38,6 @@ const toDraft = (policy: SlaPolicySummary | null): Draft => policy ? {
   isEnabled: policy.isEnabled, priorityCode: policy.priorityCode, responseTargetSec: String(policy.responseTargetSec),
   resolutionTargetSec: String(policy.resolutionTargetSec), offerTimeoutSec: String(policy.offerTimeoutSec), warningPercent: String(policy.warningPercent),
 } : emptyDraft;
-const duration = (seconds: number) => seconds % 3600 === 0 ? `${seconds / 3600} h` : seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} s`;
 function problem(reason: unknown) {
   if (reason instanceof ApiError) {
     if (reason.code === 'SLA_POLICY_VERSION_CONFLICT') return 'This policy changed elsewhere. It was reloaded; review it and save again.';
@@ -106,6 +110,8 @@ export default function SlaPolicies() {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('ALL');
   const [priority, setPriority] = useState<SlaPriority | 'ALL'>('ALL');
+  const [chosenPage, setChosenPage] = useState(1);
+  const [historyOf, setHistoryOf] = useState<string>();
   const reload = useCallback(async (signal?: AbortSignal) => {
     const next = await loadRows(signal);
     if (!signal?.aborted) setRows(next);
@@ -119,12 +125,14 @@ export default function SlaPolicies() {
   }, []);
   const catalogue = rows?.[scope] ?? [];
   const search = query.trim().toLowerCase();
-  const visible = catalogue.filter(row => (!search || `${row.code} ${row.name}`.toLowerCase().includes(search))
+  const visible = catalogue.filter(row => (!search || row.name.toLowerCase().includes(search))
     && (priority === 'ALL' || row.policy?.priorityCode === priority)
     && (status === 'ALL' || (status === 'ACTIVE' ? row.issues.length === 0
       : status === 'DISABLED' ? row.issues.includes('POLICY_DISABLED')
         : status === 'MISSING' ? row.issues.includes('POLICY_MISSING') : row.issues.some(issue => issue !== 'POLICY_DISABLED'))));
+  const currentPage = Math.min(chosenPage, pageCount(visible.length, PAGE_SIZE));
   const chosen = catalogue.find(row => row.id === selected);
+  const history = catalogue.find(row => row.id === historyOf);
   const scopeLabel = scopes.find(item => item.id === scope)?.label ?? '';
 
   function choose(row: Row) { setSelected(row.id); setDraft(toDraft(row.policy)); setError(''); setNotice(''); }
@@ -133,7 +141,7 @@ export default function SlaPolicies() {
       current.set('scope', next.toLowerCase());
       return current;
     }, { replace: true });
-    setSelected(undefined); setError(''); setNotice(''); setQuery(''); setStatus('ALL'); setPriority('ALL');
+    setSelected(undefined); setError(''); setNotice(''); setQuery(''); setStatus('ALL'); setPriority('ALL'); setChosenPage(1);
   }
 
   async function submit() {
@@ -163,10 +171,10 @@ export default function SlaPolicies() {
           <div className={s.toolbar}>
             <Segmented value={scope} options={scopes.map(item => ({ value: item.id, label: item.label }))} onChange={switchScope} />
             <div className={s.filters}>
-              <SearchBox value={query} onChange={value => setQuery(value.slice(0,160))} placeholder="Search code or name" width={210} height={36} />
-              <Select value={priority} onChange={setPriority} ariaLabel="Filter by priority" height={36}
+              <SearchBox value={query} onChange={value => { setQuery(value.slice(0,160)); setChosenPage(1); }} placeholder="Search type" width={210} height={36} />
+              <Select value={priority} onChange={value => { setPriority(value); setChosenPage(1); }} ariaLabel="Filter by priority" height={36}
                 options={[{ value: 'ALL', label: 'All priorities' }, ...slaPriorities.map(value => ({ value, label: value }))]} />
-              <Select value={status} onChange={setStatus} ariaLabel="Filter by policy status" height={36}
+              <Select value={status} onChange={value => { setStatus(value); setChosenPage(1); }} ariaLabel="Filter by policy status" height={36}
                 options={[{ value: 'ALL', label: 'All statuses' }, { value: 'ACTIVE', label: 'Active' }, { value: 'DISABLED', label: 'Disabled' },
                   { value: 'MISSING', label: 'Not configured' }, { value: 'ATTENTION', label: 'Needs attention' }]} />
             </div>
@@ -177,19 +185,22 @@ export default function SlaPolicies() {
           {!rows && !error && <p className={s.muted} role="status">Loading SLA policies…</p>}
           {rows && <div className={s.tableWrap}><table className={s.table} aria-label={`${scopeLabel} SLA policies`}>
             <thead><tr><th scope="col">Type</th><th scope="col">Priority</th><th scope="col">Response time</th><th scope="col">Resolution time</th><th scope="col">Status</th><th scope="col" className={s.actions}>Actions</th></tr></thead>
-            <tbody>{visible.map(row => <tr key={row.id}>
+            <tbody>{visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(row => <tr key={row.id}>
               <td><button type="button" className={s.link} onClick={() => choose(row)}>{row.name}</button>
                 {row.specialty && <small className={s.muted}>Eligible staff · {row.specialty}</small>}
               </td>
               <td>{row.policy ? <Chip tone={row.policy.priorityCode === 'CRITICAL' ? 'danger' : row.policy.priorityCode === 'HIGH' ? 'warning' : 'neutral'}>{row.policy.priorityCode}</Chip> : '—'}</td>
               <td>{row.policy ? duration(row.policy.responseTargetSec) : '—'}</td><td>{row.policy ? duration(row.policy.resolutionTargetSec) : '—'}</td>
-              <td>{row.issues.length === 0 ? <Chip tone="success">Active v{row.policy?.version}</Chip> : row.issues.map(issue => <Chip key={issue} tone={issue === 'POLICY_DISABLED' ? 'neutral' : 'warning'}>{issueLabels[issue] ?? issue}</Chip>)}</td>
+              <td>{row.issues.length === 0 ? <Chip tone="success">Active</Chip> : row.issues.map(issue => <Chip key={issue} tone={issue === 'POLICY_DISABLED' ? 'neutral' : 'warning'}>{issueLabels[issue] ?? issue}</Chip>)}</td>
               <td className={s.actions}><Button variant="secondary" onClick={() => choose(row)} aria-label={`${row.policy ? 'Edit' : 'Configure'} ${row.name} SLA policy`}>
-                {row.policy ? 'Edit' : 'Configure'}</Button></td>
+                {row.policy ? 'Edit' : 'Configure'}</Button>
+                {row.policy && <Button variant="secondary" onClick={() => setHistoryOf(row.id)} aria-label={`Version history of ${row.name} SLA policy`}>History</Button>}</td>
             </tr>)}</tbody>
           </table></div>}
           {rows && visible.length === 0 && <p className={s.empty}>{catalogue.length ? 'No policies match your search or filters.' : 'Nothing to configure in this catalogue.'}</p>}
+          {rows && <Pager label="SLA policy" page={currentPage} pageSize={PAGE_SIZE} total={visible.length} onChange={setChosenPage} />}
         </Card>
+        {history?.policy && <SlaHistory name={history.name} policy={history.policy} onClose={() => setHistoryOf(undefined)} />}
         {chosen && <Dialog title={chosen.policy ? 'Edit SLA policy' : 'Configure SLA policy'} busy={busy} className={s.drawer}
           onClose={() => { setSelected(undefined); setError(''); setNotice(''); }}>
           <CardHeader title={chosen.name} subtitle={chosen.policy ? `Policy v${chosen.policy.version}` : 'No policy yet'} />
@@ -198,7 +209,9 @@ export default function SlaPolicies() {
           <fieldset className={s.form} disabled={busy}>
             <label>Priority<select data-autofocus value={draft.priorityCode} onChange={event => setDraft(d => ({ ...d, priorityCode: event.target.value as SlaPriority }))}>
               {slaPriorities.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-            <label className={s.check}><input type="checkbox" checked={draft.isEnabled} onChange={event => setDraft(d => ({ ...d, isEnabled: event.target.checked }))} />Policy enabled</label>
+            <div className={s.toggleRow}><span>Policy</span>
+              <Toggle on={draft.isEnabled} label="Policy enabled" disabled={busy} onChange={isEnabled => setDraft(d => ({ ...d, isEnabled }))} />
+              <span>{draft.isEnabled ? 'Enabled' : 'Disabled'}</span></div>
             {([['responseTargetSec', 'Response target (seconds)'], ['resolutionTargetSec', 'Resolution target (seconds)'], ['offerTimeoutSec', 'Offer timeout per dispatch ring (seconds)'], ['warningPercent', 'Warning at (% of the SLA window)']] as const)
               .map(([key, label]) => <label key={key}>{label}<input type="number" min="1" value={draft[key]} onChange={event => setDraft(d => ({ ...d, [key]: event.target.value }))} /></label>)}
             <Button disabled={busy} onClick={() => void submit()}>{busy ? 'Saving…' : chosen.policy ? `Save as v${chosen.policy.version + 1}` : 'Create SLA policy'}</Button>
@@ -230,7 +243,6 @@ function SpecialtyEditor({ rule, specialties, onSaved }: { rule: TaskTypeSpecial
   }
   return <section className={s.escalation} aria-label="Eligible staff">
     <h3>Eligible staff</h3>
-    {rule.usesDefault && <p className={s.muted}>Using the catalogue default.</p>}
     {error && <p className={s.error} role="alert">{error}</p>}
     <fieldset className={s.form} disabled={busy}>
       <label className={s.check}><input type="checkbox" checked={any} onChange={event => setAny(event.target.checked)} />Any specialty</label>
@@ -273,7 +285,6 @@ function EscalationEditor({ policyId, onSaved }: { policyId: string; onSaved: ()
     {!escalation && !error && <p className={s.muted} role="status">Loading escalation…</p>}
     {error && <p className={s.error} role="alert">{error}</p>}
     {escalation && <fieldset className={s.form} disabled={busy}>
-      {escalation.usesDefault && <p className={s.muted}>Using the default: warning → Operator, breach → Operator + Manager.</p>}
       {([['Warning milestone', warning, setWarning], ['SLA breach', breach, setBreach]] as const).map(([label, list, set]) => <div key={label} className={s.roles}>
         <span>{label}</span>
         {roles.map(role => <label key={role} className={s.check}><input type="checkbox" aria-label={`${label} ${role}`} checked={list.includes(role)} onChange={() => set(toggle(list, role))} />{role === 'OPERATOR' ? 'Operator' : 'Manager'}</label>)}

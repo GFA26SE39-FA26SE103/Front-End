@@ -79,7 +79,7 @@ describe('ZoneEditorOverlay', () => {
     const area = screen.getByLabelText('Zone area (m²)');
     await user.type(area, '0');
     await user.click(screen.getByRole('button', { name: 'Save zone' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter a zone area');
+    expect(screen.getByRole('alert')).toHaveTextContent('Zone area must be greater than zero.');
     expect(onSave).not.toHaveBeenCalled();
     await user.clear(area);
     await user.type(area, '5,25');

@@ -114,12 +114,12 @@ describe('OperatorFloorMap', () => {
     renderPage();
 
     expect(await screen.findByRole('img', { name: 'Floor plan' })).toHaveAttribute('src', 'blob:test');
-    const cards = await screen.findAllByRole('button', { name: /cameras online/ });
+    const cards = await screen.findAllByRole('button', { name: /camera online/ });
     expect(cards).toHaveLength(3);
-    expect(within(cards[0]).getByText('Cameras online')).toBeInTheDocument();
-    expect(within(cards[0]).getByText(/1\/1 cameras online/)).toBeInTheDocument();
-    expect(within(cards[1]).getByText('No cameras online')).toBeInTheDocument();
-    expect(within(cards[2]).getByText('No camera mapped')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Camera status legend' })).toBeVisible();
+    expect(within(cards[0]).getByText(/1 camera online/)).toBeInTheDocument();
+    expect(within(cards[1]).getByText('No camera online')).toBeInTheDocument();
+    expect(within(cards[2]).getByText('No camera online')).toBeInTheDocument();
   });
 
   it('opens a camera popup with its zones and navigates to the live view', async () => {
@@ -175,7 +175,7 @@ describe('OperatorFloorMap', () => {
     renderPage();
 
     expect(await screen.findByRole('button', { name: 'Open CAM-01 live' })).toHaveTextContent('Checkout');
-    expect(screen.getByRole('button', { name: /Checkout.*Cameras online/ })).toHaveTextContent('1/1 cameras online');
+    expect(screen.getByRole('button', { name: /Checkout.*camera online/ })).toHaveTextContent('1 camera online');
   });
 
   it('keeps the Admin sidebar and uses Admin live camera routes', async () => {
@@ -196,7 +196,7 @@ describe('OperatorFloorMap', () => {
     expect(screen.getByRole('link', { name: 'Floor map' })).toHaveAttribute('href', '/manager/floor-map');
     expect(screen.queryByRole('region', { name: 'Live cameras' })).not.toBeInTheDocument();
 
-    const checkout = await screen.findByRole('button', { name: /Checkout.*Cameras online/ });
+    const checkout = await screen.findByRole('button', { name: /Checkout.*camera online/ });
     await user.click(checkout);
     const cameras = screen.getByRole('region', { name: 'Cameras in selected zone' });
     expect(within(cameras).getByText('CAM-01')).toBeInTheDocument();

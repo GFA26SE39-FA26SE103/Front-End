@@ -15,7 +15,7 @@ export const dashboardFixture = (): SetupOverview => ({
     { code: 'test-enable', name: 'Test & enable', completed: 1, total: 1, description: 'Preview completion is not recorded.' },
     { code: 'mapping-roi', name: 'Camera mapping & ROI', completed: 1, total: 2, description: 'Saved valid ROI.' },
     { code: 'rules', name: 'Incident rules', completed: 1, total: 2, description: 'Saved rules.' },
-    { code: 'activation', name: 'Configuration activation', completed: 1, total: 2, description: 'Active configurations.' },
+    { code: 'activation', name: 'Monitoring rules active', completed: 1, total: 2, description: 'Active configurations.' },
   ],
   floors: [
     { floorId: 'floor-1', floorNumber: 1, name: 'Ground floor', hasMap: true, zones: [{ zoneId: 'zone-1', code: 'QUEUE', name: 'Checkout queue', status: 'ACTIVE', configuration: { configId: 'config', name: 'Queue monitoring', status: 'ACTIVE', ruleCount: 1, enabledRuleCount: 1 }, setupReady: true, canActivate: false, cameras: [{ cameraId: 'camera-1', code: 'CAM-01', name: 'Queue camera', status: 'ACTIVE', mappingStatus: 'ACTIVE', roiPolygon: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }], sourceType: 'LIVE', protocol: 'HTTP', isEnabled: true, lastTestResult: 'SUCCESS', lastTestedAt: '2026-10-03T09:00:00Z', ready: true, issues: [] }], issues: [], warnings: ['MF-02 processing is separate.'] }] },
@@ -43,10 +43,10 @@ describe('MF-01 setup dashboard', () => {
 
   it('loads a read-only setup summary without duplicating runtime camera health', async () => {
     show(); await screen.findByText('Checkout queue');
-    expect(within(screen.getByRole('region', { name: 'Configuration activation' })).getByText('1 / 2')).toBeInTheDocument();
-    expect(within(screen.getByRole('table', { name: 'Zone configurations' })).getByText('ACTIVE')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Monitoring rules active' })).getByText('1 / 2')).toBeInTheDocument();
+    expect(within(screen.getByRole('table', { name: 'Zone monitoring configurations' })).getByText('ACTIVE')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View configuration' })).toHaveAttribute('href', '/admin/ai-config?zoneId=zone-1');
-    expect(screen.getAllByRole('link', { name: 'Layout & ROI' })[0]).toHaveAttribute('href', '/admin/store-layout?floorId=floor-1&cameraId=camera-1');
+    expect(screen.getAllByRole('link', { name: 'Configure zone layout' })[0]).toHaveAttribute('href', '/admin/store-layout?floorId=floor-1&zoneId=zone-1');
     expect(screen.queryByRole('table', { name: 'Camera connectivity' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Unresolved camera health alerts' })).not.toBeInTheDocument();
     expect(calls).toEqual([{ path: '/api/setup/overview', method: 'GET', bearer: 'Bearer admin-token' }]);

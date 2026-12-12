@@ -16,7 +16,7 @@ export type AuthSession = {
   user: AuthUser;
 };
 
-const SESSION_KEY = 'shepherd.auth.session';
+export const SESSION_KEY = 'shepherd.auth.session';
 
 export function hasStoredSession(): boolean {
   return sessionStorage.getItem(SESSION_KEY) !== null || localStorage.getItem(SESSION_KEY) !== null;
@@ -51,6 +51,16 @@ export function updateSessionUser(user: AuthUser): void {
   if (JSON.stringify(session.user) === JSON.stringify(user)) return;
   const storage = sessionStorage.getItem(SESSION_KEY) ? sessionStorage : localStorage;
   storage.setItem(SESSION_KEY, JSON.stringify({ ...session, user }));
+}
+
+export function applyRenewal(previousToken: string, renewed: AuthSession, activityDelayMs: number): void {
+  const current = loadSession();
+  if (!current || current.accessToken !== previousToken || renewed.user.userId !== current.user.userId) return;
+  // A batched request must not extend idle time past the user's last interaction.
+  const expiry = Date.parse(renewed.expiresAt) - activityDelayMs;
+  if (!renewed.accessToken || !Number.isFinite(expiry) || expiry <= Date.parse(current.expiresAt)) return;
+  const storage = sessionStorage.getItem(SESSION_KEY) ? sessionStorage : localStorage;
+  storage.setItem(SESSION_KEY, JSON.stringify({ ...renewed, expiresAt: new Date(expiry).toISOString() }));
 }
 
 export function clearSession(): void {

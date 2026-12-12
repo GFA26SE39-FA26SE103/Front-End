@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { mockNativeDialogs } from '../test/dialog';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -45,6 +46,7 @@ const previewRect = {
 };
 
 describe('CameraCoverageEditor', () => {
+  mockNativeDialogs();
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getMonitoring).mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'No monitoring configuration.'));
@@ -140,7 +142,6 @@ describe('CameraCoverageEditor', () => {
 
   it('asks before discarding a dirty polygon when switching mode or closing', async () => {
     const user = userEvent.setup(); const close = vi.fn();
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     render(<CameraCoverageEditor camera={camera} zones={zones} onClose={close} />);
     await screen.findByRole('img', { name: 'Camera preview for CAM-01' });
     await user.selectOptions(screen.getByLabelText('Target zone'), 'zone-frozen');
@@ -149,11 +150,11 @@ describe('CameraCoverageEditor', () => {
     vi.spyOn(layer, 'getBoundingClientRect').mockReturnValue(previewRect);
     fireEvent.click(layer, { clientX: 180, clientY: 90 });
     await user.click(screen.getByRole('button', { name: 'Checkout counter ROI' }));
-    expect(confirm).toHaveBeenCalled();
+    await user.click(await screen.findByRole('button', { name: 'Keep editing' }));
     expect(screen.getByRole('button', { name: 'Zone monitoring ROI' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: 'Back to floor plan' })); expect(close).not.toHaveBeenCalled();
-    confirm.mockReturnValue(true);
-    await user.click(screen.getByRole('button', { name: 'Back to floor plan' })); expect(close).toHaveBeenCalledOnce();
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
   });
 
   it('does not offer zones on another floor in the shared editor', async () => {
@@ -167,13 +168,13 @@ describe('CameraCoverageEditor', () => {
       cameraZoneId: 'mapping-1', cameraId: 'camera-1', zoneId: 'zone-frozen', status: 'ACTIVE',
       roiPolygon: [{ x: .2, y: .2 }, { x: .8, y: .2 }, { x: .7, y: .8 }],
     }]);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const user = userEvent.setup(); render(<CameraCoverageEditor camera={camera} zones={zones} onClose={vi.fn()} />);
     const edit = await screen.findByRole('button', { name: 'Edit ROI for Frozen aisle' }); await user.click(edit);
     fireEvent.keyDown(screen.getByRole('button', { name: 'Resize ROI point 1' }), { key: 'ArrowRight' });
     expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled();
     await user.click(edit);
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled());
     expect(screen.getByRole('button', { name: 'Resize ROI point 1' })).toHaveStyle({ left: '20%' });
   });
 });

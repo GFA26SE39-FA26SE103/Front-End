@@ -3,11 +3,13 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { getCurrentUser } from '../api/auth';
 import { ApiError } from '../api/client';
 import { Button } from '../components/ui';
-import { clearSession, hasStoredSession, loadSession, updateSessionUser, type AuthUser } from './session';
+import { clearSession, hasStoredSession, loadSession, SESSION_KEY, updateSessionUser, type AuthUser } from './session';
+import { useSessionActivity } from './useSessionActivity';
 import type { AppRole } from './roles';
 import s from '../pages/RoleWorkspace.module.css';
 
 export function ProtectedRoute({ allowedRoles }: { allowedRoles?: readonly AppRole[] }) {
+  useSessionActivity();
   const location = useLocation();
   // Capture before loadSession clears an expired/invalid saved session.
   const [hadSession] = useState(hasStoredSession);
@@ -25,18 +27,23 @@ export function ProtectedRoute({ allowedRoles }: { allowedRoles?: readonly AppRo
       clearSession();
       setExpired(true);
     };
-    const storageChanged = () => {
+    const storageChanged = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== SESSION_KEY) return;
+      const latest = loadSession();
+      if (latest?.user.userId === session.user.userId && latest.user.role === session.user.role) return;
       setVerified(null);
       setFailure(null);
       setAttempt((value) => value + 1);
     };
     window.addEventListener('auth:expired', expire);
     window.addEventListener('storage', storageChanged);
-    const expiry = Date.parse(session.expiresAt);
-    const timer = window.setTimeout(() => {
-      if (expiry <= Date.now()) expire();
-      else setAttempt((value) => value + 1);
-    }, Math.min(expiry - Date.now(), 2_147_483_647));
+    let timer: number;
+    function checkExpiry() {
+      const latest = loadSession();
+      if (!latest) { expire(); return; }
+      timer = window.setTimeout(checkExpiry, Math.min(Date.parse(latest.expiresAt) - Date.now(), 2_147_483_647));
+    }
+    checkExpiry();
     void getCurrentUser(controller.signal).then((user) => {
       if (controller.signal.aborted) return;
       if (user.status !== 'ACTIVE') {
@@ -47,7 +54,11 @@ export function ProtectedRoute({ allowedRoles }: { allowedRoles?: readonly AppRo
       setVerified({ key, user });
     }).catch((reason: unknown) => {
       if (controller.signal.aborted) return;
-      if (reason instanceof ApiError && reason.status === 401) expire();
+      if (reason instanceof ApiError && reason.status === 401) {
+        const latest = loadSession();
+        if (!latest || latest.accessToken === session.accessToken) expire();
+        else setAttempt(value => value + 1);
+      }
       else setFailure({ key, message: 'Could not verify your access. Check your connection and try again.' });
     });
     return () => {

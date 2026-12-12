@@ -121,7 +121,7 @@ export function FloorPlanView({
   );
 }
 
-function CameraGlyph() {
+export function CameraGlyph() {
   return (
     <svg width="14" height="14" viewBox="0 0 18 18" fill="none" aria-hidden="true">
       <path d="M2.25 6a1.5 1.5 0 0 1 1.5-1.5h1.5L6.375 3h5.25l1.125 1.5h1.5a1.5 1.5 0 0 1 1.5 1.5v6.75a1.5 1.5 0 0 1-1.5 1.5H3.75a1.5 1.5 0 0 1-1.5-1.5V6Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />

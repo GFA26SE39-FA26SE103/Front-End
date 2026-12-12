@@ -313,6 +313,38 @@ describe('Cameras registration', () => {
     expect(screen.getByRole('row', { name: /CAM-OFFLINE/i })).toBeInTheDocument();
   });
 
+  it('pages ten cameras at a time with inactive ones last, and searches by name or code only', async () => {
+    const zoneId = '40000000-0000-0000-0000-000000000001';
+    const records = Array.from({ length: 12 }, (_, i) => ({ cameraId: `cam-${i + 1}`, floorId, code: `CODE-${i + 1}`, name: `Camera ${String(i + 1).padStart(2, '0')}`,
+      manufacturer: null, model: null, serialNumber: null, installedAt: null, warrantyExpiresAt: null, status: i === 0 ? 'INACTIVE' : 'ACTIVE', healthStatus: 'UNKNOWN', lastSeenAt: null }));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+      const path = new URL(String(input)).pathname;
+      if (path === '/api/supermarkets') return json([{ supermarketId: storeId }]);
+      if (path === `/api/supermarkets/${storeId}/floors`) return json([{ floorId, floorNumber: 1, name: 'Ground floor' }]);
+      if (path === `/api/floors/${floorId}/cameras`) return json(records);
+      if (path === `/api/floors/${floorId}/zones`) return json([{ zoneId, floorId, code: 'D1-SNACKS', name: 'Snack Aisle' }]);
+      if (path === '/api/cameras/cam-2/zones') return json([{ cameraZoneId: 'm', cameraId: 'cam-2', zoneId, roiPolygon: [], status: 'ACTIVE' }]);
+      if (path.endsWith('/zones')) return json([]);
+      return json({}, 500);
+    });
+    const user = userEvent.setup();
+    render(<MemoryRouter><Cameras /></MemoryRouter>);
+    const first = await screen.findByRole('row', { name: /Camera 02/ });
+    expect(first).toHaveTextContent('F1 · Snack Aisle');
+    expect(first).not.toHaveTextContent('D1-SNACKS');
+    expect(screen.getByText('1–10 of 12')).toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /Camera 01/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getAllByRole('row').slice(1).map(row => row.textContent)).toEqual([expect.stringContaining('Camera 12'), expect.stringContaining('Camera 01')]);
+    expect(screen.queryByText(/Configure camera coverage|Configure monitoring/)).not.toBeInTheDocument();
+
+    await user.type(screen.getByRole('textbox', { name: 'Search name or code' }), 'snack');
+    expect(screen.getByText(/No camera matches/)).toBeInTheDocument();
+    await user.clear(screen.getByRole('textbox', { name: 'Search name or code' }));
+    await user.type(screen.getByRole('textbox', { name: 'Search name or code' }), 'code-12');
+    expect(screen.getByRole('row', { name: /Camera 12/ })).toBeInTheDocument();
+  });
+
   it('edits camera metadata and deactivates it without deleting its record', async () => {
     const patches: Record<string, unknown>[] = [];
     const original = {

@@ -7,6 +7,7 @@ import {
 } from '../../api/slaPolicies';
 import { listIncidentTypes } from '../../api/monitoring';
 import { listStaffSpecialties } from '../../api/accounts';
+import { listAuditLogs, type AuditLogEntry } from '../../api/auditLogs';
 import { listTaskTypes, listTaskTypeSpecialtyRules, saveTaskTypeSpecialtyRule } from '../../api/taskTypes';
 import { saveSession } from '../../auth/session';
 import SlaPolicies from './SlaPolicies';
@@ -15,6 +16,7 @@ vi.mock('../../api/slaPolicies', () => ({
   slaPriorities: ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'], listOperationalEventSlaPolicies: vi.fn(), saveOperationalEventSlaPolicy: vi.fn(),
   listTaskTypeSlaPolicies: vi.fn(), saveTaskTypeSlaPolicy: vi.fn(), listSlaPolicies: vi.fn(), saveSlaPolicy: vi.fn(), getSlaEscalation: vi.fn(), saveSlaEscalation: vi.fn(),
 }));
+vi.mock('../../api/auditLogs', () => ({ listAuditLogs: vi.fn() }));
 vi.mock('../../api/monitoring', () => ({ listIncidentTypes: vi.fn() }));
 vi.mock('../../api/accounts', () => ({ listStaffSpecialties: vi.fn() }));
 vi.mock('../../api/taskTypes', () => ({ listTaskTypes: vi.fn(), listTaskTypeSpecialtyRules: vi.fn(), saveTaskTypeSpecialtyRule: vi.fn() }));
@@ -65,21 +67,76 @@ describe('SLA policy administration', () => {
     expect(screen.queryByText('Select a type to create or edit its SLA policy.')).not.toBeInTheDocument();
   });
 
-  it('filters policies by code, priority and status without saving anything', async () => {
+  it('filters policies by type, priority and status without saving anything', async () => {
     page();
     await screen.findByRole('table');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Search code or name' }), { target: { value: 'CONGESTION' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search type' }), { target: { value: 'crowd' } });
     expect(screen.queryByRole('button', { name: 'Long Queue' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Overcrowding' })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Filter by policy status'), { target: { value: 'MISSING' } });
     expect(screen.getByText('No policies match your search or filters.')).toBeInTheDocument();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Search code or name' }), { target: { value: '' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search type' }), { target: { value: '' } });
     expect(screen.getByRole('button', { name: 'Long Queue' })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Filter by policy status'), { target: { value: 'ALL' } });
     fireEvent.change(screen.getByLabelText('Filter by priority'), { target: { value: 'HIGH' } });
     expect(screen.getByRole('button', { name: 'Overcrowding' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Long Queue' })).not.toBeInTheDocument();
     expect(saveOperationalEventSlaPolicy).not.toHaveBeenCalled();
+  });
+
+  it('shows ten policies per page and returns to the first page when filtering', async () => {
+    vi.mocked(listOperationalEventSlaPolicies).mockResolvedValue(Array.from({ length: 12 }, (_, i) => ({ ...crowd, eventTypeId: `event-${i}`, name: `Type ${String(i + 1).padStart(2, '0')}` })));
+    page();
+    const table = await screen.findByRole('table');
+    expect(within(table).getAllByRole('row')).toHaveLength(11);
+    expect(within(table).getAllByText('Active')).toHaveLength(10);
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('11–12 of 12')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Type 12' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search type' }), { target: { value: 'Type 01' } });
+    expect(screen.getByRole('button', { name: 'Type 01' })).toBeInTheDocument();
+    expect(screen.getByText('1–1 of 1')).toBeInTheDocument();
+  });
+
+  it('turns a policy off with the switch and saves it as disabled', async () => {
+    vi.mocked(saveOperationalEventSlaPolicy).mockResolvedValue({ ...crowd, policy: { ...summary, version: 4, isEnabled: false }, issues: ['POLICY_DISABLED'] });
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Overcrowding SLA policy' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Policy enabled' }));
+    expect(screen.getByRole('switch', { name: 'Policy enabled' })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Save as v4' }));
+    await waitFor(() => expect(saveOperationalEventSlaPolicy).toHaveBeenCalledWith('event-2', expect.objectContaining({ expectedVersion: 3, isEnabled: false })));
+  });
+
+  it('lists saved versions newest first, including the values before the first recorded change', async () => {
+    const values = { isEnabled: true, priorityCode: 'HIGH', responseTargetSec: 120, resolutionTargetSec: 1800, offerTimeoutSec: 60, warningPercent: 80 };
+    const entry = (auditLogId: string, action: string, before: object, after: object): AuditLogEntry => ({ auditLogId, action, createdAt: '2026-12-12T03:00:00Z', userId: 'admin',
+      userName: 'Store Admin', userEmail: null, userRole: 'ADMIN', entityType: 'SLAPolicy', entityId: 'policy-1', reason: null, resultStatus: 'SUCCESS', ipAddress: null,
+      oldValuesJson: JSON.stringify(before), newValuesJson: JSON.stringify(after) });
+    vi.mocked(listAuditLogs).mockResolvedValue({ totalCount: 2, page: 1, pageSize: 100, generatedAt: '', timeZone: '', items: [
+      entry('b', 'UPDATE_SLA_ESCALATION', { ...values, version: 2 }, { ...values, version: 3, warningRoles: ['MANAGER'], breachRoles: ['OPERATOR', 'MANAGER'] }),
+      entry('a', 'UPDATE_SLA_POLICY', { ...values, version: 1, responseTargetSec: 300 }, { ...values, version: 2 }),
+    ] });
+    page();
+    expect(screen.queryByRole('button', { name: 'Version history of Long Queue SLA policy' })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Version history of Overcrowding SLA policy' }));
+    const table = await screen.findByRole('table', { name: 'Overcrowding version history' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows.map(row => within(row).getByText(/^v\d$/).textContent)).toEqual(['v3', 'v2', 'v1']);
+    expect(rows[0]).toHaveTextContent('Current');
+    expect(rows[0]).toHaveTextContent('Escalation: warning → Manager, breach → Operator + Manager');
+    expect(within(rows[1]).getByTitle('Was 5 min')).toHaveTextContent('2 min');
+    expect(rows[2]).toHaveTextContent('5 min');
+    expect(listAuditLogs).toHaveBeenCalledWith(expect.objectContaining({ entityType: 'SLAPolicy', entityId: 'policy-1' }), expect.any(AbortSignal));
+  });
+
+  it('shows the current version when earlier ones were never recorded', async () => {
+    vi.mocked(listAuditLogs).mockResolvedValue({ totalCount: 0, page: 1, pageSize: 100, generatedAt: '', timeZone: '', items: [] });
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Version history of Overcrowding SLA policy' }));
+    expect(await screen.findByText('Current version. Earlier versions were not recorded.')).toBeInTheDocument();
+    expect(screen.getByText('v3')).toBeInTheDocument();
   });
 
   it('opens and dismisses the side-panel editor without saving and restores focus', async () => {
@@ -122,8 +179,8 @@ describe('SLA policy administration', () => {
     page();
     fireEvent.click(await screen.findByRole('button', { name: 'Overcrowding' }));
     expect(screen.getByRole('button', { name: 'Save as v4' })).toBeInTheDocument();
-    expect(await screen.findByText(/Using the default/)).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText('Warning milestone OPERATOR'));
+    fireEvent.click(await screen.findByLabelText('Warning milestone OPERATOR'));
+    expect(screen.queryByText(/Using the default/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save escalation' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Choose at least one role');
     fireEvent.click(screen.getByLabelText('Warning milestone MANAGER'));

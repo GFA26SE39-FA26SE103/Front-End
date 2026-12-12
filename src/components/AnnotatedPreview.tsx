@@ -268,8 +268,8 @@ export function AnnotatedPreview({ cameraId, enabled, pollInterval = 0, zoneId, 
         />
       )}
       {enabled && imageUrl && frameSize && regions.length > 0 && <PreviewRegions regions={regions} {...frameSize} />}
-      {visibleState !== 'live' && visibleState !== 'completed' && <div className={s.state}>{stateLabel(visibleState, errorCode)}</div>}
-      {visibleState === 'live' && <span className={s.badge}>YOLO · BYTETRACK · LIVE{annotationContext ? ' · ' + annotationContext : ''}</span>}
+      {visibleState !== 'live' && visibleState !== 'completed' && visibleState !== 'starting' && <div className={s.state}>{stateLabel(visibleState, errorCode)}</div>}
+      {visibleState === 'live' && <span className={s.badge}>Live{annotationContext ? ' · ' + annotationContext : ''}</span>}
       {visibleState === 'completed' && <span className={s.badge}>Video completed · {replayHint}{annotationContext ? ' · ' + annotationContext : ''}</span>}
     </div>
     {enabled && imageUrl && zoneId && purpose === 'MONITORING' && <p className={s.sharedNote}>
@@ -289,7 +289,6 @@ function statusView(state: AiPreviewState): ViewState {
 
 function stateLabel(state: ViewState, errorCode: string | null): string {
   if (state === 'idle') return 'AI preview is stopped';
-  if (state === 'starting') return 'Starting YOLO + ByteTrack…';
   if (state === 'waiting') return 'Waiting for first tracked frame…';
   if (state === 'reconnecting') return 'Camera disconnected · reconnecting…';
   if (state === 'unauthorized') return 'Session expired';
