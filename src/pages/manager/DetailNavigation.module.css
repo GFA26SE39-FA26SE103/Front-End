@@ -1,0 +1,10 @@
+a.action[class], a.back[class] {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 32px;
+  padding: 6px 12px; border: 1px solid var(--color-border); border-radius: 8px;
+  background: var(--color-surface); color: var(--color-text); font-weight: 600;
+  font-size: 13px; text-decoration: none; line-height: 1.4;
+}
+a.action[class] { white-space: nowrap; }
+a.back[class] { margin-bottom: 2px; }
+a.action[class]:hover, a.back[class]:hover { text-decoration: none; border-color: var(--color-primary); background: var(--color-primary-tint); }
+a.action[class]:focus-visible, a.back[class]:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }

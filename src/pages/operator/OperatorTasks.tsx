@@ -1,6 +1,10 @@
 import { displayStatus } from '../../displayStatus';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { DetailBack, DetailLink } from '../manager/DetailNavigation';
+import { useHistoryScroll } from '../../components/useHistoryScroll';
+import list from './OperationalEvents.module.css';
+import { useBoard } from './BoardFilters';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { recommendationReturnPath } from './recommendationNavigation';
 import { ApiError } from '../../api/client';
 import { assignTask, createManualTask, getManualTaskOptions, getTask, listAssignableStaff, listTaskOffers, listTasks, taskStatuses, type AssignableStaff, type ManualTaskOptions, type OperationalTask, type TaskOffer, type TaskStatus } from '../../api/tasks';
@@ -45,44 +49,55 @@ const assignmentMethod = (task: OperationalTask) => task.assigneeUserId
 const offerTone = (offer: TaskOffer) => offer.status === 'ACCEPTED' ? 'success' : offer.status === 'PENDING' ? 'primary' : offer.status === 'DECLINED' ? 'warning' : 'neutral';
 
 export default function OperatorTasks() {
-  const [status, setStatus] = useState('');
-  const [needsAssignment, setNeedsAssignment] = useState(false);
+  const scroll = useHistoryScroll<HTMLDivElement>();
+  const [params] = useSearchParams();
+  const requested = params.get('status') ?? '';
+  const status = requested === 'ALL' || taskStatuses.some(value => value === requested) ? requested : '';
+  const needsAssignment = params.get('needsAssignment') === 'true';
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<OperationalTask>();
   const canCreate = loadSession()?.user.role === 'OPERATOR';
   const load = useCallback((signal: AbortSignal) => listTasks({ status: status === 'ALL' ? taskStatuses.join(',') : status, needsAssignment }, signal), [status, needsAssignment]);
   const { data: tasks, error, checkedAt, refresh } = useTaskPolling(load);
-  return <OperatorLayout title="Task board" updatedAt={error ? undefined : checkedAt?.toISOString()}>
-    <div className={s.page}>
+  const board = useBoard(tasks, 'Task');
+  return <OperatorLayout title="Tasks"  updatedAt={error ? undefined : checkedAt?.toISOString()}>
+    <div ref={scroll} className={list.page}>
       <div className={s.heading}>
-        <h2>Operational tasks</h2>
+        <h2>Task history</h2>
         {canCreate && <Button onClick={() => { setCreated(undefined); setCreating(true); }}>Create task</Button>}
       </div>
       {canCreate && creating && <CreateTaskDialog onClose={() => setCreating(false)} onSaved={saved => {
         setCreating(false); setCreated(saved); refresh();
       }} />}
       {created && <p className={s.success} role="status">Task created: {created.title}.{' '}
-        <Link className={s.taskLink} to={`/operator/tasks/${encodeURIComponent(created.taskId)}`}>View task</Link></p>}
+        <DetailLink to={`/operator/tasks/${encodeURIComponent(created.taskId)}`}>View task</DetailLink></p>}
       <div className={s.stats}>
-        {[['Shown', tasks?.length], ['Needs assignment', tasks?.filter(t => t.needsAssignment).length], ['In progress', tasks?.filter(t => t.status === 'IN_PROGRESS').length], ['Pending verification', tasks?.filter(t => t.status === 'SUBMITTED').length]].map(([label, count]) => <div className={s.stat} key={label}><span className={s.muted}>{label}</span><strong>{count ?? '—'}</strong></div>)}
+        {[['Total tasks', tasks?.length], ['Needs assignment', tasks?.filter(t => t.needsAssignment).length], ['In progress', tasks?.filter(t => t.status === 'IN_PROGRESS').length], ['Pending verification', tasks?.filter(t => t.status === 'SUBMITTED').length]].map(([label, count]) => <div className={s.stat} key={label}><span className={s.muted}>{label}</span><strong>{count ?? '—'}</strong></div>)}
       </div>
+      {board.filters(<>
+        <label>Status<select value={status} onChange={event => board.change({ status: event.target.value })}>
+          <option value="">Active tasks</option><option value="ALL">All tasks</option>
+          {taskStatuses.map(value => <option key={value} value={value}>{labels[value]}</option>)}
+        </select></label>
+        <label className={s.assignmentFilter}><input type="checkbox" checked={needsAssignment}
+          onChange={event => board.change({ needsAssignment: event.target.checked ? 'true' : '' })} />Needs assignment only</label>
+      </>)}
       <Card>
-        <div className={s.tools}><div className={s.filters}>
-          <label>Status<select value={status} onChange={event => setStatus(event.target.value)}><option value="">Active tasks</option><option value="ALL">All tasks</option>{taskStatuses.map(value => <option key={value} value={value}>{labels[value]}</option>)}</select></label>
-          <label><input type="checkbox" checked={needsAssignment} onChange={event => setNeedsAssignment(event.target.checked)} />Needs assignment only</label>
-        </div></div>
+        {tasks && <div className={list.heading}><h3>{board.count} matching tasks</h3></div>}
         {error && <p className={s.error} role="alert">{error}{tasks ? ' Showing the last successful result; data may have changed.' : ''} <Button variant="secondary" onClick={refresh}>Retry tasks</Button></p>}
         {!tasks && !error && <p className={s.message} role="status">Loading tasks…</p>}
-        {tasks?.length === 0 && <p className={s.message}>No tasks match these filters.</p>}
-        {tasks && tasks.length > 0 && <div className={s.tableWrap}><table className={s.table}>
-          <thead><tr><th>Task / source</th><th>Zone</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Planned start</th></tr></thead>
-          <tbody>{tasks.map(task => <tr key={task.taskId}>
-            <td><Link className={s.taskLink} to={`/operator/tasks/${encodeURIComponent(task.taskId)}`}>{task.title}</Link><p className={s.muted}>{source(task.origin)} · {task.sourceCode}</p>{task.eventClearedAt && <p className={s.muted}>Source event cleared</p>}</td>
+        {tasks && !board.count && <p className={s.message}>No tasks match these filters.</p>}
+        {!!board.count && <div className={list.tableWrap}><table className={list.table}>
+          <thead><tr><th>Task / source</th><th>Zone</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Planned start</th><th>Actions</th></tr></thead>
+          <tbody>{board.items.map(task => <tr key={task.taskId}>
+            <td><strong>{task.title}</strong><p className={s.muted}>{source(task.origin)} · {task.sourceCode}</p>{task.eventClearedAt && <p className={s.muted}>Source event cleared</p>}</td>
             <td>{task.zoneName}<p className={s.muted}>{task.cameraCode ?? '—'}</p></td>
             <td><Priority value={task.priority} /></td><td><div className={s.badges}><TaskStatusBadges task={task} />{task.needsAssignment && <Chip tone="warning">Needs assignment</Chip>}<AssignmentFlags task={task} /></div></td>
             <td>{task.assigneeName ?? 'Unassigned'}</td><td>{date(task.plannedStartAt)}</td>
+            <td><DetailLink to={`/operator/tasks/${encodeURIComponent(task.taskId)}`} aria-label={`View details for ${task.title}`}>View details</DetailLink></td>
           </tr>)}</tbody>
         </table></div>}
+        {tasks && board.pager}
       </Card>
     </div>
   </OperatorLayout>;
@@ -179,6 +194,7 @@ export function OperatorTaskDetail() {
 }
 
 function TaskDetail({ taskId }: { taskId: string }) {
+  const scroll = useHistoryScroll<HTMLDivElement>();
   const returnTo = recommendationReturnPath(useLocation().state);
   const [assigning, setAssigning] = useState(false);
   const [notice, setNotice] = useState('');
@@ -187,15 +203,16 @@ function TaskDetail({ taskId }: { taskId: string }) {
   const canAssign = loadSession()?.user.role === 'OPERATOR';
   // null until the offers load; false when automatic dispatch never found anyone to offer the task to.
   const [ringOffersSent, setRingOffersSent] = useState<boolean | null>(null);
-  return <OperatorLayout title="Task detail" updatedAt={error ? undefined : checkedAt?.toISOString()}>
-    <div className={s.page}>
-      <Link className={s.back} to={returnTo ?? '/operator/tasks'}>{returnTo ? '← Back to recommendation' : '← Task board'}</Link>
+  return <OperatorLayout title="Task details" updatedAt={error ? undefined : checkedAt?.toISOString()}>
+    <div ref={scroll} className={list.page}>
+      <div><DetailBack fallback={returnTo ?? '/operator/tasks'} /></div>
       {notice && <p className={s.success} role="status">{notice}</p>}
       {error && <p className={s.error} role="alert">{error}{task ? ' Details may be stale; assignment is disabled until data is available.' : ''} <Button variant="secondary" onClick={refresh}>Retry task</Button></p>}
       {!task && !error && <p className={s.message} role="status">Loading task…</p>}
-      <div className={s.heading}><div><h2>{task?.title ?? 'Task unavailable'}</h2><p className={s.muted}>Task ID: {taskId}</p></div></div>
+      <Card><div className={s.heading}><div><h2>{task?.title ?? 'Task unavailable'}</h2>{task && <p className={s.muted}>{task.zoneName} · {source(task.origin)} · {task.sourceCode}</p>}</div>
+        {task && <div className={s.badges}><Priority value={task.priority} /><TaskStatusBadges task={task} />{task.needsAssignment && <Chip tone="warning">Needs assignment</Chip>}<AssignmentFlags task={task} /></div>}
+      </div></Card>
       {task && <>
-        <div className={s.badges}><Priority value={task.priority} /><TaskStatusBadges task={task} />{task.needsAssignment && <Chip tone="warning">Needs assignment</Chip>}<AssignmentFlags task={task} /></div>
         {task.needsAssignment && <p className={s.error}>Operator exception: {task.lastAssignmentEndReason === 'REJECTED_AFTER_REASSIGNMENT'
           ? 'the replacement Staff member\'s work was rejected, so automatic dispatch stopped.'
           : ringOffersSent === false
@@ -204,7 +221,7 @@ function TaskDetail({ taskId }: { taskId: string }) {
         {task.eventClearedAt && <p className={s.info}>The source event cleared at {date(task.eventClearedAt)}. Work already accepted remains with its assignee until the task workflow is completed.</p>}
         <div className={s.detail}><div className={s.stack}>
           <Card><CardHeader title="Work instructions" /><p className={s.instructions}>{task.instructions || 'No additional instructions.'}</p><dl className={s.kv}>
-            <dt>Origin</dt><dd>{source(task.origin)}</dd><dt>Source</dt><dd>{task.sourceCode}</dd><dt>Zone</dt><dd>{task.zoneName}</dd><dt>Camera</dt><dd>{task.cameraCode ?? '—'}</dd>
+            <dt>Task ID</dt><dd>{taskId}</dd><dt>Origin</dt><dd>{source(task.origin)}</dd><dt>Source</dt><dd>{task.sourceCode}</dd><dt>Zone</dt><dd>{task.zoneName}</dd><dt>Camera</dt><dd>{task.cameraCode ?? '—'}</dd>
             {task.raisedFrom && <><dt>Priority changed</dt><dd>{displayStatus(task.raisedFrom)} → {displayStatus(task.priority)}</dd></>}
           </dl></Card>
           <Card><CardHeader title="Progress" /><ol className={s.timeline}>

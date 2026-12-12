@@ -68,12 +68,12 @@ describe('Operational Event history', () => {
 
   it('defaults to All statuses, priorities, dates and zones and opens the linked task from detail', async () => {
     show();
-    expect(await screen.findByRole('link', { name: 'Long queue' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'View details for Long queue' })).toBeInTheDocument();
     expect(screen.getByLabelText('Event status')).toHaveValue('ALL');
     expect(screen.getByLabelText('Event priority')).toHaveValue('ALL');
     expect(screen.getByLabelText('Detected from')).toHaveValue('');
     expect(within(screen.getByRole('row', { name: /Long queue/ })).getByText('Cleared')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: 'Long queue' }));
+    fireEvent.click(screen.getByRole('link', { name: 'View details for Long queue' }));
     expect(await screen.findByRole('link', { name: 'Assist queue' })).toHaveAttribute('href', '/operator/tasks/task-1');
   });
   it('shows that an open event with a zero last reading still requires observed recovery', async () => {
@@ -86,7 +86,7 @@ describe('Operational Event history', () => {
     expect(screen.queryByText('Cleared', { selector: 'span' })).not.toBeInTheDocument();
   });
   it('applies combined server filters, paginates them and clears to All history', async () => {
-    show(); await screen.findByRole('link', { name: 'Long queue' });
+    show(); await screen.findByRole('link', { name: 'View details for Long queue' });
     fireEvent.change(screen.getByLabelText('Event status'), { target: { value: 'ACTIVE' } });
     fireEvent.change(screen.getByLabelText('Event priority'), { target: { value: 'CRITICAL' } });
     fireEvent.change(screen.getByLabelText('Event zone'), { target: { value: 'zone-1' } });
@@ -95,11 +95,11 @@ describe('Operational Event history', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
     await waitFor(() => expect(calls.at(-1)?.searchParams.get('priority')).toBe('CRITICAL'));
     expect(calls.at(-1)?.searchParams.get('zoneId')).toBe('zone-1');
-    await screen.findByRole('link', { name: 'Long queue' });
+    await screen.findByRole('link', { name: 'View details for Long queue' });
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     await waitFor(() => expect(calls.at(-1)?.searchParams.get('page')).toBe('2'));
     expect(calls.at(-1)?.searchParams.get('from')).toBe('2026-11-01');
-    await screen.findByRole('link', { name: 'Long queue' });
+    await screen.findByRole('link', { name: 'View details for Long queue' });
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     await waitFor(() => expect(calls.at(-1)?.searchParams.get('status')).toBe('ALL'));
     expect(calls.at(-1)?.searchParams.has('from')).toBe(false);
@@ -107,24 +107,24 @@ describe('Operational Event history', () => {
   });
   it('restores analytics deep-link dates and gives Manager read-only linked tasks', async () => {
     show('/manager/events?from=2026-11-01&to=2026-11-06&zoneId=zone-1', 'manager');
-    await screen.findByRole('link', { name: 'Long queue' });
+    await screen.findByRole('link', { name: 'View details for Long queue' });
     expect(screen.getByLabelText('Detected from')).toHaveValue('2026-11-01');
-    fireEvent.click(screen.getByRole('link', { name: 'Long queue' }));
+    fireEvent.click(screen.getByRole('link', { name: 'View details for Long queue' }));
     await screen.findByText('Assist queue');
     expect(screen.getByRole('link', { name: 'Assist queue' })).toHaveAttribute('href', '/manager/tasks/task-1');
-    expect(screen.getByRole('link', { name: /Event history/ })).toHaveAttribute('href', '/manager/events?from=2026-11-01&to=2026-11-06&zoneId=zone-1');
+    expect(screen.getByRole('link', { name: /Back to events/ })).toHaveAttribute('href', '/manager/events?from=2026-11-01&to=2026-11-06&zoneId=zone-1');
   });
   it('does not show a stale table as a successful empty list when loading fails and retries', async () => {
-    show(); await screen.findByRole('link', { name: 'Long queue' }); fail = true;
+    show(); await screen.findByRole('link', { name: 'View details for Long queue' }); fail = true;
     fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
     await screen.findByRole('alert');
     expect(screen.queryByRole('table', { name: 'Operational event history' })).not.toBeInTheDocument();
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Retry events' }));
-    await screen.findByRole('link', { name: 'Long queue' });
+    await screen.findByRole('link', { name: 'View details for Long queue' });
   });
   it('rejects reversed dates before calling the API', async () => {
-    show(); await screen.findByRole('link', { name: 'Long queue' });
+    show(); await screen.findByRole('link', { name: 'View details for Long queue' });
     const count = calls.length;
     fireEvent.change(screen.getByLabelText('Detected from'), { target: { value: '2026-11-06' } });
     fireEvent.change(screen.getByLabelText('Detected to'), { target: { value: '2026-11-01' } });

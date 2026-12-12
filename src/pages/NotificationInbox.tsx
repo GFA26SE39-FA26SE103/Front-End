@@ -42,6 +42,8 @@ function destination(item: NotificationItem, role: InboxRole) {
   if (role === 'manager' && item.type.startsWith('INCIDENT_') && item.incidentId)
     return `/manager/incidents?incidentId=${encodeURIComponent(item.incidentId)}`;
   if (role === 'manager' && item.taskId) return `/manager/tasks/${encodeURIComponent(item.taskId)}`;
+  if (role === 'operator' && item.type.startsWith('INCIDENT_') && item.incidentId)
+    return `/operator/incidents/${encodeURIComponent(item.incidentId)}`;
   if (role === 'operator' && item.taskId) return `/operator/tasks/${encodeURIComponent(item.taskId)}`;
   if (item.type.startsWith('INCIDENT_')) return `/${role}/incidents`;
   if (item.eventId) return `/${role}/events/${encodeURIComponent(item.eventId)}`;
@@ -55,7 +57,7 @@ function actionLabel(item: NotificationItem, role: InboxRole) {
   if (target.includes('/swaps')) return 'Review requests';
   if (target.includes('/schedule')) return 'View schedule';
   if (target.includes('/dashboard')) return 'View dashboard';
-  if (role === 'manager' && item.incidentId && target.includes('/incidents')) return 'View incident';
+  if (role !== 'admin' && item.incidentId && target.includes('/incidents')) return 'View incident';
   if (target.includes('/incidents')) return 'View incidents';
   if (target.includes('/events')) return item.eventId ? 'View event' : 'View events';
   return item.taskId ? 'View task' : 'View tasks';
@@ -78,14 +80,20 @@ function timestamp(value: string) {
 
 function Inbox({ role }: { role: InboxRole }) {
   const navigate = useNavigate();
-  const [search] = useSearchParams();
+  const [search, setSearch] = useSearchParams();
   const requestedId = search.get('notification');
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [filter, setFilter] = useState<'all' | 'unread'>('all');
-  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<'all' | 'unread'>(role !== 'admin' && search.get('filter') === 'unread' ? 'unread' : 'all');
+  const [query, setQuery] = useState(role !== 'admin' ? search.get('query') ?? '' : '');
+  function remember(key: 'filter' | 'query', value: string) {
+    if (role === 'admin') return;
+    const next = new URLSearchParams(search);
+    if (value) next.set(key, value); else next.delete(key);
+    setSearch(next, { replace: true });
+  }
   const [reading, setReading] = useState<Set<string>>(new Set());
   const pending = useRef(new Map<string, Promise<boolean>>());
   const loaded = useRef(0);
@@ -133,7 +141,8 @@ function Inbox({ role }: { role: InboxRole }) {
       setItems(value.map((item) => ({ ...item, readAt: item.readAt ?? acknowledged.current.get(item.notificationId) ?? null })));
       const requested = value.find((item) => item.notificationId === requestedId);
       if (requested) void read(requested).then((saved) => {
-        if (saved && state.current === generation) navigate(destination(requested, role));
+        if (saved && state.current === generation) navigate(destination(requested, role), role !== 'admin'
+          ? { replace: true, state: { inboxReturn: true } } : undefined);
       });
     }).catch((reason: unknown) => {
       if (state.current === generation) setError(reason instanceof Error ? reason.message : 'Notifications could not be loaded.');
@@ -144,7 +153,8 @@ function Inbox({ role }: { role: InboxRole }) {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) { void read(item); return; }
     event.preventDefault();
     setError('');
-    if (await read(item)) navigate(destination(item, role));
+    if (await read(item)) navigate(destination(item, role), role !== 'admin'
+      ? { state: { detailOrigin: `/${role}/notifications${search.size ? '?' + search : ''}` } } : undefined);
   };
   const readAll = async () => {
     setBusy(true); setError('');
@@ -174,10 +184,10 @@ function Inbox({ role }: { role: InboxRole }) {
     </div>
     <div className={s.inboxToolbar}>
       <div className={s.filters} aria-label="Notification filters">
-        <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All <span>{items.length}</span></button>
-        <button type="button" aria-pressed={filter === 'unread'} onClick={() => setFilter('unread')}>Unread <span>{unread}</span></button>
+        <button type="button" aria-pressed={filter === 'all'} onClick={() => { setFilter('all'); remember('filter', ''); }}>All <span>{items.length}</span></button>
+        <button type="button" aria-pressed={filter === 'unread'} onClick={() => { setFilter('unread'); remember('filter', 'unread'); }}>Unread <span>{unread}</span></button>
       </div>
-      <input type="search" aria-label="Search notifications" placeholder="Search notifications" value={query} onChange={(event) => setQuery(event.target.value)} />
+      <input type="search" aria-label="Search notifications" placeholder="Search notifications" value={query} onChange={(event) => { setQuery(event.target.value); remember('query', event.target.value); }} />
     </div>
     {error && <p className={s.error} role="alert">{error}</p>}
     <div className={s.inboxListPane}>

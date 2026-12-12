@@ -42,9 +42,14 @@ it('shows authoritative totals rather than list lengths, including older open wo
   expect(within(tasks).getByText('205')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /^Active events/ })).toHaveAttribute('href', '/manager/events?status=ACTIVE');
   expect(screen.getByRole('link', { name: 'Old unfinished work' })).toHaveAttribute('href', '/manager/tasks/task-1');
-  expect(screen.getByRole('link', { name: 'Liquid spill' })).toHaveAttribute('href', '/manager/incidents?incidentId=incident-1');
+  expect(screen.getByRole('link', { name: 'Liquid spill' })).toHaveAttribute('href', '/manager/incidents/incident-1');
   expect(screen.getByText('Showing 1 of 15. Overdue first.')).toBeInTheDocument();
   expect(screen.getByText('Response & resolution overdue')).toBeInTheDocument();
+  const health = screen.getByLabelText('Camera health');
+  expect(within(health).getAllByRole('definition')).toHaveLength(4);
+  for (const label of ['Online', 'Offline', 'Degraded', 'Unavailable']) {
+    expect(within(health).getByText(label).nextElementSibling).toHaveTextContent(label === 'Online' ? '2' : '1');
+  }
   expect(screen.getByText('Last seen: Not available')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Aisle camera' })).toHaveAttribute('href', '/manager/floor-map?floor=floor-1&camera=camera-1');
   expect(screen.getByText('Not placed on floor plan')).toBeInTheDocument();
@@ -96,7 +101,7 @@ it('shows registered online and inactive cameras by their saved names, including
     { ...first, cameraId: 'inactive', name: 'Archive camera', code: 'ARCHIVE', healthStatus: 'ONLINE', status: 'INACTIVE' }];
   show();
   expect(await screen.findByRole('link', { name: 'Recorded video' })).toHaveAttribute('href', '/manager/floor-map?floor=floor-1&camera=recording');
-  expect(screen.getByText('Online')).toBeInTheDocument();
+  expect(within(screen.getByRole('link', { name: 'Recorded video' }).closest('li')!).getByText('Online')).toBeInTheDocument();
   expect(screen.getByText('Inactive')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Archive camera' })).toBeInTheDocument();
   expect(screen.queryByText('Backup video')).not.toBeInTheDocument();

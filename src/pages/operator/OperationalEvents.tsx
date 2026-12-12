@@ -1,3 +1,5 @@
+import { useHistoryScroll } from '../../components/useHistoryScroll';
+import { DetailBack, DetailLink } from '../manager/DetailNavigation';
 import { displayStatus } from '../../displayStatus';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
@@ -13,7 +15,7 @@ import s from './OperationalEvents.module.css';
 type Workspace = 'operator' | 'manager';
 const date = (value: string | null) => value ? new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short' }) : '—';
 function Layout({ workspace, detail, children, updatedAt }: { workspace: Workspace; detail?: boolean; children: ReactNode; updatedAt?: string }) {
-  const title = detail ? 'Event detail' : 'Operational events';
+  const title = detail ? 'Event details' : 'Operational events';
   return workspace === 'manager' ? <ManagerLayout title={title} updatedAt={updatedAt}>{children}</ManagerLayout> : <OperatorLayout title={title} updatedAt={updatedAt}>{children}</OperatorLayout>;
 }
 function Badges({ event }: { event: OperationalEvent }) {
@@ -68,8 +70,9 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
     for (const [key, value] of Object.entries(values)) if (value !== undefined && value !== '' && value !== 'ALL') next.set(key, String(value));
     setParams(next);
   }
+  const scroll = useHistoryScroll<HTMLDivElement>();
   const pageCount = visible ? Math.max(1, Math.ceil(visible.totalCount / visible.pageSize)) : 1;
-  return <Layout workspace={workspace} updatedAt={error ? undefined : checkedAt?.toISOString()}><div className={s.workspace}><div className={`${s.page} ${workspace === 'manager' ? s.managerPage : ''}`}>
+  return <Layout workspace={workspace} updatedAt={error ? undefined : checkedAt?.toISOString()}><div className={s.workspace}><div ref={scroll} className={`${s.page} ${workspace === 'manager' ? s.managerPage : ''}`}>
     <div className={s.heading}><div><h2>Event history</h2></div></div>
     <Card>
       <Filters key={search} query={query} zones={zones} onApply={apply} />
@@ -80,10 +83,11 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
     {visible && <Card>
       <div className={s.heading}><h3>{visible.totalCount.toLocaleString()} matching events</h3></div>
       {visible.items.length === 0 ? <p className={s.empty}>No events match these filters. Clear filters to include all statuses and history.</p> : <div className={s.tableWrap}><table className={s.table}>
-        <caption className={s.srOnly}>Operational event history</caption><thead><tr><th scope="col">Event</th><th scope="col">Zone / camera</th><th scope="col">Priority / status</th><th scope="col">Detected</th><th scope="col">Cleared</th><th scope="col">Linked tasks</th></tr></thead>
+        <caption className={s.srOnly}>Operational event history</caption><thead><tr><th scope="col">Event</th><th scope="col">Zone / camera</th><th scope="col">Priority / status</th><th scope="col">Detected</th><th scope="col">Cleared</th><th scope="col">Linked tasks</th><th scope="col">Actions</th></tr></thead>
         <tbody>{visible.items.map(event => <tr key={event.eventId}>
-          <th scope="row"><Link to={`${base}/${encodeURIComponent(event.eventId)}${search ? `?${search}` : ''}`}>{event.eventTypeName}</Link><p className={s.note}>{event.sourceCode}</p></th>
+          <th scope="row">{event.eventTypeName}<p className={s.note}>{event.sourceCode}</p></th>
           <td>{event.zoneName}<p className={s.note}>{event.cameraCode}</p></td><td><Badges event={event} /></td><td>{date(event.detectedAt)}</td><td>{date(event.clearedAt)}</td><td>{event.taskCount}</td>
+          <td><DetailLink to={`${base}/${encodeURIComponent(event.eventId)}${search ? `?${search}` : ''}`} aria-label={`View details for ${event.eventTypeName}`}>View details</DetailLink></td>
 
         </tr>)}</tbody>
       </table></div>}
@@ -102,23 +106,26 @@ export function OperationalEventDetail({ workspace = 'operator' }: { workspace?:
   const { data, error, refresh } = useTaskPolling(load);
   const visible = error ? undefined : data;
   const event = visible?.event;
+  const scroll = useHistoryScroll<HTMLDivElement>();
   const [evidenceOf, setEvidenceOf] = useState<EventEvidence>();
-  return <Layout workspace={workspace} detail><div className={`${s.page} ${workspace === 'manager' ? s.managerPage : ''}`}>
-    <div className={s.heading}><Link to={returnTo ?? `/${workspace}/events${params.size ? `?${params}` : ''}`}>{returnTo ? '← Back to recommendation' : '← Event history'}</Link></div>
+  return <Layout workspace={workspace} detail><div ref={scroll} className={`${s.page} ${workspace === 'manager' ? s.managerPage : ''}`}>
+    <div className={s.heading}><DetailBack fallback={returnTo ?? `/${workspace}/events${params.size ? `?${params}` : ''}`} /></div>
     {error && <Card><p className={s.error} role="alert">{error}</p><Button variant="secondary" onClick={refresh}>Retry event</Button></Card>}
     {!data && !error && <p role="status">Loading event…</p>}
     {visible && event && <>
+      <div className={s.summaryGrid}>
       <Card><div className={s.heading}><div><h2>{event.eventTypeName}</h2><p>{event.sourceCode}</p></div><Badges event={event} /></div>
         <dl className={s.facts}><div><dt>Zone</dt><dd>{event.zoneName}</dd></div><div><dt>Camera</dt><dd>{workspace === 'operator' ? <Link to={`/operator/cameras/${encodeURIComponent(event.cameraId)}`}>{event.cameraName} · {event.cameraCode}</Link> : `${event.cameraName} · ${event.cameraCode}`}</dd></div><div><dt>Latest recorded metric</dt><dd>{event.metricValue.toLocaleString(undefined, { maximumFractionDigits: 4 })} <span className={s.note}>({event.measurementType === 'CROWD_DENSITY' ? 'people/m²' : event.measurementType === 'UNAVAILABLE' ? 'unit unavailable' : event.measurementType})</span></dd></div><div><dt>Event type</dt><dd>{event.eventTypeCode}</dd></div></dl>
       </Card>
       <Card><h3>Timeline · Vietnam time</h3><dl className={s.facts}><div><dt>Detected</dt><dd>{date(event.detectedAt)}</dd></div><div><dt>Last observed</dt><dd>{date(event.lastObservedAt)}</dd></div><div><dt>Cleared</dt><dd>{date(event.clearedAt)}</dd></div><div><dt>Last updated</dt><dd>{date(event.updatedAt)}</dd></div></dl></Card>
+      </div>
       <Card><h3>Detection evidence</h3>
         {visible.evidence?.length ? <div className={s.evidenceList}>{visible.evidence.map(frame => <div className={s.heading} key={frame.priority}>
           <p><Chip tone={frame.priority === 'CRITICAL' ? 'danger' : 'warning'}>{displayStatus(frame.priority)}</Chip> · {date(frame.capturedAt)}</p>
           <Button variant="secondary" onClick={() => setEvidenceOf(frame)}>View evidence</Button>
         </div>)}</div> : <p className={s.empty}>No captured evidence available.</p>}
       </Card>
-      <Card><h3>Linked tasks · {event.taskCount}</h3>{visible.tasks.length === 0 ? <p className={s.empty}>No linked tasks.</p> : <div className={s.tableWrap}><table className={s.table}><thead><tr><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Assignee</th><th scope="col">Created</th></tr></thead><tbody>{visible.tasks.map(task => <tr key={task.taskId}><th scope="row">{<Link to={`/${workspace}/tasks/${encodeURIComponent(task.taskId)}`} state={workspace === 'manager' ? { managerTaskReturn: location.pathname + location.search } : returnTo ? { recommendationReturn: returnTo } : undefined}>{task.title}</Link>}</th><td>{displayStatus(task.status)}</td><td>{task.assigneeName || 'Unassigned'}</td><td>{date(task.createdAt)}</td></tr>)}</tbody></table></div>}{visible.hasMoreTasks && <p className={s.note}>Showing the 100 most recent linked tasks.</p>}</Card>
+      <Card><h3>Linked tasks · {event.taskCount}</h3>{visible.tasks.length === 0 ? <p className={s.empty}>No linked tasks.</p> : <div className={s.tableWrap}><table className={s.table}><thead><tr><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Assignee</th><th scope="col">Created</th></tr></thead><tbody>{visible.tasks.map(task => <tr key={task.taskId}><th scope="row"><DetailLink to={`/${workspace}/tasks/${encodeURIComponent(task.taskId)}`}>{task.title}</DetailLink></th><td>{displayStatus(task.status)}</td><td>{task.assigneeName || 'Unassigned'}</td><td>{date(task.createdAt)}</td></tr>)}</tbody></table></div>}{visible.hasMoreTasks && <p className={s.note}>Showing the 100 most recent linked tasks.</p>}</Card>
     </>}
     {visible && event && evidenceOf && <EventEvidenceDialog key={`${eventId}-${evidenceOf.priority}`} event={event} frame={evidenceOf} onClose={() => setEvidenceOf(undefined)} />}
   </div></Layout>;

@@ -1,5 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { DetailLink } from './DetailNavigation';
+import list from '../operator/OperationalEvents.module.css';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/client';
 import { listManagerTasks, taskStatuses, type ManagerTaskPage, type TaskStatus } from '../../api/tasks';
 import { ManagerLayout } from '../../components/ManagerLayout';
@@ -27,31 +29,34 @@ export default function ManagerTasks() {
   const { data, error, refresh } = useTaskPolling(load);
   const visible = error ? undefined : data;
   const changePage = (value: number) => { const next = new URLSearchParams(params); next.set('page', String(value)); setParams(next); };
-  return <ManagerLayout title="Tasks" updatedAt={visible?.asOf}><div className={s.page}>
-    <Card className={s.card}>
-      <div className={s.toolbar}><h2>Tasks</h2></div>
+  return <ManagerLayout title="Tasks" updatedAt={visible?.asOf}><div className={`${list.page} ${list.managerPage}`}>
+    <div className={list.heading}><h2>Task history</h2></div>
+    <Card>
       <Filters key={location.search} status={status} zoneId={zoneId} search={search} zones={visible?.zones ?? []}
         onApply={next => setParams(next)} />
+    </Card>
+    <Card>
       {error && <p role="alert" className={s.error}>{error} <Button variant="secondary" onClick={refresh}>Retry tasks</Button> <Button variant="secondary" onClick={() => setParams({})}>Reset filters</Button></p>}
       {!visible && !error && <p role="status" className={s.muted}>Loading tasks…</p>}
       {visible && <>
-        <div className={s.toolbar}><span className={s.muted}>{visible.total} {visible.total === 1 ? 'task' : 'tasks'}</span></div>
+        <div className={list.heading}><h3>{visible.total} matching {visible.total === 1 ? 'task' : 'tasks'}</h3></div>
         {visible.items.length === 0 ? <p className={s.empty}>No tasks match these filters.</p>
-          : <div className={s.tableWrap}><table className={s.table} aria-label="Tasks">
-            <thead><tr><th>Task</th><th>Zone</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Resolution SLA</th></tr></thead>
+          : <div className={list.tableWrap}><table className={list.table} aria-label="Tasks">
+            <thead><tr><th>Task</th><th>Zone</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Resolution SLA</th><th>Actions</th></tr></thead>
             <tbody>{visible.items.map(({ task, verifiedAt }) => {
               const sla = taskSlaLabel(task.resolutionDeadlineAt, verifiedAt, visible.asOf, task.status);
               const priority = task.slaPriorityCode ?? task.priority;
               return <tr key={task.taskId}>
-                <td><Link to={`/manager/tasks/${encodeURIComponent(task.taskId)}`} state={{ managerTaskReturn: location.pathname + location.search }}>{task.title}</Link>
-                  <p className={s.muted}>{origins[task.origin] ?? task.origin} · {task.sourceCode}</p></td>
+                <th scope="row">{task.title}
+                  <p className={list.note}>{origins[task.origin] ?? task.origin} · {task.sourceCode}</p></th>
                 <td>{task.zoneName}</td><td><Chip tone={priority === 'CRITICAL' ? 'danger' : priority === 'HIGH' ? 'warning' : 'neutral'}>{priority}</Chip></td>
                 <td><Chip tone={task.status === 'VERIFIED' ? 'success' : task.status === 'SUBMITTED' ? 'purple' : 'neutral'}>{labels[task.status]}</Chip></td>
                 <td>{task.assigneeName ?? 'Unassigned'}</td><td><Chip tone={sla.startsWith('Overdue') || sla === 'Completed late' ? 'danger' : sla === 'Met' ? 'success' : 'neutral'}>{sla}</Chip></td>
+                <td><DetailLink to={`/manager/tasks/${encodeURIComponent(task.taskId)}`} aria-label={`View details for ${task.title}`}>View details</DetailLink></td>
               </tr>;
             })}</tbody>
           </table></div>}
-        <div className={s.toolbar}><span className={s.muted}>Page {visible.page} of {Math.max(1, Math.ceil(visible.total / visible.pageSize))}</span>
+        <div className={list.pagination}><span className={s.muted}>Page {visible.page} of {Math.max(1, Math.ceil(visible.total / visible.pageSize))}</span>
           <div className={s.actions}><Button variant="secondary" disabled={page <= 1} onClick={() => changePage(page - 1)}>Previous</Button>
             <Button variant="secondary" disabled={page * visible.pageSize >= visible.total} onClick={() => changePage(page + 1)}>Next</Button></div></div>
       </>}
@@ -70,13 +75,14 @@ function Filters({ status, zoneId, search, zones, onApply }: { status: string; z
     if (draftSearch.trim()) next.set('search', draftSearch.trim());
     onApply(next);
   }
-  return <form className={s.filters} onSubmit={apply} aria-label="Task filters">
+  return <form className={list.filters} onSubmit={apply} aria-label="Task filters">
     <label>Status<select value={draftStatus} onChange={event => setStatus(event.target.value)}><option value="ACTIVE">Active tasks</option>
       <option value="ALL">All tasks</option>{taskStatuses.map(value => <option key={value} value={value}>{labels[value]}</option>)}</select></label>
     <label>Zone<select value={draftZone} onChange={event => setZone(event.target.value)}><option value="">All zones</option>
       {draftZone && !zones.some(zone => zone.zoneId === draftZone) && <option value={draftZone}>Selected zone</option>}
       {zones.map(zone => <option key={zone.zoneId} value={zone.zoneId}>{zone.name}</option>)}</select></label>
-    <label>Search tasks<input type="search" maxLength={200} placeholder="Task title" value={draftSearch} onChange={event => setSearch(event.target.value)} /></label>
+    <label className={list.zoneFilter}>Search tasks<input type="search" maxLength={200} placeholder="Task title" value={draftSearch} onChange={event => setSearch(event.target.value)} /></label>
     <Button type="submit">Apply filters</Button>
+    <Button variant="secondary" onClick={() => { setStatus('ACTIVE'); setZone(''); setSearch(''); onApply(new URLSearchParams()); }}>Clear filters</Button>
   </form>;
 }

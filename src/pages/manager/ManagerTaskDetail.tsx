@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { DetailBack, DetailLink } from './DetailNavigation';
+import { useParams } from 'react-router-dom';
 import { ApiError } from '../../api/client';
 import { getEvidenceImage, getManagerTask, getTaskEvidence, type ManagerTaskView, type OperationalTask } from '../../api/tasks';
 import { ManagerLayout } from '../../components/ManagerLayout';
@@ -54,17 +55,13 @@ export default function ManagerTaskDetail() {
 }
 
 function TaskDetail({ taskId }: { taskId: string }) {
-  const location = useLocation();
-  const requested = (location.state as { managerTaskReturn?: unknown } | null)?.managerTaskReturn;
-  const back = typeof requested === 'string' && /^\/manager\/(dashboard|notifications|incidents|tasks|events\/[^/?#]+)(\?[^#]*)?$/.test(requested)
-    ? requested : '/manager/tasks';
   const load = useCallback(async (signal: AbortSignal) => {
     try { return await getManagerTask(taskId, signal); } catch (cause) { throw new Error(problem(cause)); }
   }, [taskId]);
   const { data, error, refresh } = useTaskPolling(load);
   const visible = error ? undefined : data;
-  return <ManagerLayout title="Task detail" updatedAt={visible?.asOf}><div className={s.page}>
-    <div className={s.toolbar}><Link to={back}>← Back to {back.includes('/dashboard') ? 'dashboard' : back.includes('/events/') ? 'event' : back.includes('/incidents') ? 'incident' : back.includes('/tasks') ? 'tasks' : 'notifications'}</Link></div>
+  return <ManagerLayout title="Task details" updatedAt={visible?.asOf}><div className={s.page}>
+    <div className={s.toolbar}><DetailBack fallback="/manager/tasks" /></div>
     {error && <p className={s.error} role="alert">{error} <Button variant="secondary" onClick={refresh}>Retry task</Button></p>}
     {!visible && !error && <p role="status">Loading task…</p>}
     {visible && <TaskSummary detail={visible} />}
@@ -93,8 +90,8 @@ function TaskSummary({ detail }: { detail: ManagerTaskView }) {
         <div><dt>Planned start</dt><dd>{date(task.plannedStartAt)}</dd></div>
       </dl>{task.pendingManualStaffName && <p className={s.muted}>Awaiting acceptance from {task.pendingManualStaffName}.</p>}
         {task.instructions && <p className={s.instructions}>{task.instructions}</p>}
-        <div className={s.badges}>{detail.eventId && <Link to={`/manager/events/${encodeURIComponent(detail.eventId)}`}>View source event</Link>}
-          {detail.incidentId && <Link to={`/manager/incidents?incidentId=${encodeURIComponent(detail.incidentId)}`}>View source incident</Link>}</div>
+        <div className={s.badges}>{detail.eventId && <DetailLink to={`/manager/events/${encodeURIComponent(detail.eventId)}`}>View source event</DetailLink>}
+          {detail.incidentId && <DetailLink to={`/manager/incidents/${encodeURIComponent(detail.incidentId)}`}>View source incident</DetailLink>}</div>
       </Card>
       {!!task.detectionEvidence?.length && <Card className={s.card}><h3>Detection evidence</h3><div className={s.badges}>
         {task.detectionEvidence.map(frame => <DetectionImage key={frame.priority} imageUrl={frame.imageUrl} label={`View ${text(frame.priority)} image`} />)}

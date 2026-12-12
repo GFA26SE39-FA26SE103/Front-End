@@ -1,3 +1,4 @@
+import { DetailLink } from './manager/DetailNavigation';
 import { displayStatus } from '../displayStatus';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
@@ -67,9 +68,9 @@ function SourceRecords({ records, total }: { records?: HistoricalSourceRecord[] 
     <p className={s.muted}>{visible.length} of {total} records · Vietnam time</p>
     <div className={s.tableWrap}><table className={s.table}><thead><tr><th>Recorded</th><th>Record</th><th>Source</th><th>Status at analysis</th></tr></thead>
       <tbody>{visible.map(record => <tr key={`${record.source}-${record.recordId}`}>
-        <td>{date(record.recordedAt)}</td><td><Link to={record.source === 'EVENTS'
+        <td>{date(record.recordedAt)}</td><td><DetailLink to={record.source === 'EVENTS'
           ? `/manager/events/${encodeURIComponent(record.recordId)}` : `/manager/incidents?incidentId=${encodeURIComponent(record.recordId)}`}>
-          {record.typeName} · {record.zoneName}</Link></td><td>{record.sourceKind === 'RECORDED' ? 'Recorded video (demo)'
+          {record.typeName} · {record.zoneName}</DetailLink></td><td>{record.sourceKind === 'RECORDED' ? 'Recorded video (demo)'
             : record.sourceKind === 'LIVE' ? 'Live camera' : record.sourceKind === 'UNKNOWN' ? 'Source unknown' : 'Staff report'}</td>
         <td>{record.status.replaceAll('_', ' ').toLowerCase()}</td></tr>)}</tbody></table></div>
     </Dialog>}</>;
@@ -326,7 +327,7 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
             {!historical && value.expiresAt && value.status === 'EXPIRED' && <div><dt>Review window ended</dt><dd>{date(value.expiresAt)}</dd></div>}
             {value.reviewedAt && <div><dt>Last reviewed</dt><dd>{date(value.reviewedAt)}</dd></div>}
             {value.reviewedByUserId && <div><dt>Reviewed by</dt><dd>{reviewerName}</dd></div>}
-            {workspace === 'manager' && value.eventId && <div><dt>Source</dt><dd><Link to={`/manager/events/${encodeURIComponent(value.eventId)}`}>Open operational event</Link></dd></div>}
+            {workspace === 'manager' && value.eventId && <div><dt>Source</dt><dd><DetailLink to={`/manager/events/${encodeURIComponent(value.eventId)}`}>Open operational event</DetailLink></dd></div>}
           </dl>
           {value.decisionReason && <section className={s.decisionNote}><h3>Decision note</h3><p>{value.decisionReason}</p></section>}
         </Card>

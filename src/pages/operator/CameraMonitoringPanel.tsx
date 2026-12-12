@@ -1,6 +1,6 @@
 import { displayStatus } from '../../displayStatus';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { DetailLink } from '../manager/DetailNavigation';
 import { dismissIncident } from '../../api/incidents';
 import { Dialog } from '../../components/Dialog';
 import { Button, Chip, Overline, type Tone } from '../../components/ui';
@@ -86,8 +86,8 @@ export function CameraMonitoringPanel({ state, canDismiss = false, eventsBase, t
         {task ? <p className={task.needsAssignment ? s.needsAction : s.muted}>{task.label}</p>
           : !eventTasks && <p className={s.muted}>{event.taskCount ? `${event.taskCount} task${event.taskCount > 1 ? 's' : ''}` : 'No task yet'}</p>}
         {task?.needsAssignment && task.taskId && tasksBase
-          ? <Link to={`${tasksBase}/${task.taskId}`}>Assign Staff</Link>
-          : eventsBase && <Link to={`${eventsBase}/${event.eventId}`}>Open event</Link>}
+          ? <DetailLink to={`${tasksBase}/${task.taskId}`}>Assign Staff</DetailLink>
+          : eventsBase && <DetailLink to={`${eventsBase}/${event.eventId}`}>Open event</DetailLink>}
       </article>;
     })}
 

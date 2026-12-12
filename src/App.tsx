@@ -12,8 +12,8 @@ import SlaPolicies from './pages/admin/SlaPolicies';
 import OperatorCameraLive from './pages/operator/OperatorCameraLive';
 import OperatorFloorMap from './pages/operator/OperatorFloorMap';
 import OperatorTasks, { OperatorTaskDetail } from './pages/operator/OperatorTasks';
-import OperatorIncidents from './pages/operator/OperatorIncidents';
-import ManagerIncidents from './pages/manager/ManagerIncidents';
+import OperatorIncidents, { OperatorIncidentDetail } from './pages/operator/OperatorIncidents';
+import ManagerIncidents, { ManagerIncidentDetail } from './pages/manager/ManagerIncidents';
 import Login from './pages/auth/Login';
 import FirstPassword from './pages/auth/FirstPassword';
 import { ForgotPassword, PasswordUpdated, ResetLinkExpired, ResetLinkSent, SetNewPassword } from './pages/auth/Recovery';
@@ -66,6 +66,7 @@ export default function App() {
         <Route path="/operator/floor-map" element={<OperatorFloorMap />} />
         <Route path="/operator/tasks" element={<OperatorTasks />} />
         <Route path="/operator/events" element={<OperationalEvents />} />
+        <Route path="/operator/incidents/:incidentId" element={<OperatorIncidentDetail />} />
         <Route path="/operator/incidents" element={<OperatorIncidents />} />
         <Route path="/operator/events/:eventId" element={<OperationalEventDetail />} />
         <Route path="/operator/tasks/:taskId" element={<OperatorTaskDetail />} />
@@ -81,6 +82,7 @@ export default function App() {
         <Route path="/manager/tasks" element={<ManagerTasks />} />
         <Route path="/manager/events" element={<OperationalEvents workspace="manager" />} />
         <Route path="/manager/events/:eventId" element={<OperationalEventDetail workspace="manager" />} />
+        <Route path="/manager/incidents/:incidentId" element={<ManagerIncidentDetail />} />
         <Route path="/manager/incidents" element={<ManagerIncidents />} />
         <Route path="/manager/schedule" element={<Schedule />} />
         <Route path="/manager/floor-map" element={<OperatorFloorMap workspace="manager" />} />

@@ -27,7 +27,7 @@ beforeEach(() => {
 });
 function Detail() {
   const { state } = useLocation();
-  return <Link to={state.managerTaskReturn}>Back to filtered tasks</Link>;
+  return <Link to={state.detailOrigin}>Back to filtered tasks</Link>;
 }
 function show(path = '/manager/tasks') {
   return render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/manager/tasks" element={<ManagerTasks />} />
@@ -36,7 +36,7 @@ function show(path = '/manager/tasks') {
 it('has a dedicated sidebar page and read-only rows with assignee and resolution SLA', async () => {
   const fetch = vi.mocked(globalThis.fetch);
   show();
-  expect(await screen.findByRole('link', { name: 'Clear checkout queue' })).toHaveAttribute('href', '/manager/tasks/task-1');
+  expect(await screen.findByRole('link', { name: 'View details for Clear checkout queue' })).toHaveAttribute('href', '/manager/tasks/task-1');
   expect(screen.getByRole('link', { name: 'Tasks' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByText('Floor Staff')).toBeVisible();
   expect(screen.queryByText(/read.only/i)).not.toBeInTheDocument();
@@ -56,7 +56,7 @@ it('applies filters before paging and preserves them when returning from task de
     && url.searchParams.get('zoneId') === 'zone-1' && url.searchParams.get('search') === 'Clear')).toBe(true));
   await userEvent.click(await screen.findByRole('button', { name: 'Next' }));
   await screen.findByText('Page 2 of 2');
-  await userEvent.click(screen.getByRole('link', { name: 'Clear checkout queue' }));
+  await userEvent.click(screen.getByRole('link', { name: 'View details for Clear checkout queue' }));
   const back = screen.getByRole('link', { name: 'Back to filtered tasks' });
   expect(back).toHaveAttribute('href', '/manager/tasks?status=ALL&zoneId=zone-1&search=Clear&page=2');
   await userEvent.click(back);

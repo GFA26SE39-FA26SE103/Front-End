@@ -1,3 +1,4 @@
+import { useHistoryScroll } from './useHistoryScroll';
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { Icon } from './Icon';
@@ -25,6 +26,7 @@ const NAV = [
 
 /** Manager planning and recorded operational analytics. */
 export function ManagerLayout({ title, subtitle, actions, children, updatedAt, timeZone }: { title: string; subtitle?: string; actions?: ReactNode; children: ReactNode } & PageSnapshotProps) {
+  const content = useHistoryScroll();
   return (
     <div className={s.shell}>
       <nav className={s.nav} aria-label="Manager">
@@ -63,7 +65,7 @@ export function ManagerLayout({ title, subtitle, actions, children, updatedAt, t
           {actions}
           <ThemeToggle />
         </header>
-        <main className={s.content}>{children}</main>
+        <main ref={content} className={s.content}>{children}</main>
       </div>
       <NotificationToasts inboxPath="/manager/notifications" />
     </div>

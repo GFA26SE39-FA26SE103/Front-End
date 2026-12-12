@@ -83,12 +83,12 @@ describe('Operator Task Board', () => {
   });
   it('does not offer creation to a Manager', async () => {
     session('MANAGER'); page();
-    await screen.findByRole('link', { name: task.title });
+    await screen.findByRole('link', { name: `View details for ${task.title}` });
     expect(screen.queryByRole('button', { name: 'Create task' })).not.toBeInTheDocument();
   });
   it('loads real API data and applies filters on the server', async () => {
     const user = userEvent.setup(); page();
-    expect(await screen.findByRole('link', { name: task.title })).toHaveAttribute('href', '/operator/tasks/task-1');
+    expect(await screen.findByRole('link', { name: `View details for ${task.title}` })).toHaveAttribute('href', '/operator/tasks/task-1');
     expect(screen.getByText('Operational event · EVT-12345678')).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Status'), 'ALL');
     await waitFor(() => expect(listTasks).toHaveBeenLastCalledWith({ status: 'OFFERED,ACCEPTED,IN_PROGRESS,SUBMITTED,VERIFIED,CANCELLED', needsAssignment: false }, expect.any(AbortSignal)));
@@ -126,7 +126,7 @@ describe('Operator Task Board', () => {
     vi.mocked(listTasks).mockRejectedValue(new ApiError(503, 'TASK_SCHEMA_NOT_READY', 'Task schema is not ready.'));
     page();
     expect(await screen.findByRole('alert')).toHaveTextContent('Task schema is not ready.');
-    expect(screen.queryByRole('link', { name: task.title })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: `View details for ${task.title}` })).not.toBeInTheDocument();
   });
   it('allows Admin to inspect but never exposes Operator assignment actions', async () => {
     session('ADMIN'); page('/operator/tasks/task-1');

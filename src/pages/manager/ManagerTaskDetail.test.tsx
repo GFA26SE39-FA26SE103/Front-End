@@ -58,7 +58,7 @@ it('shows assignment history and submitted evidence without review controls', as
   show();
   expect(await screen.findByText('Previous Staff')).toBeVisible();
   expect(await screen.findByText('Area cleared.')).toBeVisible();
-  expect(screen.getByRole('link', { name: 'View source incident' })).toHaveAttribute('href', '/manager/incidents?incidentId=incident-1');
+  expect(screen.getByRole('link', { name: 'View source incident' })).toHaveAttribute('href', '/manager/incidents/incident-1');
   expect(screen.queryByRole('button', { name: 'Verify task' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
 });
