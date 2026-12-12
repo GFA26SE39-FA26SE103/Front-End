@@ -182,7 +182,8 @@ describe('StoreLayout', () => {
       await user.click(deleteButton);
       expect(deleteFloor).not.toHaveBeenCalled();
 
-      await user.click(deleteButton);
+      expect(confirm).not.toHaveBeenCalled();
+      await user.click(within(screen.getByRole('dialog', { name: 'Delete floor?' })).getByRole('button', { name: 'Delete floor' }));
       expect(await screen.findByRole('heading', { name: 'Ground floor' })).toBeVisible();
       expect(screen.getByText('Deleted floor "Test floor".')).toBeVisible();
       expect(screen.queryByRole('button', { name: /Test floor/ })).not.toBeInTheDocument();
@@ -203,7 +204,9 @@ describe('StoreLayout', () => {
       await user.click(screen.getByRole('button', { name: 'Edit floor' }));
       const dialog = screen.getByRole('dialog');
       await user.click(within(dialog).getByRole('button', { name: 'Delete floor' }));
-      expect(await within(dialog).findByRole('alert')).toHaveTextContent(message);
+      await user.click(within(screen.getByRole('dialog', { name: 'Delete floor?' })).getByRole('button', { name: 'Delete floor' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
       expect(screen.getByRole('heading', { name: 'Ground floor' })).toBeInTheDocument();
       expect(within(dialog).getByRole('button', { name: 'Save floor' })).toBeEnabled();
     } finally {
@@ -315,6 +318,9 @@ describe('StoreLayout', () => {
 
     expect(await screen.findByRole('heading', { name: 'Camera coverage' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Frozen aisle (FROZEN)' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Ground floor.*Floor 1/ }));
+    expect(await screen.findByRole('img', { name: /uploaded floor plan/i })).toHaveAttribute('src', 'blob:floor-map');
+    expect(screen.queryByRole('heading', { name: 'Camera coverage' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Camera placement' })).not.toBeInTheDocument();
   });
 
@@ -326,10 +332,16 @@ describe('StoreLayout', () => {
       mapPolygon: [{ x: .1, y: .1 }, { x: .5, y: .1 }, { x: .5, y: .5 }],
       colorHex: '#3B82F6', minStaff: 0, status: 'ACTIVE', updatedAt: '2026-10-03T00:00:00Z',
     };
+    it('opens the zone selected on the dashboard directly in the editor', async () => {
+      vi.mocked(listZones).mockResolvedValueOnce([zone]);
+      renderPage('/admin/store-layout?floorId=floor-1&zoneId=zone-1');
+      await waitFor(() => expect(screen.getByLabelText('Zone name')).toHaveValue('Frozen aisle'));
+      expect(screen.getByRole('button', { name: 'Save zone' })).toBeEnabled();
+    });
+
     const dismissals = [
       { action: 'camera selection', name: 'CAM-02 Aisle camera' },
       { action: 'floor selection', name: /Upper floor.*Floor 2/ },
-      { action: 'camera picker', name: 'Place camera on map' },
     ];
 
     const openCoverage = async (placementDirty = false) => {
@@ -348,7 +360,6 @@ describe('StoreLayout', () => {
     };
 
     it.each(dismissals)('confirms dirty ROI dismissal through $action without losing a rejected draft', async ({ name }) => {
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
       const user = await openCoverage();
       const layer = screen.getByTestId('roi-drawing-layer');
       vi.spyOn(layer, 'getBoundingClientRect').mockReturnValue({
@@ -356,20 +367,18 @@ describe('StoreLayout', () => {
       });
       fireEvent.click(layer, { clientX: 10, clientY: 10 });
       await user.click(screen.getByRole('button', { name }));
-      expect(confirm).toHaveBeenCalledOnce();
+      await user.click(await screen.findByRole('button', { name: 'Keep editing' }));
       expect(screen.getByRole('heading', { name: 'Camera coverage' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'CAM-01 Entrance camera' })).toHaveAttribute('aria-pressed', 'true');
 
-      confirm.mockReturnValue(true);
       await user.click(screen.getByRole('button', { name }));
-      expect(confirm).toHaveBeenCalledTimes(2);
+      await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
       await waitFor(() => expect(screen.queryByRole('heading', { name: 'Camera coverage' })).not.toBeInTheDocument());
     });
 
     it.each(dismissals)('blocks $action during ROI save and allows clean dismissal once saving completes', async ({ name }) => {
       let finishSave!: (mapping: CameraZoneMapping) => void;
       vi.mocked(createCameraRoi).mockReturnValueOnce(new Promise(resolve => { finishSave = resolve; }));
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
       const user = await openCoverage();
       const layer = screen.getByTestId('roi-drawing-layer');
       vi.spyOn(layer, 'getBoundingClientRect').mockReturnValue({
@@ -381,7 +390,7 @@ describe('StoreLayout', () => {
       await waitFor(() => expect(createCameraRoi).toHaveBeenCalledOnce());
 
       await user.click(screen.getByRole('button', { name }));
-      expect(confirm).not.toHaveBeenCalled();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(screen.getByRole('heading', { name: 'Camera coverage' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'CAM-01 Entrance camera' })).toHaveAttribute('aria-pressed', 'true');
 
@@ -390,11 +399,10 @@ describe('StoreLayout', () => {
       expect(await screen.findByText('ROI saved for Frozen aisle.')).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name }));
       await waitFor(() => expect(screen.queryByRole('heading', { name: 'Camera coverage' })).not.toBeInTheDocument());
-      expect(confirm).not.toHaveBeenCalled();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('preserves placement drafts and coverage dirty state when another floor guard rejects dismissal', async () => {
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
       const user = await openCoverage(true);
       const layer = screen.getByTestId('roi-drawing-layer');
       vi.spyOn(layer, 'getBoundingClientRect').mockReturnValue({
@@ -404,10 +412,10 @@ describe('StoreLayout', () => {
       await user.click(screen.getByRole('button', { name: /Upper floor.*Floor 2/ }));
       expect(screen.getByRole('heading', { name: 'Camera coverage' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Ground floor.*Floor 1/ })).toHaveAttribute('aria-pressed', 'true');
-      expect(confirm).not.toHaveBeenCalled();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'CAM-02 Aisle camera' }));
-      expect(confirm).toHaveBeenCalledOnce();
+      await user.click(await screen.findByRole('button', { name: 'Keep editing' }));
       expect(screen.getByRole('heading', { name: 'Camera coverage' })).toBeInTheDocument();
       expect(screen.getByText('Unsaved')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Create floor' })).toBeDisabled();
@@ -443,28 +451,26 @@ describe('StoreLayout', () => {
     expect(screen.queryByRole('button', { name: /place cam-02 at/i })).not.toBeInTheDocument();
     expect(screen.getByText('Not on map')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Place camera on map' }));
-    expect(screen.getByRole('heading', { name: 'Place camera on map' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /place cam-01 entrance camera on the map/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Register a new camera' })).toHaveAttribute('href', '/admin/cameras');
-    expect(screen.queryByLabelText(/camera code/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'CAM-02 Spare camera' }));
+    expect(screen.queryByRole('button', { name: /^(Reset|Cancel|Save placement)$/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Place on map' }));
 
-    await user.click(screen.getByRole('button', { name: /place cam-02 spare camera on the map/i }));
-
-    expect(screen.queryByRole('heading', { name: 'Place camera on map' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Place CAM-02 at 50%, 50%' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Camera placement' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save placement' })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('button', { name: /place cam-02 at/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save placement' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Place on map' })).toBeEnabled();
   });
 
-  it('says so when every camera on the floor is already on the map', async () => {
-    const user = userEvent.setup();
+  it('lists only active cameras under the floor', async () => {
+    vi.mocked(listCameras).mockResolvedValue([camera, { ...camera, cameraId: 'camera-9', code: 'CAM-09', name: 'Retired camera', status: 'INACTIVE', mapX: null, mapY: null }]);
     renderPage();
-    await screen.findByRole('img', { name: /uploaded floor plan/i });
-
-    await user.click(screen.getByRole('button', { name: 'Place camera on map' }));
-
-    expect(screen.getByText('Every camera registered on this floor is already on the map.')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'CAM-01 Entrance camera' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'CAM-09 Retired camera' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Place camera on map' })).not.toBeInTheDocument();
   });
 
   it('uploads a replacement floor plan and refreshes its blob', async () => {
@@ -611,7 +617,7 @@ describe('StoreLayout', () => {
       },
       recentStaffNames: ['Floor Staff A'],
     });
-    const message = 'Cannot delete Section B. Still used by monitoring configurations (1), staff zone assignments (1). You can still edit and save the zone.';
+    const message = 'Cannot delete Section B. Still used by monitoring.';
     vi.mocked(deleteZone).mockRejectedValueOnce(new ApiError(409, 'ZONE_IN_USE', message));
     const user = userEvent.setup();
     renderPage();
@@ -620,7 +626,7 @@ describe('StoreLayout', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: 'Edit zone Section B' }), { key: 'Enter' });
 
     const usage = within(screen.getByRole('region', { name: 'Zone usage' }));
-    expect(await usage.findByText('Crowd Density · Enabled')).toBeInTheDocument();
+    expect(await usage.findByText('Crowd Density · Inactive')).toBeInTheDocument();
     expect(usage.getByText('DRAFT')).toBeInTheDocument();
     expect(usage.getByText('Recent staff: Floor Staff A')).toBeInTheDocument();
     expect(usage.getByRole('link', { name: /view ai configuration/i })).toHaveAttribute('href', '/admin/ai-config?zoneId=zone-density');

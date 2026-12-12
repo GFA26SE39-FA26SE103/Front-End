@@ -9,7 +9,7 @@ export type AuditLogEntry = {
 export type AuditLogPage = { items: AuditLogEntry[]; totalCount: number; page: number; pageSize: number; generatedAt: string; timeZone: string };
 export type AuditLogFacets = { actions: string[]; entityTypes: string[]; results: string[]; actors: { userId: string; fullName: string; role: string | null }[] };
 export type AuditLogFilter = {
-  from?: string; to?: string; userId?: string; action?: string; entityType?: string; result?: string; search?: string; page?: number; pageSize?: number;
+  from?: string; to?: string; userId?: string; action?: string; entityType?: string; entityId?: string; result?: string; search?: string; page?: number; pageSize?: number;
 };
 
 export function listAuditLogs(filter: AuditLogFilter, signal?: AbortSignal) {

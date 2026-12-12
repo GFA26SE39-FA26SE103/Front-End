@@ -115,11 +115,6 @@
 .swatch-danger { background: var(--color-danger); }
 .swatch-neutral { background: var(--color-text-dim); }
 
-.swatchCamera {
-  border: 2px solid var(--color-primary);
-  background: var(--color-surface);
-}
-
 .hint,
 .muted {
   color: var(--color-text-muted);
@@ -366,3 +361,6 @@
   text-align: right;
   font-weight: 500;
 }
+
+.cameraSymbol { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: white; }
+.noCamera { color: var(--color-danger); font-size: 12px; }

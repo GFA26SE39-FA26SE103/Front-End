@@ -16,6 +16,7 @@ export type ZoneEditorSave = {
 };
 
 export type ZoneEditorOverlayProps = {
+  initialZoneId?: string;
   zones: ZoneRecord[];
   saving: boolean;
   onSave: (zone: ZoneEditorSave) => Promise<void> | void;
@@ -95,7 +96,7 @@ const textColorFor = (color: string) => {
   return red * 0.299 + green * 0.587 + blue * 0.114 > 160 ? '#111827' : '#FFFFFF';
 };
 
-export function ZoneEditorOverlay({ zones, saving, onSave, onDelete, onCancel }: ZoneEditorOverlayProps) {
+export function ZoneEditorOverlay({ initialZoneId, zones, saving, onSave, onDelete, onCancel }: ZoneEditorOverlayProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const drawingLayerRef = useRef<SVGSVGElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
@@ -154,6 +155,15 @@ export function ZoneEditorOverlay({ zones, saving, onSave, onDelete, onCancel }:
     setConfirmDelete(false);
     setError('');
   };
+
+  const initialSelection = useRef(initialZoneId);
+  useEffect(() => {
+    const zone = zones.find(item => item.zoneId === initialSelection.current);
+    if (zone) {
+      initialSelection.current = undefined;
+      selectZone(zone);
+    }
+  }, [zones]);
 
   const remember = (snapshot: MapPoint[]) => {
     setHistory((current) => [...current, clonePoints(snapshot)].slice(-HISTORY_LIMIT));
@@ -290,8 +300,9 @@ export function ZoneEditorOverlay({ zones, saving, onSave, onDelete, onCancel }:
     if (!/^#[0-9A-F]{6}$/i.test(colorHex)) return setError('Choose a valid zone color.');
     const areaText = areaM2.trim().replace(',', '.');
     const area = areaText ? Number(areaText) : null;
+    if (areaEdited && area !== null && area <= 0) return setError('Zone area must be greater than zero.');
     if (areaEdited && area !== null && (!/^\d+(?:\.\d{1,2})?$/.test(areaText) || area < 0.01 || area > 9999999999.99))
-      return setError('Enter a zone area from 0.01 to 9999999999.99 m² with up to two decimal places.');
+      return setError('Enter a zone area with up to 10 digits and 2 decimal places.');
     setError('');
     try {
       await onSave({ zoneId: selectedZoneId, name: trimmedName, zoneType, colorHex: colorHex.toUpperCase(), mapPolygon: points,
@@ -368,9 +379,8 @@ export function ZoneEditorOverlay({ zones, saving, onSave, onDelete, onCancel }:
         </select>
       </label>
       <label className={s.field}>Zone area (m²)
-        <input aria-label="Zone area (m²)" aria-describedby="zone-area-help" inputMode="decimal" value={areaM2}
+        <input aria-label="Zone area (m²)" inputMode="decimal" value={areaM2}
           onChange={(event) => { setAreaM2(event.target.value); setAreaEdited(true); }} />
-        <small id="zone-area-help">Enter the measured floor area covered by the single camera ROI for crowd density.</small>
       </label>
       {selectedZoneId && <ZoneUsageSummary key={`${selectedZoneId}:${usageRevision}`} zoneId={selectedZoneId} />}
       {error && <p className={s.error} role="alert">{error}</p>}
@@ -381,12 +391,12 @@ export function ZoneEditorOverlay({ zones, saving, onSave, onDelete, onCancel }:
           <button type="button" className={s.delete} disabled={saving} onClick={() => void remove()}>{saving ? 'Deleting…' : 'Delete permanently'}</button>
         </div>
       </div>}
-      <div className={s.actions}>
+      {!confirmDelete && <div className={s.editorActions}>
         <button type="button" disabled={!canUndo || saving} onClick={undo}>Undo</button>
-        {selectedZoneId && !confirmDelete && <button type="button" className={s.delete} disabled={saving} onClick={() => setConfirmDelete(true)}>Delete zone</button>}
+        {selectedZoneId && <button type="button" className={s.delete} disabled={saving} onClick={() => setConfirmDelete(true)}>Delete zone</button>}
         <button type="button" disabled={saving} onClick={onCancel}>Cancel</button>
         <button type="button" className={s.save} disabled={saving || !complete} onClick={() => void save()}>{saving ? 'Saving…' : 'Save zone'}</button>
-      </div>
+      </div>}
     </div>
   );
 

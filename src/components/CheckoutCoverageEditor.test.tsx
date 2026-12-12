@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { mockNativeDialogs } from '../test/dialog';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -74,12 +75,12 @@ async function chooseCounter(user: ReturnType<typeof userEvent.setup>, id = 'cou
 }
 
 describe('CheckoutCoverageEditor', () => {
+  mockNativeDialogs();
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getMonitoring).mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'No monitoring configuration.'));
     counters = [{ ...counter }, { ...counter, checkoutCounterId: 'counter-2', code: 'LANE-2', name: 'Lane two' }];
     mappings = [];
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     vi.mocked(getCameraPreview).mockResolvedValue(new Blob(['preview'], { type: 'image/jpeg' }));
     URL.createObjectURL = vi.fn(() => 'blob:checkout-preview');
     URL.revokeObjectURL = vi.fn();
@@ -278,11 +279,12 @@ describe('CheckoutCoverageEditor', () => {
     render(<CheckoutCoverageEditor camera={camera} zones={zones} />);
     await chooseCounter(user);
     await user.type(screen.getByLabelText('Counter name'), ' edited');
-    vi.mocked(window.confirm).mockReturnValueOnce(false);
     await user.selectOptions(screen.getByLabelText('Checkout counter'), 'counter-2');
+    await user.click(await screen.findByRole('button', { name: 'Keep editing' }));
     expect(screen.getByLabelText('Checkout counter')).toHaveValue('counter-1');
     vi.mocked(listCounterCheckoutMappings).mockRejectedValueOnce(new ApiError(503, 'CHECKOUT_SCHEMA_NOT_READY', 'Checkout schema unavailable.'));
     await user.selectOptions(screen.getByLabelText('Checkout counter'), 'counter-2');
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/503|unavailable/i);
     expect(screen.getByRole('button', { name: 'Save counter' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Retry checkout load' }));
@@ -329,7 +331,10 @@ describe('CheckoutCoverageEditor', () => {
     render(<CheckoutCoverageEditor camera={camera} zones={zones} />);
     await chooseCounter(user);
     await user.click(screen.getByRole('button', { name: 'Delete counter' }));
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/all 2 camera mappings.*other cameras/i));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete checkout counter?' });
+    expect(dialog).toHaveTextContent(/all 2 camera mappings.*other cameras/i);
+    expect(deleteCheckoutCounter).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Delete counter' }));
     await waitFor(() => expect(deleteCheckoutCounter).toHaveBeenCalledWith('counter-1', version));
     expect(counters.map(c => c.checkoutCounterId)).toEqual(['counter-2']);
   });
@@ -340,6 +345,7 @@ describe('CheckoutCoverageEditor', () => {
     render(<CheckoutCoverageEditor camera={camera} zones={zones} />);
     await chooseCounter(user);
     await user.click(screen.getByRole('button', { name: 'Delete camera mapping' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete mapping' }));
     await waitFor(() => expect(deleteCheckoutMapping).toHaveBeenCalledWith('counter-1', 'cam-1', version));
     expect(mappings).toEqual([expect.objectContaining({ cameraId: 'cam-2' })]);
     expect(deleteCheckoutCounter).not.toHaveBeenCalled();

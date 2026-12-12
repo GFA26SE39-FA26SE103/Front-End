@@ -14,6 +14,9 @@ const ranges: { value: Range; label: string }[] = [
 ];
 const actionLabels: Record<string, string> = {
   DISMISS_INCIDENT: 'Incident dismissed', CLOSE_INCIDENT: 'Incident closed', MITIGATE_INCIDENT: 'Incident mitigated',
+  UPDATE_RECOMMENDATION_SETTINGS: 'AI recommendation settings changed',
+  CREATE_SLA_POLICY: 'SLA policy created', UPDATE_SLA_POLICY: 'SLA policy updated', UPDATE_SLA_ESCALATION: 'SLA escalation updated',
+  UPDATE_SLA_ALERT_ACTION: 'SLA alert response updated', DELETE_SLA_ALERT_ACTION: 'SLA alert response removed',
   UPDATE_NOTIFICATION_SETTINGS: 'Notification settings changed', EXPORT_ANALYTICS_REPORT: 'Analytics report exported',
   RECOMMENDATION_DECISION: 'Recommendation decided',
 };

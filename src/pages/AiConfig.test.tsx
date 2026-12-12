@@ -144,10 +144,11 @@ describe('API-backed monitoring configuration', () => {
     expect(screen.queryByLabelText('Checkout Capacity Issue warning')).not.toBeInTheDocument();
   });
 
-  it('shows Checkout measurements and explains why checkout-only rules are unavailable', async () => {
+  it('hides Checkout measurements and explains why checkout-only rules are unavailable', async () => {
     checkoutCatalog = true; checkoutZone = true;
     show();
-    expect(await screen.findByRole('heading', { name: 'Checkout measurements' })).toBeInTheDocument();
+    await screen.findByRole('button', { name: 'Create configuration' });
+    expect(screen.queryByRole('heading', { name: 'Checkout measurements' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Create configuration' }));
     const picker = screen.getByLabelText('Add a rule');
     expect(within(picker).getByRole('option', { name: /Excessive Waiting Time.*Unavailable/ })).toBeDisabled();
@@ -161,7 +162,6 @@ describe('API-backed monitoring configuration', () => {
     expect(within(screen.getByLabelText('Add a rule')).getByRole('option', { name: 'Excessive Waiting Time' })).toBeEnabled();
     chooseRule('wait');
     expect(screen.queryByLabelText('Excessive Waiting Time unit')).not.toBeInTheDocument();
-    expect(screen.getByText(/Review requires.*Service ROI/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Excessive Waiting Time warning exit'), { target: { value: '3' } });
     fireEvent.change(screen.getByLabelText('Excessive Waiting Time critical exit'), { target: { value: '6' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
@@ -253,7 +253,7 @@ describe('API-backed monitoring configuration', () => {
     densityCatalog = true;
     config = { ...savedConfig(), rules: [{ ...savedConfig().rules[0], eventTypeId: 'crowd', eventCode: crowdType.code }] };
     show(); fireEvent.click(await screen.findByRole('button', { name: 'Edit configuration' }));
-    expect(screen.getByText('People count')).toBeInTheDocument();
+    expect(screen.getByLabelText('Overcrowding / Congestion warning')).toHaveValue(3);
     expect(screen.queryByLabelText('Overcrowding / Congestion measurement')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Overcrowding / Congestion unit')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Overcrowding / Congestion warning')).toHaveValue(3);
@@ -462,8 +462,6 @@ describe('API-backed monitoring configuration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
     expect(screen.getByLabelText('Long Queue critical exit')).toHaveAccessibleDescription('Critical exit must be above Warning entry and below Critical entry.'); expect(writes).toHaveLength(0);
     fireEvent.change(screen.getByLabelText('Long Queue critical exit'), { target: { value: '18' } });
-    expect(within(screen.getByRole('group', { name: 'WARNING' })).getByText('8 ≤ x < 10')).toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: 'CRITICAL' })).getByText('18 ≤ x < 20')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save configuration' })); await screen.findByText('Configuration saved as Draft. Review it before activating.');
     expect((writes.find(r => r.method === 'PUT')!.body.rules as unknown[])[0]).toMatchObject({ warningThreshold: 10, criticalThreshold: 20, warningExitThreshold: 8, criticalExitThreshold: 18 });
   });
@@ -488,8 +486,8 @@ describe('API-backed monitoring configuration', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'View rules for Actual queue zone' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Edit configuration' }));
     fireEvent.change(screen.getByLabelText('Configuration name'), { target: { value: 'Pending draft' } });
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
     fireEvent.click(screen.getByRole('button', { name: '‹ All zones' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
     expect(screen.getByLabelText('Configuration name')).toHaveValue('Pending draft');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByRole('button', { name: 'Browser back' }));

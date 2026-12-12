@@ -5,6 +5,10 @@ export function getCurrentUser(signal?: AbortSignal): Promise<AuthUser> {
   return apiFetch<AuthUser>('/api/auth/me', { signal });
 }
 
+export function renewSession(signal: AbortSignal): Promise<AuthSession> {
+  return apiFetch<AuthSession>('/api/auth/renew', { method: 'POST', signal });
+}
+
 export type SignInResult = 'ok' | 'invalid' | 'error' | 'suspended' | 'rate-limited' | 'password-change-required' | 'temporary-expired';
 type InitialChallenge = { token: string; email: string; expiresAt: string };
 let initialChallenge: InitialChallenge | null = null;

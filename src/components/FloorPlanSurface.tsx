@@ -26,6 +26,7 @@ export type FloorPlanSurfaceProps = {
   /** Zones shown read-only under the cameras whenever the zone editor is closed. */
   zones?: ZoneRecord[];
   zoneEditor?: {
+    initialZoneId?: string;
     zones: ZoneRecord[];
     saving: boolean;
     onSave: (zone: ZoneEditorSave) => Promise<void> | void;

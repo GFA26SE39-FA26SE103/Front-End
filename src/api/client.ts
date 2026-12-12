@@ -55,7 +55,7 @@ export async function apiFetch<T = void>(path: string, init: ApiFetchInit = {}):
       } catch {
         // Empty and non-JSON failures still become a typed, sanitized error.
       }
-      if (response.status === 401) {
+      if (response.status === 401 && session && loadSession()?.accessToken === session.accessToken) {
         clearSession();
         window.dispatchEvent(new Event('auth:expired'));
       }

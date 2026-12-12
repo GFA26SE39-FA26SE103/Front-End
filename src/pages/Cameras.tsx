@@ -25,6 +25,8 @@ import { CameraEditor } from '../components/CameraEditor';
 import { cameraName, cameraCode } from '../components/cameraIdentity';
 import { CameraConnectionConfiguration } from '../components/CameraConnectionConfiguration';
 import { Dialog } from '../components/Dialog';
+import { Pager } from '../components/Pager';
+import { pageCount } from '../components/paging';
 import { RecordedVideoUpload } from '../components/RecordedVideoUpload';
 import { Icon } from '../components/Icon';
 import { Button, Card, CardHeader, Chip, SearchBox, Segmented, Select } from '../components/ui';
@@ -67,6 +69,8 @@ type PreviewFailure = {
   actionableError: boolean;
 };
 
+const PAGE_SIZE = 10;
+
 export default function Cameras() {
   const [params] = useSearchParams();
   const requestedCameraId = params.get('cameraId') ?? '';
@@ -75,6 +79,8 @@ export default function Cameras() {
   const [query, setQuery] = useState('');
   const [floorFilter, setFloorFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'all' | CameraDisplayStatus>('all');
+  // Undefined follows the selected camera, so a newly registered or deep-linked camera is always on the page shown.
+  const [chosenPage, setChosenPage] = useState<number>();
   const [selected, setSelected] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>('live');
   const [previewState, setPreviewState] = useState<PreviewState>('stopped');
@@ -117,7 +123,7 @@ export default function Cameras() {
         setFloors(floorOptions);
         setCameras(loaded);
         const requested = loaded.find(camera => camera.id === requestedCameraId);
-        setSelected((current) => requestedCameraId ? requested?.id ?? null : loaded.some((camera) => camera.id === current) ? current : loaded[0]?.id ?? null);
+        setSelected((current) => requestedCameraId ? requested?.id ?? null : loaded.some((camera) => camera.id === current) ? current : (loaded.find((camera) => camera.lifecycleStatus === 'ACTIVE') ?? loaded[0])?.id ?? null);
         if (requested) setFloorFilter(requested.floorId);
         if (requestedCameraId && !requested) setSelectionError('The requested camera was not found. Choose a camera from the list.');
       } catch (error) {
@@ -167,8 +173,12 @@ export default function Cameras() {
     return cameras.filter((camera) =>
       (floorFilter === 'all' || camera.floorId === floorFilter)
       && (statusFilter === 'all' || camera.status === statusFilter)
-      && (!normalized || camera.code.toLowerCase().includes(normalized) || camera.name.toLowerCase().includes(normalized) || camera.zones.some((zone) => zone.name.toLowerCase().includes(normalized))));
+      && (!normalized || camera.code.toLowerCase().includes(normalized) || camera.name.toLowerCase().includes(normalized)))
+      .sort((a, b) => Number(a.lifecycleStatus !== 'ACTIVE') - Number(b.lifecycleStatus !== 'ACTIVE'));
   }, [cameras, floorFilter, query, statusFilter]);
+
+  const selectedPage = Math.floor(Math.max(0, visible.findIndex((item) => item.id === selected)) / PAGE_SIZE) + 1;
+  const page = Math.min(chosenPage ?? selectedPage, pageCount(visible.length, PAGE_SIZE));
 
   const camera = cameras.find((item) => item.id === selected);
   const previewFailure = camera ? previewFailures[camera.id] : undefined;
@@ -251,6 +261,9 @@ export default function Cameras() {
     setConnectionEditorOpen(false);
     setConnection({ cameraId: view.id, state: recorded ? 'not-configured' : 'checking' });
     setSelected(view.id);
+    setQuery('');
+    setStatusFilter('all');
+    setChosenPage(undefined);
     setFloorFilter(view.floorId);
     setUploadOpen(recorded);
     setRegistrationOpen(false);
@@ -378,12 +391,12 @@ export default function Cameras() {
         <div className={s.registryHeader}>
           <CardHeader title="Camera registry" />
           <div className={s.registryFilters}>
-            <SearchBox value={query} onChange={setQuery} placeholder="Search camera" width={170} />
+            <SearchBox value={query} onChange={(value) => { setQuery(value); setChosenPage(undefined); }} placeholder="Search name or code" width={190} />
             <div className={s.floorFilter}>
-              <Select ariaLabel="Filter by floor" value={floorFilter} onChange={setFloorFilter} chevron="chevron-down-small" chevronSize={13} height={32} options={[{ value: 'all', label: 'All floors' }, ...floors.map((floor) => ({ value: floor.id, label: floor.label }))]} />
+              <Select ariaLabel="Filter by floor" value={floorFilter} onChange={(value) => { setFloorFilter(value); setChosenPage(undefined); }} chevron="chevron-down-small" chevronSize={13} height={32} options={[{ value: 'all', label: 'All floors' }, ...floors.map((floor) => ({ value: floor.id, label: floor.label }))]} />
             </div>
             <div className={s.statusFilter}>
-              <Select ariaLabel="Filter by status" value={statusFilter} onChange={setStatusFilter} chevron="chevron-down-small" chevronSize={13} height={32} options={[
+              <Select ariaLabel="Filter by status" value={statusFilter} onChange={(value) => { setStatusFilter(value); setChosenPage(undefined); }} chevron="chevron-down-small" chevronSize={13} height={32} options={[
                 { value: 'all', label: 'All statuses' },
                 { value: 'Online', label: 'Online' },
                 { value: 'Offline', label: 'Offline' },
@@ -403,9 +416,9 @@ export default function Cameras() {
         {!loading && !loadError && (
           <div className={s.table} role="table">
             <div className={`${s.row} ${s.head}`} role="row">
-              <span>CAMERA</span><span>FLOOR · ZONE</span><span>STATUS</span><span>INSTALLED</span><span>WARRANTY</span><span>LAST SEEN</span>
+              <span>CAMERA</span><span>FLOOR · ZONE</span><span>STATUS</span><span>INSTALLED</span><span>WARRANTY</span><span>LAST ACTIVE</span>
             </div>
-            {visible.map((item) => {
+            {visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((item) => {
               const active = item.id === selected;
               return (
                 <button key={item.id} role="row" disabled={uploadBusy} className={`${s.row} ${active ? s.selected : ''}`} onClick={() => selectCamera(item.id)}>
@@ -413,7 +426,7 @@ export default function Cameras() {
                     <Icon name={active ? 'camera-row-active' : 'camera-row'} size={14} />
                     <span className={s.codeText}><strong>{cameraName(item)}</strong>{cameraCode(item) && <small>{cameraCode(item)}</small>}</span>
                   </span>
-                  <span className={s.zoneText}>{item.floor} · {item.zones.length ? item.zones.map((zone) => `${zone.code} ${zone.name}`).join(', ') : 'Unmapped'}</span>
+                  <span className={s.zoneText}>{item.floor} · {item.zones.length ? item.zones.map((zone) => zone.name).join(', ') : 'Unmapped'}</span>
                   <span>{statusChip(item.status)}</span>
                   <span>{item.installed}</span>
                   <span className={s.strong}>{item.warrantyUntil}</span>
@@ -424,6 +437,7 @@ export default function Cameras() {
             {visible.length === 0 && <p className={s.empty}>{statusFilter !== 'all' || floorFilter !== 'all' ? 'No cameras match the selected filters.' : `No camera matches “${query}”.`}</p>}
           </div>
         )}
+        {!loading && !loadError && <Pager label="Camera" page={page} pageSize={PAGE_SIZE} total={visible.length} onChange={setChosenPage} />}
       </Card>
 
       {camera && (
@@ -533,7 +547,6 @@ export default function Cameras() {
               </div>}
             </div>
           </div>
-          {camera.zones.length ? <div className={s.actions}>{camera.zones.map(zone => <a key={zone.zoneId} href={`/admin/ai-config?zoneId=${encodeURIComponent(zone.zoneId)}`}>Configure monitoring: {zone.name}</a>)}</div> : <p className={s.previewNote}>Configure camera coverage in <a href="/admin/store-layout">Store layout</a>.</p>}
         </Card>
       )}
       {camera && editorOpen && <CameraEditor camera={camera.record} floorLabel={camera.floorLabel} onClose={() => setEditorOpen(false)} onSaved={saved} />}

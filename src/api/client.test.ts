@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, apiFetch } from './client';
-import { saveSession } from '../auth/session';
+import { loadSession, saveSession } from '../auth/session';
 
 const user = {
   userId: '00000000-0000-0000-0000-000000000001',
@@ -82,6 +82,15 @@ describe('apiFetch', () => {
 
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it('ignores a delayed 401 for the token used before renewal', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async () => {
+      saveSession({ accessToken: 'renewed', expiresAt: '2099-01-01T00:00:00Z', user }, true);
+      return new Response(null, { status: 401 });
+    });
+    await expect(apiFetch('/api/private')).rejects.toMatchObject({ status: 401 });
+    expect(loadSession()?.accessToken).toBe('renewed');
   });
 
   it('passes the AbortSignal to fetch', async () => {

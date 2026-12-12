@@ -3,12 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
-import { getCurrentUser, signIn } from '../api/auth';
+import { getCurrentUser, renewSession, signIn } from '../api/auth';
 import { ApiError } from '../api/client';
 import { AdminLayout } from '../components/AdminLayout';
 import { clearSession, loadSession, saveSession, type AuthUser } from './session';
 
-vi.mock('../api/auth', () => ({ getCurrentUser: vi.fn(), signIn: vi.fn(), MAX_FAILED_ATTEMPTS: 5, LOCK_SECONDS: 900 }));
+vi.mock('../api/auth', () => ({ getCurrentUser: vi.fn(), renewSession: vi.fn(), signIn: vi.fn(), MAX_FAILED_ATTEMPTS: 5, LOCK_SECONDS: 900 }));
 vi.mock('../pages/SetupHealth', () => ({ default: () => <AdminLayout title="Dashboard" subtitle="Setup"><p>Admin dashboard content</p></AdminLayout> }));
 vi.mock('../pages/UsersRoles', () => ({ default: () => <p>Account admin content</p> }));
 vi.mock('../pages/manager/Dashboard', () => ({ default: () => <h1>Manager dashboard screen</h1> }));
@@ -40,6 +40,7 @@ describe('role routing and authenticated access', () => {
   beforeEach(() => {
     vi.mocked(getCurrentUser).mockReset().mockResolvedValue(makeUser());
     vi.mocked(signIn).mockReset();
+    vi.mocked(renewSession).mockReset().mockImplementation(async () => loadSession()!);
   });
   afterEach(() => vi.useRealTimers());
 
@@ -241,6 +242,30 @@ describe('role routing and authenticated access', () => {
     await act(async () => vi.advanceTimersByTime(10_001));
     expect(screen.getByText('Session expired')).toBeInTheDocument();
     expect(loadSession()).toBeNull();
+    expect(renewSession).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('extends a working session from the last input and preserves Remember me = %s', async remember => {
+    vi.useFakeTimers();
+    const user = makeUser();
+    const lifetime = 3_600_000;
+    saveSession({ user, accessToken: 'first', expiresAt: new Date(Date.now() + lifetime).toISOString() }, remember);
+    vi.mocked(renewSession).mockImplementation(async () => ({
+      user, accessToken: 'renewed-' + Date.now(), expiresAt: new Date(Date.now() + lifetime).toISOString(),
+    }));
+    show('/admin/users');
+    await act(async () => vi.advanceTimersByTime(lifetime - 60_000));
+    await act(async () => { window.dispatchEvent(new Event('keydown')); });
+    await act(async () => vi.advanceTimersByTime(10_000));
+    await act(async () => { window.dispatchEvent(new Event('pointerdown')); });
+    const expectedExpiry = Date.now() + lifetime;
+    await act(async () => vi.advanceTimersByTimeAsync(50_001));
+    expect(screen.getByText('Account admin content')).toBeInTheDocument();
+    expect(Date.parse(loadSession()!.expiresAt)).toBe(expectedExpiry);
+    expect((remember ? sessionStorage : localStorage).length).toBe(0);
+    expect(renewSession).toHaveBeenCalledTimes(2);
+    await act(async () => vi.advanceTimersByTimeAsync(expectedExpiry - Date.now()));
+    expect(screen.getByText('Session expired')).toBeInTheDocument();
   });
 
   it('reacts to logout in another tab', async () => {

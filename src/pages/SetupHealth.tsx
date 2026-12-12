@@ -5,10 +5,14 @@ import { Button, Chip, type Tone } from '../components/ui';
 import { getSetupOverview, getSystemHealthStatus, type SetupZone, type SetupOverview } from '../api/setup';
 import s from './SetupHealth.module.css';
 
-const layoutLink = (floorId: string, cameraId?: string) => '/admin/store-layout?floorId=' + encodeURIComponent(floorId) + (cameraId ? '&cameraId=' + encodeURIComponent(cameraId) : '');
+const layoutLink = (floorId: string, zoneId?: string) => '/admin/store-layout?floorId=' + encodeURIComponent(floorId) + (zoneId ? '&zoneId=' + encodeURIComponent(zoneId) : '');
 const aiLink = (zoneId: string) => '/admin/ai-config?zoneId=' + encodeURIComponent(zoneId);
 const tone = (status: string): Tone => status === 'ACTIVE' || status === 'ONLINE' || status === 'READY' || status === 'AVAILABLE' ? 'success' : status === 'DRAFT' || status === 'DEGRADED' || status === 'UNKNOWN' ? 'warning' : status === 'OFFLINE' || status === 'NOT_READY' || status === 'UNAVAILABLE' ? 'danger' : 'neutral';
-const stepLinks: Record<string, string> = { 'floor-zones': '/admin/store-layout', 'camera-source': '/admin/cameras', 'test-enable': '/admin/cameras', 'mapping-roi': '/admin/store-layout', rules: '/admin/ai-config', activation: '/admin/ai-config' };
+const stepLinks: Record<string, string> = {
+  'camera-source': '/admin/cameras',
+  'mapping-roi': '/admin/store-layout',
+  activation: '/admin/ai-config',
+};
 
 export default function SetupHealth() {
   const [data, setData] = useState<SetupOverview | null>(null);
@@ -44,8 +48,7 @@ export default function SetupHealth() {
   const match = (value: string) => value.toLowerCase().includes(normalized);
   const floors = data?.floors.filter(f => !floorId || f.floorId === floorId) ?? [];
   const zones = floors.flatMap(f => f.zones.filter(z => (!attentionOnly || !z.setupReady) && (!normalized || match(z.code + ' ' + z.name + ' ' + (z.configuration?.name ?? '') + ' ' + f.name))).map(zone => ({ floor: f, zone })));
-  return <AdminLayout title="Store setup overview"
-    actions={<></>}>
+  return <AdminLayout title="Store setup overview">
     <div className={s.page}>
       {error && <div className={s.alert} role="alert">{error}{data && <p>Showing the last successful snapshot. Status may have changed.</p>}<Button variant="secondary" disabled={refreshing} onClick={() => setRefreshKey(k => k + 1)}>Retry loading setup</Button></div>}
       {!data && refreshing && <p role="status">Loading floors, zones and configurations…</p>}
@@ -53,16 +56,16 @@ export default function SetupHealth() {
         {!data.hasDefaultStore && <div className={s.alert} role="alert">The default store seed is missing. Ask the backend team to restore the default store before setting up floors.</div>}
         <div className={s.stats}>
           <Stat label="Floor & zone structure" value={data.totals.floorCount + ' floors · ' + data.totals.zoneCount + ' zones'} />
-          <Stat label="Configuration activation" value={data.totals.activeConfigurationCount + ' / ' + data.totals.zoneCount} note={data.totals.readyToActivateCount + ' ready for review · ' + data.totals.configuredZoneCount + ' configured'} />
+          <Stat label="Monitoring rules active" value={data.totals.activeConfigurationCount + ' / ' + data.totals.zoneCount} />
           <Stat label="Camera setup" value={(data.steps.find(step => step.code === 'test-enable')?.completed ?? 0) + ' / ' + data.totals.cameraCount} />
           <Stat label="System health" value={getSystemHealthStatus(data)} to="/admin/system-health" />
         </div>
         <section className={s.panel}>
-          <div className={s.head}><div><h2>Setup progress</h2></div><Link className={s.linkButton} to="/admin/users">Manage accounts</Link></div>
-          <div className={s.steps}>{data.steps.map(step => {
+          <div className={s.head}><h2>Quick Access</h2></div>
+          <div className={s.steps}>{data.steps.filter(step => Object.hasOwn(stepLinks, step.code)).map(step => {
             const complete = step.total > 0 && step.completed === step.total;
-            return <Link key={step.code} to={stepLinks[step.code] ?? '/admin/ai-config'} className={s.step}>
-              <div className={s.head}><strong>{step.name}</strong><Chip tone={complete ? 'success' : step.completed ? 'warning' : 'neutral'}>{step.completed} / {step.total}</Chip></div>
+            return <Link key={step.code} to={stepLinks[step.code]} className={s.step}>
+              <div className={s.head}><strong>{step.code === 'activation' ? 'Monitoring rules' : step.name}</strong><Chip tone={complete ? 'success' : step.completed ? 'warning' : 'neutral'}>{step.completed} / {step.total}</Chip></div>
               <span className={s.open}>Open setup →</span>
             </Link>;
           })}</div>
@@ -73,15 +76,15 @@ export default function SetupHealth() {
           <label className={s.check}><input type="checkbox" checked={attentionOnly} onChange={e => setAttentionOnly(e.target.checked)} />Needs attention only</label>
         </div>
         <section className={s.panel}>
-          <div className={s.head}><div><h2>Zone configurations</h2></div><Link className={s.linkButton} to="/admin/ai-config">Open monitoring rules</Link></div>
+          <div className={s.head}><div><h2>Zone monitoring configurations</h2></div><Link className={s.linkButton} to="/admin/ai-config">Open monitoring rules</Link></div>
           {!data.floors.length ? <p className={s.empty}>No floors yet. <Link to="/admin/store-layout">Open Store layout</Link> to begin floor and zone setup.</p> : !zones.length ? <p className={s.empty}>No zones match these filters.{!data.totals.zoneCount && <> <Link to="/admin/store-layout">Add zones in Store layout</Link>.</>}</p> :
-            <div className={s.tableWrap}><table aria-label="Zone configurations"><thead><tr><th>Floor / Zone</th><th>Configuration</th><th>Activation</th><th>Readiness</th><th>Actions</th></tr></thead><tbody>
+            <div className={s.tableWrap}><table aria-label="Zone monitoring configurations"><thead><tr><th>Floor / Zone</th><th>Configuration</th><th>Status</th><th>Readiness</th><th>Actions</th></tr></thead><tbody>
               {zones.map(({ floor, zone }) => <tr key={zone.zoneId}>
                 <td><span className={s.muted}>Floor {floor.floorNumber} · {floor.name}</span><strong>{zone.name}</strong></td>
-                <td><strong>{zone.configuration?.name ?? 'Not configured'}</strong><span className={s.muted}>{zone.configuration ? zone.configuration.ruleCount + ' rules · ' + zone.configuration.enabledRuleCount + ' enabled' : 'No saved incident rules'}</span></td>
+                <td><strong>{zone.configuration?.name ?? 'Not configured'}</strong><span className={s.muted}>{zone.configuration ? zone.configuration.ruleCount + ' rules · ' + (zone.configuration.status === 'ACTIVE' ? zone.configuration.enabledRuleCount : 0) + ' active' : 'No saved monitoring rules'}</span></td>
                 <td><Chip tone={tone(zone.configuration?.status ?? '')}>{zone.configuration?.status ?? 'NOT CONFIGURED'}</Chip></td>
                 <td><strong className={zone.setupReady ? s.ready : s.needs}>{zone.setupReady ? (zone.canActivate ? 'Ready for review' : 'Setup valid') : 'Needs setup'}</strong><Requirements zone={zone} /></td>
-                <td><div className={s.rowActions}><Link className={s.linkButton} to={aiLink(zone.zoneId)}>{zone.canActivate ? 'Review configuration' : zone.configuration ? 'View configuration' : 'Configure zone'}</Link><Link to={layoutLink(floor.floorId, zone.cameras[0]?.cameraId)}>Layout & ROI</Link></div></td>
+                <td><div className={s.rowActions}><Link className={s.linkButton} to={aiLink(zone.zoneId)}>{zone.canActivate ? 'Review configuration' : zone.configuration ? 'View configuration' : 'Configure monitoring'}</Link><Link className={s.linkButton} to={layoutLink(floor.floorId, zone.zoneId)}>Configure zone layout</Link></div></td>
               </tr>)}
             </tbody></table></div>}
           {floors.filter(f => !f.hasMap || !f.zones.length).map(f => <p className={s.layoutIssue} key={f.floorId}>Floor {f.floorNumber} · {f.name}: {!f.hasMap ? 'floor map missing' : 'map saved'}{!f.zones.length ? ' · no zones' : ''}. <Link to={layoutLink(f.floorId)}>Complete layout</Link></p>)}
@@ -91,8 +94,8 @@ export default function SetupHealth() {
   </AdminLayout>;
 }
 
-function Stat({ label, value, note, to }: { label: string; value: string; note?: string; to?: string }) {
-  return <section className={s.stat} aria-label={label}><p>{label}</p><strong>{to ? <Link className={s.statusLink} to={to}>{value}</Link> : value}</strong>{note && <span>{note}</span>}</section>;
+function Stat({ label, value, to }: { label: string; value: string; to?: string }) {
+  return <section className={s.stat} aria-label={label}><p>{label}</p><strong>{to ? <Link className={s.statusLink} to={to}>{value}</Link> : value}</strong></section>;
 }
 function Requirements({ zone }: { zone: SetupZone }) {
   const cameraIssues = zone.setupReady ? [] : zone.cameras.flatMap(c => c.issues.map(i => ({ code: c.cameraId + i.code, message: c.code + ': ' + i.message })));

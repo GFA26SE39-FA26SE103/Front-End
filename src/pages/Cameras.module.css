@@ -422,21 +422,8 @@ button.row:hover {
   width: 100%;
 }
 
-.actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
 .testConnection {
   grid-column: 1 / -1;
-}
-
-.previewNote {
-  margin: -4px 0 0;
-  color: var(--color-text-muted);
-  font-size: 10px;
-  line-height: 1.45;
 }
 
 .errorBanner {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AdminLayout } from '../components/AdminLayout';
 import { AnnotatedPreview } from '../components/AnnotatedPreview';
-import { CheckoutRuntimePanel } from '../components/CheckoutRuntimePanel';
+import { useConfirm } from '../components/ConfirmDialog';
 import { Dialog } from '../components/Dialog';
 import { Button, Chip, type Tone } from '../components/ui';
 import { ApiError } from '../api/client';
@@ -324,12 +324,11 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
     requestAnimationFrame(() => typeSelect.current?.focus());
   };
   const apply = (saved: MonitoringConfiguration) => { setConfig(saved); setPolicies({}); fillForm(saved); setPreviewCameraId(null); onChanged(saved); };
-  const confirmDiscard = (text: string) => !dirty || window.confirm(text);
-  const reloadSaved = () => {
-    if (!confirmDiscard('Discard unsaved changes and reload the saved configuration?')) return;
+  const { guardDiscard, confirmDialog } = useConfirm();
+  const reloadSaved = () => guardDiscard(dirty, 'Your unsaved changes will be lost and the saved configuration will be reloaded.', () => {
     setLoading(true); setLoadFailed(false); setError(''); setNotice(''); setReview(null); setPreviewCameraId(null);
     onOpen(false); setReloadKey(k => k + 1);
-  };
+  });
 
   async function operation(work: () => Promise<void>) {
     setBusy(true); setError(''); setNotice('');
@@ -437,8 +436,9 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
       color: zone.colorHex ?? '#0d9494', points: camera.roiPolygon })) ?? [];
 
   return <div className={policyRule ? s.zoneWithPolicy : undefined}>
+    {confirmDialog}
     <div className={s.column}>
-    <button type="button" className={s.back} disabled={busy} onClick={() => { if (confirmDiscard('Discard unsaved changes and go back to all zones?')) onBack(); }}>‹ All zones</button>
+    <button type="button" className={s.back} disabled={busy} onClick={() => guardDiscard(dirty, 'Your unsaved changes to this configuration will be lost.', onBack)}>‹ All zones</button>
     <section className={s.panel}>
       <div className={s.head}>
         <div>
@@ -528,23 +528,13 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
           const parameters = mode === 'CHECKOUT_CAPACITY' ? checkoutParameters(r) : {};
           return <section key={r.eventTypeId} className={s.rule}>
             <div className={s.head}><h3>{label}</h3><Button variant="secondary" className={s.deleteButton} disabled={locked} onClick={() => setRuleToRemove(r)}>Remove {label}</Button></div>
-            <p className={s.help}>{mode === 'CROWD_DENSITY' ? 'Legacy density trigger' : modeLabel(supported ? mode : 'UNSUPPORTED')}</p>
+            {mode === 'CROWD_DENSITY' && <strong>Legacy density trigger</strong>}
             {mode === 'CROWD_DENSITY' && <p className={s.missingBox}>Remove this rule and add Congestion using people count.</p>}
             {!supported && mode !== 'CROWD_DENSITY' && <p className={s.help}>This measurement mode is unavailable.</p>}
             {!supported && checkoutMode && zone.zoneType !== 'CHECKOUT' && <p className={s.help}>{label} only applies to checkout zones. Use Overcrowding / Congestion for other areas.</p>}
             {!supported && t?.unsupportedReason && <p className={s.help}>{t.unsupportedReason}</p>}
-            {checkoutMode && supported && <p className={s.help}>
-              {mode === 'WAITING_TIME'
-                ? 'Review requires an enabled checkout queue source with a Service ROI.'
-                : mode === 'QUEUE_LENGTH'
-                  ? 'Counts people in the enabled counters\' Lane ROIs. No zone ROI is needed.'
-                  : 'Review requires enabled checkout counters with Lane and Staff ROIs and a selected queue source.'}
-            </p>}
             <div className={s.thresholdPairs}>
               {thresholdFields.map(({ level, entry, exit }) => {
-                const entryValue = r[entry].trim();
-                const exitValue = r[exit].trim();
-                const validPair = !errors[entry] && !errors[exit];
                 return <fieldset key={level} disabled={locked} className={s.thresholdPair}>
                   <legend>{level}</legend>
                   <div className={s.thresholdInputs}>
@@ -562,9 +552,6 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
                       </label>;
                     })}
                   </div>
-                  <p className={s.thresholdHint}>{validPair
-                    ? <><strong>Dual threshold</strong> · <code>{exitValue} ≤ x &lt; {entryValue}</code> keeps this rule level if already entered.</>
-                    : 'Set the exit below the entry threshold.'}</p>
                 </fieldset>;
               })}
             </div>
@@ -602,7 +589,6 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
       </form>}
     </section>
 
-    {!loading && !showForm && zone.zoneType === 'CHECKOUT' && <CheckoutRuntimePanel zone={zone} />}
 
     {review && !showForm && <section className={`${s.panel} ${s.review}`} id="configuration-review" aria-labelledby="configuration-review-title">
       <h2 className={s.title} id="configuration-review-title">Review & activate</h2>

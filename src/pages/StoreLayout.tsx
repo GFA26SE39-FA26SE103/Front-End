@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { listCameras, updateCamera, type CameraRecord, type CreateCameraRequest } from '../api/cameras';
 import { ApiError } from '../api/client';
 import {
@@ -19,6 +19,7 @@ import {
 import { AdminLayout } from '../components/AdminLayout';
 import { CameraCoverageEditor } from '../components/CameraCoverageEditor';
 import { cameraName, cameraCode } from '../components/cameraIdentity';
+import { useConfirm } from '../components/ConfirmDialog';
 import { Dialog } from '../components/Dialog';
 import { FloorPlanSurface, type PlacementChange } from '../components/FloorPlanSurface';
 import { FloorEditor } from '../components/FloorEditor';
@@ -53,6 +54,8 @@ export default function StoreLayout() {
   const [params, setParams] = useSearchParams();
   const requestedFloorId = params.get('floorId') ?? '';
   const requestedCameraId = params.get('cameraId') ?? '';
+  const requestedZoneId = params.get('zoneId');
+  const [initialZoneId, setInitialZoneId] = useState<string>();
   const [stores, setStores] = useState<SupermarketRecord[]>([]);
   const [floors, setFloors] = useState<FloorRecord[]>([]);
   const [floorEditor, setFloorEditor] = useState<FloorRecord | 'new' | null>(null);
@@ -79,7 +82,6 @@ export default function StoreLayout() {
   const [coverageDirty, setCoverageDirty] = useState(false);
   const [coverageBusy, setCoverageBusy] = useState(false);
   const [adjacencyOpen, setAdjacencyOpen] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -118,6 +120,12 @@ export default function StoreLayout() {
         ]);
         if (controller.signal.aborted) return;
         setZones(loadedZones);
+        if (requestedZoneId && selectedFloorId === requestedFloorId) {
+          if (loadedZones.some(zone => zone.zoneId === requestedZoneId)) {
+            setInitialZoneId(requestedZoneId);
+            setZoneEditing(true);
+          } else setActionError('The requested zone was not found on this floor.');
+        }
         setCameras(loadedCameras);
         setDrafts({});
         const targetCamera = selectedFloorId === requestedFloorId ? requestedCameraId : '';
@@ -130,7 +138,7 @@ export default function StoreLayout() {
       }
     })();
     return () => controller.abort();
-  }, [selectedFloorId, requestedFloorId, requestedCameraId]);
+  }, [selectedFloorId, requestedFloorId, requestedCameraId, requestedZoneId]);
 
   useEffect(() => {
     if (!selectedFloorId) return;
@@ -194,25 +202,34 @@ export default function StoreLayout() {
     return draft ? { ...camera, mapX: draft.x, mapY: draft.y, mapRotationDeg: draft.rotationDeg } : camera;
   }), [cameras, drafts]);
   const mapCameras = useMemo(() => displayedCameras.filter(isPlaced), [displayedCameras]);
-  const unplacedCameras = useMemo(() => cameras.filter((camera) => !isPlaced(camera) && !drafts[camera.cameraId]), [cameras, drafts]);
+  const listedCameras = useMemo(() => displayedCameras.filter((camera) => camera.status === 'ACTIVE'), [displayedCameras]);
   const selectedCamera = cameras.find((camera) => camera.cameraId === selectedCameraId) ?? null;
   const selectedDraft = selectedCameraId ? drafts[selectedCameraId] : undefined;
   const dirtyCameraIds = useMemo(() => new Set(Object.keys(drafts)), [drafts]);
-  const otherFloorChangesBlocked = uploading || saving || zoneSaving || zoneEditing || adjacencyOpen || dirtyCameraIds.size > 0;
+  const otherFloorChangesBlocked = uploading || saving || zoneSaving || (zoneEditing && mapState.status === 'ready') || adjacencyOpen || dirtyCameraIds.size > 0;
   const floorChangesBlocked = otherFloorChangesBlocked || coverageEditing;
 
   // Checking permission must not clear flags: another guard may still reject dismissal.
   // The editor's stable notification setters receive false from its unmount cleanup.
-  const canDismissCoverage = () => !coverageEditing || !coverageBusy
-    && (!coverageDirty || window.confirm('Discard unsaved ROI or counter changes?'));
+  const { guardDiscard, confirmDialog } = useConfirm();
+  const leaveCoverage = (action: () => void) => {
+    if (coverageEditing && coverageBusy) return;
+    guardDiscard(coverageEditing && coverageDirty, 'Your unsaved ROI or counter changes will be lost.', action);
+  };
 
   const selectFloor = (floorId: string | null) => {
-    if (otherFloorChangesBlocked || !canDismissCoverage()) return;
+    if (otherFloorChangesBlocked) return;
+    leaveCoverage(() => openFloor(floorId));
+  };
+
+  const openFloor = (floorId: string | null) => {
+    if (floorId !== selectedFloorId) setMapState(initialMapState);
     setSelectedFloorId(floorId);
-    setMapState(initialMapState);
+    setSelectedCameraId(null);
+    setCameraSelectionError('');
+    setInitialZoneId(undefined);
     setActionError('');
     setActionMessage('');
-    setPickerOpen(false);
     setZoneEditing(false);
     setCoverageEditing(false);
     setAdjacencyOpen(false);
@@ -291,11 +308,8 @@ export default function StoreLayout() {
   };
 
   const placeCamera = (camera: CameraRecord) => {
-    if (!canDismissCoverage()) return;
     setSelectedCameraId(camera.cameraId);
     setDrafts((current) => ({ ...current, [camera.cameraId]: { x: 0.5, y: 0.5, rotationDeg: camera.mapRotationDeg ?? 0 } }));
-    setPickerOpen(false);
-    setCoverageEditing(false);
     setActionError('');
     setActionMessage(`${camera.code} is in the centre of the map. Drag it into position, then save its placement.`);
   };
@@ -412,16 +426,15 @@ export default function StoreLayout() {
 
         <Overline>CAMERAS ON THIS FLOOR</Overline>
         <div className={s.cameraList}>
-          {detailsLoading ? <p className={s.state}>Loading cameras…</p> : displayedCameras.map((camera) => (
+          {detailsLoading ? <p className={s.state}>Loading cameras…</p> : listedCameras.map((camera) => (
             <button
               key={camera.cameraId}
               className={`${s.cameraRow} ${selectedCameraId === camera.cameraId ? s.activeRow : ''}`}
-              onClick={() => {
-                if (!canDismissCoverage()) return;
+              onClick={() => leaveCoverage(() => {
                 setSelectedCameraId(camera.cameraId);
                 setCameraSelectionError('');
                 setCoverageEditing(false);
-              }}
+              })}
               aria-pressed={selectedCameraId === camera.cameraId}
               aria-label={`${camera.code} ${camera.name}`}
               disabled={zoneEditing}
@@ -431,15 +444,8 @@ export default function StoreLayout() {
               {drafts[camera.cameraId] ? <i>Unsaved</i> : !isPlaced(camera) && <i className={s.notPlaced}>Not on map</i>}
             </button>
           ))}
-          {!detailsLoading && cameras.length === 0 && <p className={s.state}>No cameras registered on this floor.</p>}
+          {!detailsLoading && listedCameras.length === 0 && <p className={s.state}>{cameras.length ? 'No active cameras on this floor.' : 'No cameras registered on this floor.'}</p>}
         </div>
-        <Button variant="secondary" icon="plus-primary" block disabled={!selectedFloor || zoneEditing || mapState.status !== 'ready'} onClick={() => {
-          if (!canDismissCoverage()) return;
-          setCoverageEditing(false);
-          setPickerOpen((open) => !open);
-        }}>
-          {pickerOpen ? 'Close camera picker' : 'Place camera on map'}
-        </Button>
 
         <div className={s.source}>
           <Overline>FLOOR PLAN SOURCE</Overline>
@@ -482,6 +488,7 @@ export default function StoreLayout() {
             const next = new URLSearchParams(params);
             next.delete('floorId');
             next.delete('cameraId');
+            next.delete('zoneId');
             setParams(next, { replace: true });
           }
           setActionMessage(`Deleted floor "${deleted.name}".`);
@@ -497,27 +504,6 @@ export default function StoreLayout() {
       />}
 
       <div className={s.workspace}>
-        {pickerOpen && selectedFloor && (
-          <Card className={s.picker}>
-            <CardHeader title="Place camera on map" />
-            {unplacedCameras.length > 0 ? (
-              <div className={s.cameraList} aria-label="Cameras not on the map">
-                {unplacedCameras.map((camera) => (
-                  <button key={camera.cameraId} className={s.cameraRow} aria-label={`Place ${camera.code} ${camera.name} on the map`} onClick={() => placeCamera(camera)}>
-                    <Icon name="tree-camera" size={14} />
-                    <span><strong>{cameraName(camera)}</strong>{cameraCode(camera) && <small>{cameraCode(camera)}</small>}</span>
-                    <i className={s.notPlaced}>Place</i>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className={s.state}>Every camera registered on this floor is already on the map.</p>
-            )}
-            <p className={s.placementHelp}>
-              Need another camera? <Link to="/admin/cameras">Register a new camera</Link> and choose {selectedFloor.name || `Floor ${selectedFloor.floorNumber}`}.
-            </p>
-          </Card>
-        )}
         <Card className={s.canvas}>
           {coverageEditing && selectedCamera ? (
             <CameraCoverageEditor camera={selectedCamera} zones={zones} onClose={() => setCoverageEditing(false)}
@@ -535,7 +521,6 @@ export default function StoreLayout() {
                   disabled={zones.length === 0 || zoneEditing || coverageEditing}
                   onClick={() => {
                     setAdjacencyOpen(true);
-                    setPickerOpen(false);
                     setActionError('');
                     setActionMessage('');
                   }}
@@ -546,13 +531,10 @@ export default function StoreLayout() {
                   variant="secondary"
                   disabled={mapState.status !== 'ready'}
                   onClick={() => {
-                    setZoneEditing((active) => {
-                      const next = !active;
-                      if (next) setSelectedCameraId(null);
-                      return next;
-                    });
+                    setInitialZoneId(undefined);
+                    if (!zoneEditing) setSelectedCameraId(null);
+                    setZoneEditing(!zoneEditing);
                     setCoverageEditing(false);
-                    setPickerOpen(false);
                     setActionError('');
                     setActionMessage('');
                   }}
@@ -572,7 +554,7 @@ export default function StoreLayout() {
               onSelectCamera={id => { setSelectedCameraId(id); setCameraSelectionError(''); }}
               onChangePlacement={changePlacement}
               zones={zones}
-              zoneEditor={zoneEditing ? { zones, saving: zoneSaving, onSave: saveZone, onDelete: removeZone, onCancel: () => setZoneEditing(false) } : undefined}
+              zoneEditor={zoneEditing ? { zones, initialZoneId, saving: zoneSaving, onSave: saveZone, onDelete: removeZone, onCancel: () => setZoneEditing(false) } : undefined}
             />
           ) : mapState.status === 'loading' || (mapState.status === 'idle' && Boolean(selectedFloor?.mapAssetUrl)) ? (
             <div className={s.emptyPlan}><Icon name="scan" size={20} /><p>Loading floor plan…</p></div>
@@ -604,7 +586,7 @@ export default function StoreLayout() {
           <div><strong>{cameraName(selectedCamera)}</strong>{cameraCode(selectedCamera) && <small>{cameraCode(selectedCamera)}</small>}</div>
           <Chip tone={selectedCamera.healthStatus === 'ONLINE' ? 'success' : 'neutral'}>{selectedCamera.healthStatus}</Chip>
         </div>
-        {!isPlaced(selectedCamera) && !selectedDraft ? (
+        {selectedCamera.status === 'ACTIVE' && !isPlaced(selectedCamera) && !selectedDraft ? (
           <>
             <p className={s.placementHelp}>This camera is not on the map yet.</p>
             <Button block disabled={mapState.status !== 'ready'} onClick={() => placeCamera(selectedCamera)}>Place on map</Button>
@@ -616,7 +598,6 @@ export default function StoreLayout() {
           disabled={zones.length === 0}
           onClick={() => {
             setCoverageEditing(true);
-            setPickerOpen(false);
             setActionError('');
             setActionMessage('');
           }}
@@ -624,21 +605,25 @@ export default function StoreLayout() {
           Configure coverage
         </Button>
         {zones.length === 0 && <p className={s.placementHelp}>Create a zone on this floor before mapping camera coverage.</p>}
-        {selectedDraft && <p className={s.unsaved}>Unsaved placement</p>}
+        {selectedDraft && <><p className={s.unsaved}>Unsaved placement</p>
         <div className={s.actions}>
-          <Button variant="secondary" disabled={!selectedDraft || saving} onClick={() => setDrafts((current) => {
-            const next = { ...current };
-            delete next[selectedCamera.cameraId];
-            return next;
-          })}>Reset</Button>
-          <Button disabled={!selectedDraft || saving} onClick={() => void savePlacement()}>{saving ? 'Saving…' : 'Save placement'}</Button>
-        </div>
+          <Button variant="secondary" disabled={saving} onClick={() => {
+            setActionMessage('');
+            setDrafts((current) => {
+              const next = { ...current };
+              delete next[selectedCamera.cameraId];
+              return next;
+            });
+          }}>{isPlaced(selectedCamera) ? 'Reset' : 'Cancel'}</Button>
+          <Button disabled={saving} onClick={() => void savePlacement()}>{saving ? 'Saving…' : 'Save placement'}</Button>
+        </div></>}
         {isPlaced(selectedCamera) && (
           <Button variant="dangerGhost" block disabled={saving || removing} onClick={() => setRemoveConfirmOpen(true)}>
             Remove from map
           </Button>
         )}
       </Card>}
+      {confirmDialog}
       {selectedCamera && removeConfirmOpen && <Dialog title="Remove camera from map?" busy={removing} onClose={() => setRemoveConfirmOpen(false)}>
         <p className={s.placementHelp}><strong>{selectedCamera.code}</strong> will return to the “Not on map” list. Its camera record, connection settings and coverage configuration will be kept.</p>
         <div className={s.actions}>

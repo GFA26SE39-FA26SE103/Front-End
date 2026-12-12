@@ -74,7 +74,7 @@ export function ZoneAdjacencyEditor({ zones, onClose, onSaved }: {
     <label className={s.field}>
       <span>Zone to configure</span>
       <select value={sourceId} disabled={loading || saving} onChange={event => load(event.target.value)}>
-        {zones.map(zone => <option key={zone.zoneId} value={zone.zoneId}>{zone.name} ({zone.code})</option>)}
+        {zones.map(zone => <option key={zone.zoneId} value={zone.zoneId}>{zone.name}</option>)}
       </select>
     </label>
 
@@ -82,7 +82,7 @@ export function ZoneAdjacencyEditor({ zones, onClose, onSaved }: {
       <legend>Adjacent zones on the same floor</legend>
       {candidates.map(zone => <label key={zone.zoneId} className={s.candidate}>
         <input type="checkbox" aria-label={`${zone.name} (${zone.code})`} checked={selectedIds.has(zone.zoneId)} onChange={event => toggle(zone.zoneId, event.target.checked)} />
-        <span><strong>{zone.name}</strong><small>{zone.code}</small></span>
+        <span><strong>{zone.name}</strong></span>
       </label>)}
       {!loading && candidates.length === 0 && <p className={s.empty}>Add another zone on this floor before configuring adjacency.</p>}
       {loading && <p className={s.empty} role="status">Loading adjacency…</p>}

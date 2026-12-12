@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveSession } from '../auth/session';
 import GlobalSettings from './GlobalSettings';
 
+const ai = { revision: 'r1', model: null, defaultModel: 'gpt-5-mini', reasoningEffort: null, keySource: 'default',
+  hasDefaultKey: true, models: { 'gpt-5-mini': ['low', 'medium', 'high'], 'gpt-4.1-mini': [] } };
 const settings = { pushEnabled: false, taskOfferPushEnabled: true, taskUpdatePushEnabled: true, shiftSwapPushEnabled: true, pushConfigured: true, updatedAt: '2026-10-28T08:00:00Z' };
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -16,6 +18,7 @@ describe('Global notification settings', () => {
   it('loads effective values, keeps categories while master is off, and saves a typed policy', async () => {
     const calls: { method: string; body?: Record<string, unknown> }[] = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      if (String(_input).endsWith('/settings/recommendations')) return json(ai);
       const method = init?.method ?? 'GET';
       calls.push({ method, body: init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : undefined });
       return json(method === 'PUT' ? { ...settings, pushEnabled: true, taskUpdatePushEnabled: false, updatedAt: '2026-10-28T08:05:00Z' } : settings);
@@ -34,7 +37,8 @@ describe('Global notification settings', () => {
   });
 
   it('explains why push controls are unavailable when FCM is not configured', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ ...settings, pushConfigured: false }));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async input =>
+      json(String(input).endsWith('/settings/recommendations') ? ai : { ...settings, pushConfigured: false }));
     render(<MemoryRouter><GlobalSettings /></MemoryRouter>);
 
     expect(await screen.findByText(/FCM is not configured on the server/i)).toBeInTheDocument();

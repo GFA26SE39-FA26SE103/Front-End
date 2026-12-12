@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { addUnavailability, listUnavailability, removeUnavailability, type Unavailability } from '../../api/planning';
+import { useConfirm } from '../../components/ConfirmDialog';
 import { Dialog } from '../../components/Dialog';
 import { ManagerLayout } from '../../components/ManagerLayout';
 import { Button, Card, CardHeader } from '../../components/ui';
@@ -17,9 +18,10 @@ export default function Leave() {
   const [reload, setReload] = useState(0);
   const { data: rows, error: loadError } = useLoad(`${from}|${to}|${reload}`, (signal) => listUnavailability(from, to, signal));
   const error = actionError || loadError;
+  const { confirm, confirmDialog } = useConfirm();
 
   async function remove(row: Unavailability) {
-    if (!window.confirm(`Remove ${row.fullName}'s leave from ${dateTime(row.startAt)}?`)) return;
+    if (!await confirm({ title: 'Remove leave?', confirmLabel: 'Remove leave', message: `Remove ${row.fullName}'s leave from ${dateTime(row.startAt)}?` })) return;
     try {
       await removeUnavailability(row.unavailabilityId);
       setActionError('');
@@ -63,6 +65,7 @@ export default function Leave() {
             )}
         </Card>
       </div>
+      {confirmDialog}
       {adding && <AddLeave onClose={() => setAdding(false)} onDone={(name) => { setAdding(false); setNotice(`Leave saved for ${name}.`); setReload((n) => n + 1); }} />}
     </ManagerLayout>
   );

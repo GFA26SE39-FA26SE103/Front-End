@@ -1,0 +1,2 @@
+.message { margin: 0; color: var(--color-text-muted); font-size: 13px; line-height: 1.5; }
+.actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 16px; }

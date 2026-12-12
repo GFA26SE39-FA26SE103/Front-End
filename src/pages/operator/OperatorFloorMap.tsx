@@ -4,7 +4,7 @@ import { getCameraPreview, listCameras, type CameraRecord } from '../../api/came
 import type { FloorRecord, ZoneRecord } from '../../api/floors';
 import { CAMERA_HEALTH_POLL_MS } from '../../api/setup';
 import { AdminLayout } from '../../components/AdminLayout';
-import { FloorPlanView } from '../../components/FloorPlanView';
+import { CameraGlyph, FloorPlanView } from '../../components/FloorPlanView';
 import { ManagerLayout } from '../../components/ManagerLayout';
 import { cameraName, cameraCode } from '../../components/cameraIdentity';
 import { OperatorLayout } from '../../components/OperatorLayout';
@@ -148,12 +148,17 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
           {floors?.length === 0 && <p className={s.muted}>No floors configured yet.</p>}
         </div>
 
-        <Overline>LEGEND</Overline>
-        <ul className={s.legend}>
-          {(['covered', 'degraded', 'offline', 'uncovered'] as const).map((status) => (
-            <li key={status}><span className={`${s.swatch} ${s[`swatch-${COVERAGE[status].tone}`]}`} />{COVERAGE[status].label}</li>
+        <Overline>ZONE COVERAGE</Overline>
+        <ul className={s.legend} aria-label="Zone coverage legend">
+          {([['covered', 'Online'], ['degraded', 'Partly online'], ['offline', 'Offline'], ['uncovered', 'Unmapped / inactive']] as const).map(([status, label]) => (
+            <li key={status}><span className={`${s.swatch} ${s[`swatch-${COVERAGE[status].tone}`]}`} />{label}</li>
           ))}
-          <li><span className={`${s.swatch} ${s.swatchCamera}`} />Camera</li>
+        </ul>
+        <Overline>CAMERAS</Overline>
+        <ul className={s.legend} aria-label="Camera status legend">
+          {([['success', 'Online'], ['danger', 'Offline / error'], ['warning', 'Not checked'], ['neutral', 'Inactive']] as const).map(([tone, label]) => (
+            <li key={tone}><span className={`${s.cameraSymbol} ${s[`swatch-${tone}`]}`}><CameraGlyph /></span>{label}</li>
+          ))}
         </ul>
       </aside>
 
@@ -250,11 +255,10 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
               >
                 <span className={s.zoneHead}>
                   <strong>{zone.name}</strong>
-                  <Chip tone={meta.tone} pill>{meta.label}</Chip>
                 </span>
-                <span className={s.zoneMeta}>
-                  {[zone.zoneType, `${info?.onlineCount ?? 0}/${info?.cameraCount ?? 0} cameras online`].filter(Boolean).join(' · ')}
-                </span>
+                {info?.onlineCount
+                  ? <span className={s.zoneMeta}>{info.onlineCount} {info.onlineCount === 1 ? 'camera' : 'cameras'} online</span>
+                  : <span className={s.noCamera}>No camera online</span>}
               </button>
             );
           })}

@@ -9,6 +9,7 @@ import {
 import { PolygonRoiEditor, type RoiDraft } from './PolygonRoiEditor';
 import { validateRoiPolygon } from './roiPolygonValidation';
 import { useRoiMonitoringStatus } from './useRoiMonitoringStatus';
+import { useConfirm } from './ConfirmDialog';
 import { Button } from './ui';
 import z from './CameraCoverageEditor.module.css';
 import s from './CheckoutCoverageEditor.module.css';
@@ -147,23 +148,28 @@ function CheckoutSession({ camera, zones, onDirtyChange, onBusyChange }: Checkou
     return () => controller.abort();
   }, [camera.cameraId, zoneId, counterId, reloadKey]);
 
-  const confirmDiscard = () => !dirty || window.confirm('Discard unsaved checkout changes?');
+  const { confirm, guardDiscard, confirmDialog } = useConfirm();
+  const discardThen = (action: () => void) => guardDiscard(dirty, 'Your unsaved checkout changes will be lost.', action);
   const resetDrafts = () => {
     setBaseline(null); setCounter(counterForm(null)); setMappingBaseline(null); setMapping(mappingForm(null));
     setSources([]); setTarget('lane'); setError(''); setMessage(''); setLoadError('');
   };
   const select = (nextZone: string, nextCounter: string) => {
-    if (busyLock.current || !confirmDiscard()) return;
-    revision.current++; readAbort.current?.abort();
-    if (nextZone !== zoneId) setCounters([]);
-    resetDrafts();
-    setLoading(Boolean(nextZone)); setZoneId(nextZone); setCounterId(nextCounter);
+    if (busyLock.current) return;
+    discardThen(() => {
+      revision.current++; readAbort.current?.abort();
+      if (nextZone !== zoneId) setCounters([]);
+      resetDrafts();
+      setLoading(Boolean(nextZone)); setZoneId(nextZone); setCounterId(nextCounter);
+    });
   };
   const reload = () => {
-    if (busyLock.current || !confirmDiscard()) return;
-    revision.current++; readAbort.current?.abort();
-    setLoading(true); setLoadError(''); setError(''); setMessage(''); setReloadKey(k => k + 1);
-    monitoring.reload();
+    if (busyLock.current) return;
+    discardThen(() => {
+      revision.current++; readAbort.current?.abort();
+      setLoading(true); setLoadError(''); setError(''); setMessage(''); setReloadKey(k => k + 1);
+      monitoring.reload();
+    });
   };
   const blocked = busy || loading || Boolean(loadError) || !zoneId || readOnly;
   async function mutate<T>(work: () => Promise<T>, apply: (value: T) => void) {
@@ -252,9 +258,10 @@ function CheckoutSession({ camera, zones, onDirtyChange, onBusyChange }: Checkou
   };
   const canDeleteMapping = Boolean(mappingBaseline);
   const canDeleteCounter = Boolean(baseline) && !baseline?.isEnabled && sources.every(m => !m.isEnabled);
-  const removeMapping = () => {
-    if (!mappingBaseline || !canDeleteMapping || blocked || busyLock.current
-      || !window.confirm(`Delete this camera mapping for ${baseline?.name}? Other camera mappings will be kept.`)) return;
+  const removeMapping = async () => {
+    if (!mappingBaseline || !canDeleteMapping || blocked || busyLock.current) return;
+    if (!await confirm({ title: 'Delete camera mapping?', confirmLabel: 'Delete mapping',
+      message: `Delete this camera mapping for ${baseline?.name}? Other camera mappings will be kept.` })) return;
     void mutate(() => deleteCheckoutMapping(counterId, camera.cameraId, mappingBaseline.updatedAt), () => {
       setMappingBaseline(null); setMapping(mappingForm(null));
       setSources(rows => rows.filter(m => m.cameraId !== camera.cameraId)); setEditorKey(k => k + 1);
@@ -262,9 +269,10 @@ function CheckoutSession({ camera, zones, onDirtyChange, onBusyChange }: Checkou
       setMessage('This camera mapping deleted. Other camera coverage was kept.');
     });
   };
-  const removeCounter = () => {
-    if (!baseline || !canDeleteCounter || blocked || busyLock.current
-      || !window.confirm(`Delete counter ${baseline.name} and all ${sources.length} camera mappings, including other cameras? This cannot be undone.`)) return;
+  const removeCounter = async () => {
+    if (!baseline || !canDeleteCounter || blocked || busyLock.current) return;
+    if (!await confirm({ title: 'Delete checkout counter?', confirmLabel: 'Delete counter',
+      message: `Delete counter ${baseline.name} and all ${sources.length} camera mappings, including other cameras? This cannot be undone.` })) return;
     void mutate(() => deleteCheckoutCounter(counterId, baseline.updatedAt), () => {
       setCounters(rows => rows.filter(c => c.checkoutCounterId !== counterId));
       resetDrafts(); setLoading(true); setCounterId(''); setMessage('Checkout counter and all its camera mappings deleted.');
@@ -306,7 +314,12 @@ function CheckoutSession({ camera, zones, onDirtyChange, onBusyChange }: Checkou
         </label>
         {availableZones.length === 0 && <p className={z.muted}>Create a CHECKOUT zone on this camera's floor first.</p>}
         {zoneId && <a className={s.link} href={`/admin/ai-config?zoneId=${encodeURIComponent(zoneId)}`} onClick={event => {
-          if (busy || !confirmDiscard()) event.preventDefault();
+          if (busy) { event.preventDefault(); return; }
+          if (!dirty) return;
+          event.preventDefault();
+          const { href } = event.currentTarget;
+          // Clear the dirty flag first, so the browser's own leave-page prompt does not ask a second time.
+          discardThen(() => { onDirtyChange?.(false); window.setTimeout(() => window.location.assign(href), 50); });
         }} aria-disabled={busy}>Configure checkout monitoring</a>}
         {readOnly && <p className={z.monitoringLock} role="status">{monitoringStatus === 'active'
           ? 'Monitoring is active. Deactivate it before editing checkout ROIs or counters.'
@@ -326,7 +339,7 @@ function CheckoutSession({ camera, zones, onDirtyChange, onBusyChange }: Checkou
             <label className={s.field}>Counter name<input value={counter.name} maxLength={100} onChange={e => setCounter(v => ({ ...v, name: e.target.value }))} /></label>
             {counterId && <div className={s.actions}>
               <Button type="submit">Save counter</Button>
-              <Button variant="dangerGhost" disabled={!canDeleteCounter} onClick={removeCounter}>Delete counter</Button>
+              <Button variant="dangerGhost" disabled={!canDeleteCounter} onClick={() => void removeCounter()}>Delete counter</Button>
             </div>}
           </fieldset>
         </form>}
@@ -344,7 +357,7 @@ function CheckoutSession({ camera, zones, onDirtyChange, onBusyChange }: Checkou
           <fieldset className={s.fields} disabled={blocked}>
             <div className={s.actions}>
               <Button type="submit">{busy ? 'Saving…' : 'Save coverage'}</Button>
-              <Button variant="dangerGhost" disabled={!canDeleteMapping} onClick={removeMapping}>Delete camera mapping</Button>
+              <Button variant="dangerGhost" disabled={!canDeleteMapping} onClick={() => void removeMapping()}>Delete camera mapping</Button>
             </div>
           </fieldset>
         </form>}
@@ -359,5 +372,6 @@ function CheckoutSession({ camera, zones, onDirtyChange, onBusyChange }: Checkou
         {busy && <p className={z.muted} role="status">Saving checkout changes…</p>}
       </aside>
     </div>
+    {confirmDialog}
   </section>;
 }

@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { createCameraRoi, deleteCameraRoi, getCameraPreview, listCameraMappings, updateCameraRoi,
   type CameraRecord, type CameraZoneMapping, type ZoneRecord } from '../api/cameras';
 import { ApiError } from '../api/client';
 import { PolygonRoiEditor, type RoiDraft } from './PolygonRoiEditor';
 import { validateRoiPolygon } from './roiPolygonValidation';
 import { useRoiMonitoringStatus } from './useRoiMonitoringStatus';
+import { useConfirm } from './ConfirmDialog';
 import { CheckoutCoverageEditor } from './CheckoutCoverageEditor';
 import { Button, CardHeader, Chip } from './ui';
 import s from './CameraCoverageEditor.module.css';
@@ -24,7 +25,8 @@ function CoverageSession({ camera, zones, onClose, onDirtyChange, onBusyChange }
   const [busy, setBusy] = useState(false);
   useEffect(() => { onDirtyChange?.(dirty); return () => onDirtyChange?.(false); }, [dirty, onDirtyChange]);
   useEffect(() => { onBusyChange?.(busy); return () => onBusyChange?.(false); }, [busy, onBusyChange]);
-  const discard = () => !dirty || window.confirm('Discard unsaved ROI or counter changes?');
+  const { guardDiscard, confirmDialog } = useConfirm();
+  const leave = (action: () => void) => guardDiscard(dirty, 'Your unsaved ROI or counter changes will be lost.', action);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
@@ -34,16 +36,17 @@ function CoverageSession({ camera, zones, onClose, onDirtyChange, onBusyChange }
   return <section className={s.editor} aria-label={`Coverage configuration for ${camera.code}`}>
     <div className={s.header}>
       <CardHeader title="Camera coverage" subtitle={camera.code} />
-      <Button variant="secondary" disabled={busy} onClick={() => { if (discard()) onClose(); }}>Back to floor plan</Button>
+      <Button variant="secondary" disabled={busy} onClick={() => leave(onClose)}>Back to floor plan</Button>
     </div>
     <div className={s.modeBar} role="group" aria-label="ROI mode">
       {(['zone', 'checkout'] as const).map(value => <Button key={value} variant={mode === value ? 'primary' : 'secondary'} aria-pressed={mode === value} disabled={busy}
-        onClick={() => { if (value !== mode && discard()) { setDirty(false); setMode(value); } }}>
+        onClick={() => { if (value !== mode) leave(() => { setDirty(false); setMode(value); }); }}>
         {value === 'zone' ? 'Zone monitoring ROI' : 'Checkout counter ROI'}
       </Button>)}
     </div>
     {mode === 'checkout' ? <CheckoutCoverageEditor camera={camera} zones={floorZones} onDirtyChange={setDirty} onBusyChange={setBusy} />
       : <ZoneCoverageEditor camera={camera} zones={floorZones} onDirtyChange={setDirty} onBusyChange={setBusy} />}
+    {confirmDialog}
   </section>;
 }
 
@@ -84,14 +87,21 @@ function ZoneCoverageEditor({ camera, zones, onDirtyChange, onBusyChange }: Omit
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [camera.cameraId]);
   const zoneById = (id: string) => zones.find(z => z.zoneId === id);
-  const confirmChange = () => !dirty || window.confirm('Discard unsaved ROI changes?');
-  const edit = (mapping: CameraZoneMapping) => {
-    if (!confirmChange()) return;
+  const { guardDiscard, confirmDialog } = useConfirm();
+  const discardThen = (action: () => void) => guardDiscard(dirty, 'Your unsaved ROI changes will be lost.', action);
+  const openLink = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!dirty) return;
+    event.preventDefault();
+    const { href } = event.currentTarget;
+    // Clear the dirty flag first, so the browser's own leave-page prompt does not ask a second time.
+    discardThen(() => { setDirty(false); window.setTimeout(() => window.location.assign(href), 50); });
+  };
+  const edit = (mapping: CameraZoneMapping) => discardThen(() => {
     setTarget(mapping.zoneId); setActive(mapping.zoneId); setSelectedId(mapping.cameraZoneId);
     setEditSession(n => n + 1);
     setDraft({ points: mapping.roiPolygon.map(p => ({ ...p })), complete: true, editing: true });
     setDirty(false); setError(''); setMessage('');
-  };
+  });
   const save = async () => {
     const zoneId = active || target;
     if (busy || loading || monitoring.status(zoneId) !== 'editable') return;
@@ -111,7 +121,7 @@ function ZoneCoverageEditor({ camera, zones, onDirtyChange, onBusyChange }: Omit
     finally { setBusy(false); }
   };
   const remove = async (mapping: CameraZoneMapping) => {
-    if (busy || monitoring.status(mapping.zoneId) !== 'editable' || !confirmChange()) return;
+    if (busy || monitoring.status(mapping.zoneId) !== 'editable') return;
     setBusy(true); setError(''); setMessage('');
     try {
       await deleteCameraRoi(camera.cameraId, mapping.cameraZoneId);
@@ -133,18 +143,18 @@ function ZoneCoverageEditor({ camera, zones, onDirtyChange, onBusyChange }: Omit
       <label className={s.field}>Target zone<select value={target} disabled={!previewUrl || busy || loading} onChange={e => {
         const mapping = mappings.find(row => row.zoneId === e.target.value);
         if (mapping) { edit(mapping); return; }
-        if (!confirmChange()) return;
-        setTarget(e.target.value); setActive(''); setSelectedId(''); setDraft(emptyDraft()); setDirty(false); setError(''); setMessage('');
+        const zoneId = e.target.value;
+        discardThen(() => { setTarget(zoneId); setActive(''); setSelectedId(''); setDraft(emptyDraft()); setDirty(false); setError(''); setMessage(''); });
       }}><option value="">Select a zone</option>{zones.map(z => <option key={z.zoneId} value={z.zoneId}>{z.name} ({z.code})</option>)}</select></label>
       {readOnly && <div className={s.monitoringLock} role="status">
         {monitoringStatus === 'active' ? <>Monitoring is active. Deactivate it before editing ROIs.{' '}
-          <a href={`/admin/ai-config?zoneId=${encodeURIComponent(target)}`} onClick={e => { if (!confirmChange()) e.preventDefault(); }}>Open Monitoring rules</a></>
+          <a href={`/admin/ai-config?zoneId=${encodeURIComponent(target)}`} onClick={openLink}>Open Monitoring rules</a></>
           : monitoringStatus === 'checking' ? 'Checking monitoring status…' : <>Monitoring status could not be checked.{' '}
             <Button variant="secondary" onClick={monitoring.reload}>Retry</Button></>}
       </div>}
       <Button variant="secondary" disabled={!target || busy || loading || readOnly} onClick={() => {
-        if (readOnly || !confirmChange()) return;
-        setActive(target); setSelectedId(''); setDraft(emptyDraft()); setEditSession(n => n + 1); setDirty(false); setError(''); setMessage('');
+        if (readOnly) return;
+        discardThen(() => { setActive(target); setSelectedId(''); setDraft(emptyDraft()); setEditSession(n => n + 1); setDirty(false); setError(''); setMessage(''); });
       }}>Add another ROI to this zone</Button>
       <Button disabled={!target || !draft.complete || !dirty || busy || readOnly} onClick={() => void save()}>{busy ? 'Saving…' : 'Save ROI to zone'}</Button>
       {!readOnly && <p className={s.hint}>{!target ? 'Select the zone you want this camera to monitor.'
@@ -158,12 +168,13 @@ function ZoneCoverageEditor({ camera, zones, onDirtyChange, onBusyChange }: Omit
           const editable = monitoring.status(mapping.zoneId) === 'editable';
           return <li key={mapping.cameraZoneId}>
             <span className={s.zoneDot} style={{ backgroundColor: zone?.colorHex ?? '#3B82F6' }} aria-hidden="true" /><span><strong>{name}</strong><small>{mapping.roiPolygon.length} points</small></span>
-            {mapping.status === 'ACTIVE' && <a href={`/admin/ai-config?zoneId=${encodeURIComponent(mapping.zoneId)}`} onClick={e => { if (!confirmChange()) e.preventDefault(); }}>Configure monitoring for {name}</a>}
+            {mapping.status === 'ACTIVE' && <a href={`/admin/ai-config?zoneId=${encodeURIComponent(mapping.zoneId)}`} onClick={openLink}>Configure monitoring for {name}</a>}
             <button type="button" disabled={!previewUrl || busy} onClick={() => edit(mapping)}>{editable ? 'Edit' : 'View'} ROI for {name}</button>
-            <button type="button" className={s.remove} disabled={busy || !editable} onClick={() => void remove(mapping)}>Remove ROI for {name}</button>
+            <button type="button" className={s.remove} disabled={busy || !editable} onClick={() => discardThen(() => void remove(mapping))}>Remove ROI for {name}</button>
           </li>;
         })}</ul>}
       {error && <p className={s.error} role="alert">{error}</p>}{message && <p className={s.success} role="status">{message}</p>}
     </aside>
+    {confirmDialog}
   </div>;
 }
