@@ -8,6 +8,7 @@ import {
 } from '../api/operationalEventTypes';
 import { getFallDetection, setFallDetection, setFallDetectionParameters, type FallDetectionStatus } from '../api/monitoringRuntime';
 import { listSlaPolicies, type IncidentSlaPolicy } from '../api/slaPolicies';
+import { getTaskTypeMapping, listTaskTypes, saveTaskTypeMapping, type MappingScope, type TaskType } from '../api/taskTypes';
 import { TaskTypeList } from './admin/TaskTypeList';
 import { AdminLayout } from '../components/AdminLayout';
 import { Dialog } from '../components/Dialog';
@@ -65,6 +66,55 @@ function PolicyLink({ type, policies }: { type: CatalogueType; policies: Inciden
   return <Link className={s.policyLink} to="/admin/sla-policies?scope=incident" aria-label={`${label} for ${type.name}`}>{label}</Link>;
 }
 
+type TaskSelection = { original: string[]; selected: string[] };
+
+function TaskPicker({ scope, id, busy, value, onChange }: {
+  scope: MappingScope; id?: string; busy: boolean; value?: TaskSelection; onChange: (next: TaskSelection) => void;
+}) {
+  const [options, setOptions] = useState<TaskType[]>([]);
+  const [query, setQuery] = useState('');
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  // Keep the selection when a newly created type needs a mapping retry.
+  const [initialId] = useState(id);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setFailed(false);
+    void Promise.all([listTaskTypes(signal), initialId ? getTaskTypeMapping(scope, initialId, signal) : { taskTypeIds: [] }])
+      .then(([types, { taskTypeIds }]) => {
+        if (signal.aborted) return;
+        const linked = new Set(taskTypeIds);
+        setOptions(types.filter(t => t.status === 'ACTIVE' || linked.has(t.taskTypeId)));
+        onChange({ original: taskTypeIds, selected: taskTypeIds });
+      }).catch(() => { if (!signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [initialId, scope, retry, onChange]);
+
+  const visible = options.filter(t => `${t.code} ${t.name}`.toLowerCase().includes(query.trim().toLowerCase()));
+  return <fieldset className={s.fall} disabled={busy}>
+    <legend>Applicable task types{value ? ` (${value.selected.length})` : ''}</legend>
+    {failed ? <div role="alert">Could not load task types. <Button type="button" variant="secondary" onClick={() => setRetry(n => n + 1)}>Retry</Button></div>
+      : !value ? <span role="status">Loading task types…</span> : <>
+        <span className={s.help}>{scope === 'incident-types' ? 'Staff can select these tasks when reporting this incident.'
+          : 'Choose which tasks can be selected in the critical response policy.'}</span>
+        <input type="search" aria-label="Search task types" placeholder="Search task types" value={query} onChange={e => setQuery(e.target.value)} />
+        <div className={s.taskOptions}>
+          {visible.length === 0 && <span className={s.help}>{options.length ? 'No matching task types.' : 'No active task types.'}</span>}
+          {visible.map(t => {
+            const checked = value.selected.includes(t.taskTypeId);
+            return <label key={t.taskTypeId} className={s.check}>
+              <input type="checkbox" checked={checked} disabled={!checked && (t.status === 'INACTIVE' || value.selected.length >= 100)}
+                onChange={() => onChange({ ...value, selected: checked
+                  ? value.selected.filter(item => item !== t.taskTypeId) : [...value.selected, t.taskTypeId] })} />
+              {t.name}{t.status === 'INACTIVE' && ' (inactive)'}
+            </label>;
+          })}
+        </div>
+      </>}
+  </fieldset>;
+}
+
 export default function IncidentTypes() {
   const [staff, setStaff] = useState<Awaited<ReturnType<typeof loadStaffCatalogue>>>();
   const [eventTypes, setEventTypes] = useState<OperationalEventType[]>();
@@ -72,6 +122,7 @@ export default function IncidentTypes() {
   const [eventLoadError, setEventLoadError] = useState('');
   const [category, setCategory] = useState<Category>('STAFF_REPORTED');
   const [query, setQuery] = useState(''); const [selected, setSelected] = useState<string>();
+  const [selection, setSelection] = useState<TaskSelection>();
   const [editor, setEditor] = useState<TypeDraft>();
   const [deactivating, setDeactivating] = useState<CatalogueType>();
   const [formError, setFormError] = useState('');
@@ -123,6 +174,7 @@ export default function IncidentTypes() {
     setEventLoadError('');
   }
   function openEditor(type?: CatalogueType) {
+    setSelection(undefined);
     setFormError('');
     setFallDraft(undefined); setFallError('');
     if (type?.code === FALLEN_PERSON) {
@@ -147,6 +199,9 @@ export default function IncidentTypes() {
   }
   async function saveType(draft: TypeDraft) {
     const { existing } = draft;
+    if (busy || (!selection && existing?.code !== FALLEN_PERSON)) return;
+    const changed = selection && (selection.original.length !== selection.selected.length
+      || selection.selected.some(id => !selection.original.includes(id)));
     const code = draft.code.trim();
     const name = draft.name.trim();
     const measurementType = draft.measurementType.trim();
@@ -159,18 +214,19 @@ export default function IncidentTypes() {
     setFormError('');
     setError('');
     try {
+      let saved: CatalogueType;
       if (cameraEvents) {
-        if (existing && 'eventTypeId' in existing) {
-          applyEventUpdate(await updateOperationalEventType(existing.eventTypeId, { ...fields, measurementType, status: existing.status }));
-        } else {
-          applyEventUpdate(await createOperationalEventType({ ...fields, code, measurementType, status: 'INACTIVE' }));
-        }
+        saved = existing && 'eventTypeId' in existing
+          ? await updateOperationalEventType(existing.eventTypeId, { ...fields, measurementType, status: existing.status })
+          : await createOperationalEventType({ ...fields, code, measurementType, status: 'INACTIVE' });
+        applyEventUpdate(saved);
       } else {
         const incidentFields = { ...fields, requiresBeforePhoto: draft.requiresBeforePhoto };
-        if (existing && 'incidentTypeId' in existing) {
-          applyStaffUpdate(await updateIncidentType(existing.incidentTypeId, {
-            ...incidentFields, status: existing.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE',
-          }));
+        saved = existing && 'incidentTypeId' in existing
+          ? await updateIncidentType(existing.incidentTypeId, { ...incidentFields, status: existing.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE' })
+          : await createIncidentType({ ...incidentFields, code, status: 'ACTIVE' });
+        applyStaffUpdate(saved);
+        if (existing) {
           if (fallDraft && criteria && fall) {
             let next = fall;
             if (criteria.sustainSeconds !== fall.sustainSeconds || criteria.clearSeconds !== fall.clearSeconds
@@ -178,8 +234,16 @@ export default function IncidentTypes() {
             if (fallDraft.enabled !== fall.enabled) next = await setFallDetection(fallDraft.enabled);
             setFall(next);
           }
-        } else {
-          applyStaffUpdate(await createIncidentType({ ...incidentFields, code, status: 'ACTIVE' }));
+        }
+      }
+      if (selection && changed) {
+        try {
+          if ('eventTypeId' in saved) await saveTaskTypeMapping('operational-event-types', saved.eventTypeId, selection.selected);
+          else await saveTaskTypeMapping('incident-types', saved.incidentTypeId, selection.selected);
+        } catch (cause) {
+          setEditor({ ...draft, existing: saved });
+          setFormError(`Type saved, but task types were not saved. ${problem(cause)}`);
+          return;
         }
       }
       setEditor(undefined);
@@ -301,6 +365,11 @@ export default function IncidentTypes() {
           onChange={event => setEditor({ ...editor, description: event.target.value })} /></label>
         {!cameraEvents && <label className={s.check}><input type="checkbox" disabled={busy} checked={editor.requiresBeforePhoto}
           onChange={event => setEditor({ ...editor, requiresBeforePhoto: event.target.checked })} /> Require before photo</label>}
+        {editor.existing?.code === FALLEN_PERSON
+          ? <p className={s.help}>Applicable task type: Respond to Fallen Person (required).</p>
+          : <TaskPicker scope={cameraEvents ? 'operational-event-types' : 'incident-types'} busy={busy}
+              id={editor.existing && ('eventTypeId' in editor.existing ? editor.existing.eventTypeId : editor.existing.incidentTypeId)}
+              value={selection} onChange={setSelection} />}
         {editor.existing?.code === FALLEN_PERSON && <fieldset className={s.fall} disabled={busy || !fallDraft}>
           <legend>Fall detection</legend>
           {fallError && <p className={s.error} role="alert">{fallError}</p>}
@@ -319,7 +388,7 @@ export default function IncidentTypes() {
         {formError && <p className={s.error} role="alert">{formError}</p>}
         <div className={s.actions}>
           <Button variant="secondary" disabled={busy} onClick={() => setEditor(undefined)}>Cancel</Button>
-          <Button type="submit" disabled={busy}>{busy ? 'Saving…' : editor.existing ? 'Save changes'
+          <Button type="submit" disabled={busy || (!selection && editor.existing?.code !== FALLEN_PERSON)}>{busy ? 'Saving…' : editor.existing ? 'Save changes'
             : cameraEvents ? 'Create operational event type' : 'Create incident type'}</Button>
         </div>
       </form>

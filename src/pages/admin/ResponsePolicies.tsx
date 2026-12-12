@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { ApiError } from '../../api/client';
-import { listTaskTypes, type TaskType } from '../../api/taskTypes';
+import { getTaskTypeMapping, listTaskTypes, type TaskType } from '../../api/taskTypes';
 import { listOperationalEventSlaPolicies } from '../../api/slaPolicies';
 import {
   listResponsePolicies,
@@ -15,19 +15,6 @@ import s from './ResponsePolicies.module.css';
 
 const priorities: PolicyPriority[] = ['WARNING', 'CRITICAL'];
 
-// Stable task codes from the operational event categories in the task type seed.
-function eventTaskCodes(eventCode?: string): readonly string[] {
-  switch (eventCode) {
-    case 'LONG_QUEUE': return ['TT-01'];
-    case 'EXCESSIVE_WAITING_TIME':
-    case 'EXCESSIVE_WAIT': return ['TT-02'];
-    case 'OVERCROWDING_CONGESTION':
-    case 'CONGESTION': return ['TT-03', 'TT-04'];
-    case 'CHECKOUT_CAPACITY_ISSUE':
-    case 'CHECKOUT_CAPACITY': return ['TT-05'];
-    default: return [];
-  }
-}
 type Draft = {
   policyId: string | null;
   version: number | null;
@@ -92,8 +79,8 @@ export default function ResponsePolicies() {
   </AdminLayout>;
 }
 
-export function ResponsePolicyEditor({ ruleId, eventCode, onSaved, compact = false }: {
-  ruleId: string; eventCode?: string; onSaved?: () => void; compact?: boolean;
+export function ResponsePolicyEditor({ ruleId, eventTypeId, onSaved, compact = false }: {
+  ruleId: string; eventTypeId?: string; onSaved?: () => void; compact?: boolean;
 }) {
   const [drafts, setDrafts] = useState<Record<PolicyPriority, Draft>>({ WARNING: emptyDraft(), CRITICAL: emptyDraft() });
   const [loadedRuleId, setLoadedRuleId] = useState<string | null>(null);
@@ -104,7 +91,7 @@ export function ResponsePolicyEditor({ ruleId, eventCode, onSaved, compact = fal
   const [reload, setReload] = useState(0);
   const [needsReload, setNeedsReload] = useState(false);
   const [hasPolicy, setHasPolicy] = useState(false);
-  const [resolvedEventCode, setResolvedEventCode] = useState<string>();
+  const [resolvedEventId, setResolvedEventId] = useState<string>();
   const [taskTypes, setTaskTypes] = useState<TaskType[]>([]);
   const [taskTypesLoading, setTaskTypesLoading] = useState(true);
   const [taskTypesError, setTaskTypesError] = useState('');
@@ -112,9 +99,17 @@ export function ResponsePolicyEditor({ ruleId, eventCode, onSaved, compact = fal
 
   useEffect(() => {
     const controller = new AbortController();
-    void listTaskTypes(controller.signal).then(types => {
+    if (!resolvedEventId) {
+      setTaskTypes([]);
+      setTaskTypesLoading(false);
+      return;
+    }
+    setTaskTypesLoading(true);
+    setTaskTypes([]);
+    void Promise.all([listTaskTypes(controller.signal), getTaskTypeMapping('operational-event-types', resolvedEventId, controller.signal)])
+      .then(([types, mapping]) => {
       if (controller.signal.aborted) return;
-      setTaskTypes(types);
+      setTaskTypes(types.filter(t => t.status !== 'INACTIVE' && mapping.taskTypeIds.includes(t.taskTypeId)));
       setTaskTypesError('');
       setTaskTypesLoading(false);
     }).catch((reason: unknown) => {
@@ -123,7 +118,7 @@ export function ResponsePolicyEditor({ ruleId, eventCode, onSaved, compact = fal
       setTaskTypesLoading(false);
     });
     return () => controller.abort();
-  }, [catalogReload]);
+  }, [catalogReload, resolvedEventId, reload]);
 
   useEffect(() => {
     if (!ruleId) return;
@@ -132,10 +127,10 @@ export function ResponsePolicyEditor({ ruleId, eventCode, onSaved, compact = fal
       if (controller.signal.aborted) return;
       // The standalone route has only the rule ID. Its response policy points to the shared event SLA.
       const policyId = policies[0]?.policyId;
-      const eventPolicies = !eventCode && policyId
+      const eventPolicies = !eventTypeId && policyId
         ? await listOperationalEventSlaPolicies(controller.signal).catch(() => []) : [];
       if (controller.signal.aborted) return;
-      setResolvedEventCode(eventCode ?? eventPolicies.find(row => row.policy?.policyId === policyId)?.code);
+      setResolvedEventId(eventTypeId ?? eventPolicies.find(row => row.policy?.policyId === policyId)?.eventTypeId);
       const next = { WARNING: emptyDraft(), CRITICAL: emptyDraft() };
       for (const policy of policies) {
         if (policy.eventPriority in next) next[policy.eventPriority] = fromPolicy(policy);
@@ -156,11 +151,10 @@ export function ResponsePolicyEditor({ ruleId, eventCode, onSaved, compact = fal
       }
     });
     return () => controller.abort();
-  }, [ruleId, eventCode, reload]);
+  }, [ruleId, eventTypeId, reload]);
   const loading = Boolean(ruleId) && loadedRuleId !== ruleId;
   const configurationInactive = priorities.some(priority => drafts[priority].issues.includes('CONFIGURATION_NOT_ACTIVE'));
-  const allowedCodes = eventTaskCodes(resolvedEventCode);
-  const availableTaskTypes = taskTypes.filter(type => type.status !== 'INACTIVE' && allowedCodes.includes(type.code));
+  const availableTaskTypes = taskTypes;
   const taskPickerDisabled = taskTypesLoading || Boolean(taskTypesError) || availableTaskTypes.length === 0;
 
   function retry() {
@@ -251,7 +245,7 @@ export function ResponsePolicyEditor({ ruleId, eventCode, onSaved, compact = fal
                 </select>
                 <span id="response-task-type-help" className={s.help}>{availableTaskTypes.find(type => type.code === draft.taskTypeCode)?.description || 'Choose a task type for this event. It determines the required Staff specialty.'}</span>
                 {taskTypesError && <div className={s.catalogError} role="alert"><span>Could not load task types. {taskTypesError}</span><Button variant="secondary" onClick={() => { setTaskTypesLoading(true); setTaskTypesError(''); setCatalogReload(value => value + 1); }}>Retry task types</Button></div>}
-                {hasPolicy && !taskTypesLoading && !taskTypesError && availableTaskTypes.length === 0 && <span className={s.catalogError}>{resolvedEventCode
+                {hasPolicy && !taskTypesLoading && !taskTypesError && availableTaskTypes.length === 0 && <span className={s.catalogError}>{resolvedEventId
                   ? 'No task types are available for this operational event.'
                   : 'Could not identify the operational event. Reload the policy or open it from Monitoring rules.'}</span>}
               </div>

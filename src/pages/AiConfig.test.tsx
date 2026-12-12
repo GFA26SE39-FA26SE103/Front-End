@@ -67,6 +67,7 @@ describe('API-backed monitoring configuration', () => {
         ? [{ ...crowdType, measurementOptions: [...crowdType.measurementOptions,
           { mode: 'CROWD_DENSITY', unit: 'PEOPLE_PER_M2', supported: true, reason: null, defaultWarning: 2, defaultCritical: 3 }] }]
         : crowdCatalog ? [crowdType] : [type]);
+      if (path === '/api/operational-event-types/type-1/task-types') return json({ taskTypeIds: ['task-1'] });
       if (path === '/api/task-types') return json([{ taskTypeId: 'task-1', code: 'TT-01', name: 'Open Additional Checkout' }]);
       if (path.includes('/rule-1/response-policies')) {
         if (method === 'PUT') criticalTaskType = JSON.parse(String(init?.body)).action.taskTypeCode;

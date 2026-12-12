@@ -634,7 +634,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
         <Button variant="secondary" onClick={closePolicy}>Close</Button>
       </div>
       <ResponsePolicyEditor key={policyRule.ruleId} ruleId={policyRule.ruleId}
-        eventCode={policyRule.eventCode ?? types.find(type => type.eventTypeId === policyRule.eventTypeId)?.code}
+        eventTypeId={policyRule.eventTypeId}
         compact onSaved={refreshPolicies} />
     </aside>}
   </div>;

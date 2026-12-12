@@ -31,6 +31,7 @@ const eventType: OperationalEventType = {
 };
 const eventPath = '/api/operational-event-types';
 const fetchEventApi = vi.fn<typeof fetch>();
+const mappingWrite = vi.fn<(path: string, ids: string[]) => void>();
 const endpoint = (request: RequestInfo | URL) => new URL(String(request)).pathname;
 const openEvents = () => fireEvent.click(screen.getByRole('tab', { name: 'Operational event types' }));
 
@@ -52,7 +53,23 @@ beforeEach(() => {
   vi.mocked(listIncidentTypes).mockResolvedValue([type]);
   vi.mocked(listSlaPolicies).mockResolvedValue([]);
   vi.mocked(getFallDetection).mockResolvedValue({ enabled: false, sustainSeconds: 5, clearSeconds: 10, minConfidencePercent: 50 });
-  vi.stubGlobal('fetch', fetchEventApi);
+  const links = new Map<string, string[]>();
+  vi.stubGlobal('fetch', async (request: RequestInfo | URL, init?: RequestInit) => {
+    const path = endpoint(request);
+    if (path === '/api/task-types' && !init?.body) return Response.json([
+      { taskTypeId: 'custom', name: 'Check aisle', code: 'CUSTOM-1', status: 'ACTIVE' },
+      { taskTypeId: 'retired', name: 'Old task', code: 'TT-OLD', status: 'INACTIVE' },
+    ]);
+    if (path.endsWith('/task-types') && path !== '/api/task-types') {
+      if (init?.method === 'PUT') {
+        const { taskTypeIds } = JSON.parse(String(init.body));
+        mappingWrite(path, taskTypeIds);
+        links.set(path, taskTypeIds);
+      }
+      return Response.json({ taskTypeIds: links.get(path) ?? [] });
+    }
+    return fetchEventApi(request, init);
+  });
   fetchEventApi.mockImplementation(async request => {
     if (endpoint(request) === eventPath) return Response.json([eventType]);
     throw new Error(`Unexpected request to ${endpoint(request)}`);
@@ -175,6 +192,8 @@ it('creates an inactive event type and edits its measurement through the event c
   fireEvent.change(create.getByLabelText('Name'), { target: { value: created.name } });
   fireEvent.change(create.getByLabelText('Measurement type'), { target: { value: 'crowd_density' } });
   expect(create.queryByLabelText('Require before photo')).not.toBeInTheDocument();
+  fireEvent.click(await create.findByRole('checkbox', { name: /Check aisle/ }));
+  expect(create.queryByText('Old task')).not.toBeInTheDocument();
   fireEvent.click(create.getByRole('button', { name: 'Create operational event type' }));
 
   const edit = await screen.findByRole('button', { name: 'Edit Custom event' });
@@ -189,10 +208,15 @@ it('creates an inactive event type and edits its measurement through the event c
   expect(form.getByLabelText('Code')).toHaveAttribute('readonly');
   fireEvent.change(form.getByLabelText('Name'), { target: { value: edited.name } });
   fireEvent.change(form.getByLabelText('Description'), { target: { value: 'Details' } });
+  expect(mappingWrite).toHaveBeenCalledWith(eventPath + '/event-custom/task-types', ['custom']);
+  const mapped = await form.findByRole('checkbox', { name: /Check aisle/ });
+  expect(mapped).toBeChecked();
+  fireEvent.click(mapped);
   fireEvent.change(form.getByLabelText('Measurement type'), { target: { value: edited.measurementType } });
   fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
 
   expect(await screen.findByRole('button', { name: 'Edit New name' })).toBeVisible();
+  expect(mappingWrite).toHaveBeenLastCalledWith(eventPath + '/event-custom/task-types', []);
   expect(endpoint(fetchEventApi.mock.calls[2][0])).toBe(`${eventPath}/${id}`);
   expect(fetchEventApi.mock.calls[2][1]?.method).toBe('PUT');
   expect(JSON.parse(String(fetchEventApi.mock.calls[2][1]?.body))).toEqual({
@@ -256,6 +280,7 @@ it('adds and edits a staff incident type through the catalogue actions', async (
   const create = within(screen.getByRole('dialog', { name: 'Add staff incident type' }));
   fireEvent.change(create.getByLabelText('Code'), { target: { value: 'other operational issue' } });
   fireEvent.change(create.getByLabelText('Name'), { target: { value: staffType.name } });
+  fireEvent.click(await create.findByRole('checkbox', { name: /Check aisle/ }));
   fireEvent.click(create.getByRole('button', { name: 'Create incident type' }));
 
   const edit = await screen.findByRole('button', { name: `Edit ${staffType.name}` });
@@ -265,6 +290,8 @@ it('adds and edits a staff incident type through the catalogue actions', async (
   const form = within(screen.getByRole('dialog', { name: 'Edit staff incident type' }));
   expect(form.getByLabelText('Code')).toHaveAttribute('readonly');
   fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Other issue' } });
+  expect(mappingWrite).toHaveBeenCalledWith('/api/incident-types/other/task-types', ['custom']);
+  expect(await form.findByRole('checkbox', { name: /Check aisle/ })).toBeChecked();
   fireEvent.click(form.getByLabelText('Require before photo'));
   fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
 

@@ -12,6 +12,13 @@ export type TaskType = {
 export const listTaskTypes = (signal?: AbortSignal) =>
   apiFetch<TaskType[]>('/api/task-types', { signal });
 
+export type MappingScope = 'incident-types' | 'operational-event-types';
+const mappingPath = (scope: MappingScope, id: string) => `/api/${scope}/${encodeURIComponent(id)}/task-types`;
+export const getTaskTypeMapping = (scope: MappingScope, id: string, signal?: AbortSignal) =>
+  apiFetch<{ taskTypeIds: string[] }>(mappingPath(scope, id), { signal });
+export const saveTaskTypeMapping = (scope: MappingScope, id: string, taskTypeIds: string[]) =>
+  apiFetch<{ taskTypeIds: string[] }>(mappingPath(scope, id), { method: 'PUT', body: JSON.stringify({ taskTypeIds }) });
+
 export type TaskTypeWrite = Omit<TaskType, 'code' | 'taskTypeId'>;
 export const saveTaskType = (id: string | undefined, body: TaskTypeWrite) =>
   apiFetch<TaskType>(id ? `/api/task-types/${encodeURIComponent(id)}` : '/api/task-types',

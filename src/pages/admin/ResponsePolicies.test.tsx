@@ -43,7 +43,8 @@ describe('Response policy administration', () => {
         { taskTypeId: 'type-3', code: 'TT-03', name: 'Redirect customer flow', description: null, requiredSpecialtyId: 'floor' },
         { taskTypeId: 'type-4', code: 'TT-04', name: 'Congestion assistance', description: null, requiredSpecialtyId: 'floor' },
       ]);
-      if (path === '/api/operational-event-types/sla-policies') return json([{ code: eventCode, policy: { policyId } }]);
+      if (path === '/api/operational-event-types/sla-policies') return json([{ eventTypeId: 'evt', code: eventCode, policy: { policyId } }]);
+      if (path === '/api/operational-event-types/evt/task-types') return json({ taskTypeIds: eventCode === 'CONGESTION' ? ['type-3', 'type-4'] : ['type-1'] });
       if (method === 'GET') {
         loadCount += 1;
         if (failFirstLoad && loadCount === 1) return json({ code: 'POLICY_LOAD_FAILED', detail: 'Response policies are temporarily unavailable.' }, 503);
