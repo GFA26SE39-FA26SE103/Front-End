@@ -35,6 +35,18 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 const show = () => render(<MemoryRouter initialEntries={['/manager/dashboard']}><Dashboard /></MemoryRouter>);
 
+it('keeps the dashboard scroll position when expanding and collapsing recent issues', async () => {
+  show();
+  const toggle = await screen.findByRole('button', { name: /Recent open issues/ });
+  const main = screen.getByRole('main');
+  main.scrollTop = 540;
+  fireEvent.scroll(main);
+  fireEvent.click(toggle);
+  expect(main.scrollTop).toBe(540);
+  fireEvent.click(toggle);
+  expect(main.scrollTop).toBe(540);
+});
+
 it('shows authoritative totals rather than list lengths, including older open work, and only opens read views', async () => {
   show();
   const tasks = await screen.findByRole('link', { name: /^Active tasks/ });

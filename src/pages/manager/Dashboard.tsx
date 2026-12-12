@@ -36,7 +36,7 @@ function Snapshot({ data }: { data: ManagerDashboard }) {
     const next = new URLSearchParams(params);
     if (showIssues) next.delete('issues');
     else next.set('issues', 'open');
-    setParams(next, { replace: true });
+    setParams(next, { replace: true, state: { preserveScroll: true } });
   }
   const camerasNeedingAttention = cameras.active - cameras.online;
   const cameraList = data.cameras ?? data.cameraAttention;
@@ -56,7 +56,9 @@ function Snapshot({ data }: { data: ManagerDashboard }) {
             <tbody>{data.attentionTasks.map(task => <tr key={task.taskId}>
               <td><DetailLink className={s.itemAction} to={`/manager/tasks/${encodeURIComponent(task.taskId)}`}>{task.title}</DetailLink><p className={s.muted}>{task.zoneName}</p></td>
               <td>{task.assigneeName ?? 'Unassigned'}</td>
-              <td>{statuses[task.status] ?? displayStatus(task.status)}</td>
+              <td><Chip tone={task.status === 'VERIFIED' ? 'success' : task.status === 'IN_PROGRESS' ? 'primary' : task.status === 'SUBMITTED' ? 'purple' : 'neutral'}>
+                {statuses[task.status] ?? displayStatus(task.status)}
+              </Chip></td>
               <td>{task.responseOverdue || task.resolutionOverdue ? <Chip tone="danger">{task.responseOverdue && task.resolutionOverdue ? 'Response & resolution overdue' : task.responseOverdue ? 'Response overdue' : 'Resolution overdue'}</Chip> : '—'}</td>
             </tr>)}</tbody></table></div>
             <p className={s.footnote}>Showing {data.attentionTasks.length} of {count(summary.tasksNeedingAttention)}</p></>}
