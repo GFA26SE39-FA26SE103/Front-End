@@ -9,6 +9,7 @@ import { Dialog } from '../../components/Dialog';
 import { ManagerLayout } from '../../components/ManagerLayout';
 import { OperatorLayout } from '../../components/OperatorLayout';
 import { Button, Card, Chip } from '../../components/ui';
+import { MAX_TO_DATE } from './BoardFilters';
 import { useTaskPolling } from './useTaskPolling';
 import { recommendationReturnPath } from './recommendationNavigation';
 import s from './OperationalEvents.module.css';
@@ -23,7 +24,7 @@ function Badges({ event }: { event: OperationalEvent }) {
   return <span className={s.badges}><Chip tone={event.priority === 'CRITICAL' ? 'danger' : event.priority === 'WARNING' ? 'warning' : 'neutral'}>{displayStatus(event.priority)}</Chip><Chip tone={event.status === 'ACTIVE' ? 'primary' : 'neutral'}>{event.status === 'CLEARED' ? 'Cleared' : event.status === 'ACTIVE' ? 'Active' : displayStatus(event.status)}</Chip></span>;
 }
 
-function Filters({ query, zones, onApply }: { query: EventQuery; zones: EventZone[]; onApply: (query: EventQuery) => void }) {
+function Filters({ query, zones, onApply, maxTo }: { query: EventQuery; maxTo?: string; zones: EventZone[]; onApply: (query: EventQuery) => void }) {
   const [draft, setDraft] = useState({ status: query.status || 'ALL', priority: query.priority || 'ALL', zoneId: query.zoneId || '', from: query.from || '', to: query.to || '' });
   const [error, setError] = useState('');
   function apply(event: FormEvent) {
@@ -38,7 +39,7 @@ function Filters({ query, zones, onApply }: { query: EventQuery; zones: EventZon
       <label>Priority<select aria-label="Event priority" value={draft.priority} onChange={event => setDraft({ ...draft, priority: event.target.value })}><option value="ALL">All priorities</option><option value="WARNING">Warning</option><option value="CRITICAL">Critical</option></select></label>
       <label className={s.zoneFilter}>Zone<select aria-label="Event zone" value={draft.zoneId} onChange={event => setDraft({ ...draft, zoneId: event.target.value })}><option value="">All zones</option>{draft.zoneId && !zones.some(zone => zone.zoneId === draft.zoneId) && <option value={draft.zoneId}>Selected zone</option>}{zones.map(zone => <option key={zone.zoneId} value={zone.zoneId}>{zone.name}{zone.status !== 'ACTIVE' ? ' (inactive)' : ''}</option>)}</select></label>
       <label>From<input aria-label="Detected from" type="date" min="2000-01-01" value={draft.from} onChange={event => setDraft({ ...draft, from: event.target.value })} /></label>
-      <label>To<input aria-label="Detected to" type="date" min="2000-01-01" value={draft.to} onChange={event => setDraft({ ...draft, to: event.target.value })} /></label>
+      <label>To<input aria-label="Detected to" type="date" min="2000-01-01" max={maxTo} value={draft.to} onChange={event => setDraft({ ...draft, to: event.target.value })} /></label>
       <Button type="submit">Apply filters</Button><Button variant="secondary" onClick={() => { setDraft({ status: 'ALL', priority: 'ALL', zoneId: '', from: '', to: '' }); setError(''); onApply({ page: 1, pageSize: query.pageSize }); }}>Clear filters</Button>
     </div>
     {error && <p className={s.error} role="alert">{error}</p>}
@@ -75,7 +76,7 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
   const pageCount = visible ? Math.max(1, Math.ceil(visible.totalCount / visible.pageSize)) : 1;
   return <Layout workspace={workspace}><div className={s.workspace}><div ref={scroll} className={`${s.page} ${workspace === 'manager' ? s.managerPage : ''}`}>
     <Card>
-      <Filters key={search} query={query} zones={zones} onApply={apply} />
+      <Filters key={search} query={query} zones={zones} maxTo={workspace === 'operator' ? MAX_TO_DATE : undefined} onApply={apply} />
       {zoneError && !error && <div className={s.catalogError} role="alert">Zone choices unavailable. {zoneError}<Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>Retry zones</Button></div>}
     </Card>
     {error && <Card><p className={s.error} role="alert">{error} Figures are hidden until a successful refresh.</p><Button variant="secondary" onClick={refresh}>Retry events</Button></Card>}

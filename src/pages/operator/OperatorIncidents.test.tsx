@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -50,6 +50,16 @@ describe('Operator incident board', () => {
     expect(within(row).queryByRole('link', { name: 'Clean spill' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Mitigated|10:05|Mandatory tasks/)).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Status'), 'ended');
+    expect(listIncidents).toHaveBeenLastCalledWith('open', expect.any(AbortSignal));
+    expect(row).toBeVisible();
+    const to = screen.getByLabelText('To');
+    fireEvent.change(to, { target: { value: '2031-01-01' } });
+    expect(to).toBeInvalid();
+    await user.click(screen.getByRole('button', { name: 'Apply filters' }));
+    expect(listIncidents).toHaveBeenLastCalledWith('open', expect.any(AbortSignal));
+    fireEvent.change(to, { target: { value: '2030-12-31' } });
+    expect(to).toBeValid();
+    await user.click(screen.getByRole('button', { name: 'Apply filters' }));
     expect(await screen.findByText('Old spill')).toBeInTheDocument();
     expect(screen.queryByText('Closed automatically: every mandatory task was verified')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument();

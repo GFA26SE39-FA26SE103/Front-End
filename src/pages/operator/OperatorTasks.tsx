@@ -63,7 +63,7 @@ export default function OperatorTasks() {
         {[['Total tasks', tasks?.length], ['Needs assignment', tasks?.filter(t => t.needsAssignment).length], ['In progress', tasks?.filter(t => t.status === 'IN_PROGRESS').length], ['Pending verification', tasks?.filter(t => t.status === 'SUBMITTED').length]].map(([label, count]) => <div className={s.stat} key={label}><span className={s.muted}>{label}</span><strong>{count ?? '—'}</strong></div>)}
       </div>
       {board.filters(
-        <label>Status<select value={status} onChange={event => board.change({ status: event.target.value })}>
+        <label>Status<select name="status" defaultValue={status}>
           <option value="">Active tasks</option><option value="ALL">All tasks</option>
           {taskStatuses.map(value => <option key={value} value={value}>{labels[value]}</option>)}
         </select></label>

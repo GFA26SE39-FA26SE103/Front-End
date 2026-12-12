@@ -105,6 +105,20 @@ describe('Operational Event history', () => {
     expect(await screen.findByText('1 person')).toBeVisible();
     expect(screen.getByText('Last zone count')).toBeVisible();
   });
+  it('limits the Operator end date to the last day of 2030', async () => {
+    show();
+    await screen.findByRole('table');
+    const to = screen.getByLabelText('Detected to');
+    fireEvent.change(to, { target: { value: '2031-01-01' } });
+    expect(to).toBeInvalid();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
+    expect(calls.some(url => url.searchParams.has('to'))).toBe(false);
+    fireEvent.change(to, { target: { value: '2030-12-31' } });
+    expect(to).toBeValid();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
+    await waitFor(() => expect(calls.some(url => url.searchParams.get('to') === '2030-12-31')).toBe(true));
+  });
+
   it('applies combined server filters, paginates them and clears to All history', async () => {
     show(); await screen.findByRole('link', { name: 'View details for Long queue' });
     fireEvent.change(screen.getByLabelText('Event status'), { target: { value: 'ACTIVE' } });

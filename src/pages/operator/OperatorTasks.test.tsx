@@ -91,8 +91,11 @@ describe('Operator Task Board', () => {
     expect(await screen.findByRole('link', { name: `View details for ${task.title}` })).toHaveAttribute('href', '/operator/tasks/task-1');
     expect(screen.getByText('Operational event')).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Status'), 'ALL');
+    expect(listTasks).toHaveBeenLastCalledWith({ status: '' }, expect.any(AbortSignal));
+    await user.click(screen.getByRole('button', { name: 'Apply filters' }));
     await waitFor(() => expect(listTasks).toHaveBeenLastCalledWith({ status: 'OFFERED,ACCEPTED,IN_PROGRESS,SUBMITTED,VERIFIED,CANCELLED' }, expect.any(AbortSignal)));
     await user.selectOptions(screen.getByLabelText('Status'), 'IN_PROGRESS');
+    await user.click(screen.getByRole('button', { name: 'Apply filters' }));
     await waitFor(() => expect(listTasks).toHaveBeenLastCalledWith({ status: 'IN_PROGRESS' }, expect.any(AbortSignal)));
     expect(screen.queryByLabelText('Needs assignment only')).not.toBeInTheDocument();
     expect(screen.queryByText(/^(Task history|Updated )/)).not.toBeInTheDocument();

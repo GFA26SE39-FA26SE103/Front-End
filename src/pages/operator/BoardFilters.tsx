@@ -6,6 +6,7 @@ import s from './OperationalEvents.module.css';
 type Row = { title: string; zoneId: string; zoneName: string; createdAt: string };
 const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' });
 const size = 20;
+export const MAX_TO_DATE = '2030-12-31';
 
 export function useBoard<T extends Row>(rows: T[] | undefined, title: string, dates = false) {
   const location = useLocation();
@@ -33,9 +34,9 @@ export function useBoard<T extends Row>(rows: T[] | undefined, title: string, da
   function filters(fields: ReactNode) {
     return <Card><form key={location.key} className={s.filters} aria-label={title + ' filters'} onSubmit={event => {
       event.preventDefault();
-      const data = new FormData(event.currentTarget);
-      const value = (key: string) => String(data.get(key) ?? '').trim();
-      change({ search: value('search'), zone: value('zone'), from: value('from'), to: value('to') });
+      const filters: Record<string, string> = {};
+      new FormData(event.currentTarget).forEach((value, key) => { filters[key] = String(value).trim(); });
+      change(filters);
     }}>
       {fields}
       <label className={s.zoneFilter}>Zone<select key={String(zones.has(zone))} name="zone" defaultValue={zone}>
@@ -47,7 +48,7 @@ export function useBoard<T extends Row>(rows: T[] | undefined, title: string, da
       {dates && <><label>From<input type="date" name="from" defaultValue={from} onChange={event => {
         const end = event.currentTarget.form?.elements.namedItem('to') as HTMLInputElement;
         end.min = event.currentTarget.value;
-      }} /></label><label>To<input type="date" name="to" defaultValue={to} min={from} /></label></>}
+      }} /></label><label>To<input type="date" name="to" defaultValue={to} min={from} max={MAX_TO_DATE} /></label></>}
       <Button type="submit">Apply filters</Button>
       <Button variant="secondary" onClick={event => { event.currentTarget.form?.reset(); setParams({}); }}>Clear filters</Button>
     </form></Card>;
@@ -56,5 +57,5 @@ export function useBoard<T extends Row>(rows: T[] | undefined, title: string, da
     <Button variant="secondary" disabled={page <= 1} onClick={() => change({ page: String(page - 1) })}>Previous</Button>
     <Button variant="secondary" disabled={page >= pages} onClick={() => change({ page: String(page + 1) })}>Next</Button>
   </div></div>;
-  return { change, filters, pager, count: matches.length, items: matches.slice((page - 1) * size, page * size) };
+  return { filters, pager, count: matches.length, items: matches.slice((page - 1) * size, page * size) };
 }

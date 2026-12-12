@@ -34,7 +34,7 @@ export default function OperatorIncidents() {
   return <OperatorLayout title="Incidents">
     <div ref={scroll} className={list.page}>
       {notice && <p className={s.success} role="status">{notice}</p>}
-      {board.filters(<label>Status<select value={state} onChange={event => board.change({ state: event.target.value })}>
+      {board.filters(<label>Status<select name="state" defaultValue={state}>
         <option value="open">Open incidents</option><option value="ended">Closed or dismissed</option><option value="all">All incidents</option>
       </select></label>)}
       <Card>
