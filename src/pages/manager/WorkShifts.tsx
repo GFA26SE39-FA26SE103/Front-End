@@ -39,13 +39,17 @@ export default function WorkShifts() {
   }
 
   const actions = (
-    <div className={s.actions}>
-      <Button variant="secondary" aria-label="Previous week" onClick={() => setWeek(addDays(week, -7))}>‹</Button>
-      <span className={s.weekLabel}>{longDayLabel(week)} – {longDayLabel(to)}</span>
-      <Button variant="secondary" aria-label="Next week" onClick={() => setWeek(addDays(week, 7))}>›</Button>
-      <Button variant="secondary" onClick={() => setWeek(weekStart(new Date()))}>This week</Button>
-      <Button variant="secondary" onClick={() => setPeriodOpen(true)}>Create for a period</Button>
-      <Button onClick={() => setEditing('new')}>New Work Shift</Button>
+    <div className={s.weekToolbar}>
+      <div className={s.weekNav}>
+        <Button variant="secondary" aria-label="Previous week" onClick={() => setWeek(addDays(week, -7))}>‹</Button>
+        <span className={s.weekLabel}>{longDayLabel(week)} – {longDayLabel(to)}</span>
+        <Button variant="secondary" aria-label="Next week" onClick={() => setWeek(addDays(week, 7))}>›</Button>
+        <Button variant="secondary" onClick={() => setWeek(weekStart(new Date()))}>This week</Button>
+      </div>
+      <div className={s.weekButtons}>
+        <Button variant="secondary" onClick={() => setPeriodOpen(true)}>Create for a period</Button>
+        <Button onClick={() => setEditing('new')}>New Work Shift</Button>
+      </div>
     </div>
   );
 

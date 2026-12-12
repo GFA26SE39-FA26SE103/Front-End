@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  assignShift, cancelAssignment, directShiftChange, getSchedule, getStaffOptions, listWorkShifts, publishSchedule, updateAssignment,
-  type ScheduleView, type ScheduledShift, type WorkShift, type StaffOption, type ZoneCoverage,
+  assignShift, cancelAssignment, directShiftChange, getSchedule, getStaffOptions, listSwapRequests, listWorkShifts, publishSchedule, updateAssignment,
+  type PublishResult, type ScheduleView, type ScheduledShift, type WorkShift, type StaffOption, type ZoneCoverage,
 } from '../../api/planning';
+import { ApiError } from '../../api/client';
 import { Dialog } from '../../components/Dialog';
 import { ManagerLayout } from '../../components/ManagerLayout';
 import { Badge, Button, Card, CardHeader } from '../../components/ui';
 import { addDays, clock, dateTime, dayLabel, isoDate, longDayLabel, parseDate, problem, range, time, weekStart } from './dates';
+import { requestLink, SwapRequestDetail } from './SwapRequests';
 import { DirectSwapDialog } from './DirectSwapDialog';
 import { ASSIGNMENT_NOTICE_MS, assignmentDeadline, assignmentWindowClosed, listStoreZones, type StoreZone } from './planningData';
 import { useLoad } from './useLoad';
@@ -48,12 +50,14 @@ function coverageForSlot(coverage: ZoneCoverage[], shiftId: string, workDate: st
   return coverage.filter((zone) => zone.shiftId === shiftId && zone.workDate === workDate && (zone.minStaff > 0 || zone.planned > 0));
 }
 
+const lateNotice = 'All draft shifts must start more than 24 hours from now.';
+const missingStaff = 'Each zone needs at least one staff member per shift.';
+
 export default function Schedule() {
   const [search, setSearch] = useSearchParams();
   const requestedDate = search.get('date') ?? '';
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) && !Number.isNaN(parseDate(requestedDate).getTime());
-  const [fallbackWeek, setWeek] = useState(() => weekStart(new Date()));
-  const week = validDate ? weekStart(parseDate(requestedDate)) : fallbackWeek;
+  const week = validDate ? weekStart(parseDate(requestedDate)) : weekStart(new Date());
   const [now, setNow] = useState(() => new Date());
   const today = isoDate(now);
   useEffect(() => {
@@ -61,6 +65,7 @@ export default function Schedule() {
     return () => window.clearInterval(timer);
   }, []);
   const [notice, setNotice] = useState('');
+  const [highlightWeek, setHighlightWeek] = useState('');
   const [editing, setEditing] = useState<Editing | null>(null);
   const [rosterFilters, setRosterFilters] = useState<RosterFilters>({ floor: '', onlyGaps: false });
   const [reload, setReload] = useState(0);
@@ -83,6 +88,12 @@ export default function Schedule() {
   };
 
   const assignments = data?.schedule.assignments.filter(live) ?? [];
+  const hasChanges = assignments.some(person => person.pendingSwapRequestId);
+  const { data: changes } = useLoad(`${week}|${reload}|${hasChanges}`, async signal => {
+    if (!hasChanges) return null;
+    const requests = await listSwapRequests('PENDING_MANAGER,PENDING_PEER', signal);
+    return new Map(requests.map(request => [request.swapRequestId, request]));
+  });
   const activeZoneIds = new Set(data?.zones.map((zone) => zone.zoneId) ?? []);
   const inactiveZones = [...new Map(assignments
     .flatMap((assignment) => assignment.zones)
@@ -106,29 +117,42 @@ export default function Schedule() {
     .sort((a, b) => a.workDate.localeCompare(b.workDate) ||
       (rows.find((shift) => shift.shiftId === a.shiftId)?.startTime ?? '').localeCompare(rows.find((shift) => shift.shiftId === b.shiftId)?.startTime ?? ''));
   const firstGap = shortSlots[0];
+  const viewFirstGap = () => {
+    const shift = rows.find(item => item.shiftId === firstGap?.shiftId);
+    if (shift) openRoster(shift, firstGap.workDate, true);
+  };
   const futureDrafts = assignments.filter(a => a.status === 'DRAFT' && Date.parse(a.startsAt) > now.getTime());
   const lateDrafts = futureDrafts.filter(a => Date.parse(a.startsAt) - ASSIGNMENT_NOTICE_MS <= now.getTime());
+  const blocker = lateDrafts.length ? lateNotice
+    : firstGap ? missingStaff : !futureDrafts.length ? 'No upcoming drafts to publish.' : '';
+  function requestPublish() {
+    setNow(new Date());
+    setNotice('');
+    setEditing({ kind: 'publish' });
+  }
   const changeWeek = (nextWeek: string) => {
-    setWeek(nextWeek);
+    setHighlightWeek('');
     setNotice(''); setEditing(null);
-    if (search.has('date')) {
-      const next = new URLSearchParams(search);
-      next.set('date', nextWeek);
-      setSearch(next);
-    }
+    const next = new URLSearchParams(search);
+    next.set('date', nextWeek);
+    setSearch(next, { replace: true });
   };
 
   const actions = (
-    <div className={s.actions}>
-      <Button variant="secondary" aria-label="Previous week" onClick={() => changeWeek(addDays(week, -7))}>‹</Button>
-      <span className={s.weekLabel}>{longDayLabel(week)} – {longDayLabel(to)}</span>
-      <Button variant="secondary" aria-label="Next week" onClick={() => changeWeek(addDays(week, 7))}>›</Button>
-      <Button variant="secondary" onClick={() => changeWeek(weekStart(new Date()))}>This week</Button>
-      {!completed && <Button variant="secondary" disabled={!data || !rows.some(row => row.status === 'ACTIVE')}
-        onClick={() => setEditing({ kind: 'suggest' })}>Suggest assignments</Button>}
-      {!completed && <Button disabled={!data || data.schedule.draftCount === 0} onClick={() => setEditing({ kind: 'publish' })}>
-        Publish week{data?.schedule.draftCount ? ` (${data.schedule.draftCount})` : ''}
-      </Button>}
+    <div className={s.weekToolbar}>
+      <div className={s.weekNav}>
+        <Button variant="secondary" aria-label="Previous week" onClick={() => changeWeek(addDays(week, -7))}>‹</Button>
+        <span className={s.weekLabel}>{longDayLabel(week)} – {longDayLabel(to)}</span>
+        <Button variant="secondary" aria-label="Next week" onClick={() => changeWeek(addDays(week, 7))}>›</Button>
+        <Button variant="secondary" onClick={() => changeWeek(weekStart(new Date()))}>This week</Button>
+      </div>
+      <div className={s.weekButtons}>
+        {!completed && <Button variant="secondary" disabled={!data || !rows.some(row => row.status === 'ACTIVE')}
+          onClick={() => setEditing({ kind: 'suggest' })}>Suggest assignments</Button>}
+        {!completed && <Button disabled={!data || (!futureDrafts.length && !firstGap)} onClick={requestPublish}>
+          Publish week
+        </Button>}
+      </div>
     </div>
   );
 
@@ -154,10 +178,7 @@ export default function Schedule() {
                 {completed && <Badge tone="neutral">Week ended</Badge>}
               </div>
               {completed ? <p className={s.weekHistory}>This week has ended. Open a roster to review its assignments.</p> : firstGap && (
-                <button type="button" className={s.staffingNotice} onClick={() => {
-                  const shift = rows.find((item) => item.shiftId === firstGap.shiftId);
-                  if (shift) openRoster(shift, firstGap.workDate, true);
-                }}>{shortSlots.length} {shortSlots.length === 1 ? 'shift needs' : 'shifts need'} staff <span>View first →</span></button>
+                <button type="button" className={s.staffingNotice} onClick={viewFirstGap}>{shortSlots.length} {shortSlots.length === 1 ? 'shift needs' : 'shifts need'} staff <span>View first →</span></button>
               )}
               {rows.length === 0 ? (
                 <p className={s.note}>No Work Shifts are configured for this week. <Link className={s.back} to="/manager/shifts">Configure or copy Work Shifts</Link> first.</p>
@@ -182,12 +203,16 @@ export default function Schedule() {
                           </td>
                           {days.map((day) => {
                             const people = assignments.filter((a) => a.shiftId === shift.shiftId && a.workDate === day);
+                            const pending = people.filter(person => person.pendingSwapRequestId);
                             const coverage = coverageForSlot(data.schedule.coverage, shift.shiftId, day);
                             const zoneCount = new Set([
                               ...coverage.map((zone) => zone.zoneId),
                               ...people.flatMap((person) => person.zones.map((zone) => zone.zoneId)),
                             ]).size;
                             const gapCount = coverage.filter((zone) => zone.belowMinimum).length;
+                            const missing = highlightWeek === week
+                              ? upcomingGaps.filter(zone => zone.shiftId === shift.shiftId && zone.workDate === day) : [];
+                            const overdue = highlightWeek === week && lateDrafts.some(a => a.shiftId === shift.shiftId && a.workDate === day);
                             const draftCount = people.filter((person) => person.status === 'DRAFT').length;
                             const summary = `${people.length} staff · ${zoneCount} ${zoneCount === 1 ? 'zone' : 'zones'}`;
                             const gapLabel = `${gapCount} ${gapCount === 1 ? 'zone' : 'zones'} below minimum`;
@@ -197,17 +222,35 @@ export default function Schedule() {
                               <td key={day} className={past ? s.past : undefined}>
                                 <div className={s.cell}>
                                   {(people.length > 0 || zoneCount > 0) && (
-                                    <button type="button" className={s.slotSummary}
-                                      onClick={() => openRoster(shift, day)}
+                                    <button type="button" className={missing.length || overdue ? `${s.slotSummary} ${s.blockedSlot}` : s.slotSummary}
+                                      onClick={() => openRoster(shift, day, !!missing.length && !overdue)}
                                       aria-haspopup="dialog"
-                                      aria-label={[`View roster for ${shift.name} on ${dayLabel(day)}`, summary, gapCount > 0 && gapLabel, draftCount > 0 && draftLabel].filter(Boolean).join(', ')}>
+                                      aria-label={[`View roster for ${shift.name} on ${dayLabel(day)}`, summary, gapCount > 0 && gapLabel, draftCount > 0 && draftLabel,
+                                        overdue && 'Past deadline', ...missing.map(zone => zone.zoneName)].filter(Boolean).join(', ')}>
                                       <span className={s.slotSummaryLine}>
                                         <strong>{summary}</strong><span aria-hidden="true">›</span>
                                       </span>
                                       {zoneCount > 0 && <span className={gapCount > 0 && !completed ? s.coveragePending : s.rosterCount}>{zoneCount - gapCount}/{zoneCount} zones covered</span>}
+                                      {overdue && <strong className={s.missingZones}>Past deadline</strong>}
+                                      {missing.length > 0 && <span className={s.missingZones}>
+                                        {missing.slice(0, 2).map(zone => zone.zoneName).join(', ')}
+                                        {missing.length > 2 && ` +${missing.length - 2} more`}
+                                      </span>}
                                       {draftCount > 0 && <span className={s.draftCount}>{draftLabel}</span>}
                                     </button>
                                   )}
+                                  {pending.map(person => {
+                                    const id = person.pendingSwapRequestId!;
+                                    const change = changes?.get(id);
+                                    const next = change?.requesterShift.shiftAssignmentId === person.shiftAssignmentId
+                                      ? change.target : change?.requester;
+                                    return (
+                                      <Link key={person.shiftAssignmentId} className={s.pendingChange} state={{ requestOverlay: true }} to={requestLink(search, id)}>
+                                        <strong>{change ? change.type === 'SWAP' ? 'Swap' : 'Cover' : 'Change'} pending</strong>
+                                        <span>{person.fullName}{next && ` → ${next.fullName}`}</span>
+                                      </Link>
+                                    );
+                                  })}
                                 </div>
                               </td>
                             );
@@ -223,9 +266,19 @@ export default function Schedule() {
         )}
       </div>
       {editing?.kind === 'publish' && data && (
-        <PublishDialog from={week} to={to} drafts={futureDrafts.length} gaps={upcomingGaps.length} lateDrafts={lateDrafts.length}
-          onClose={() => setEditing(null)}
-          onDone={(published, notified) => refresh(`Published ${published} shift${published === 1 ? '' : 's'}; ${notified} staff member${notified === 1 ? ' was' : 's were'} notified.`)} />
+        <PublishDialog from={week} to={to} blocker={blocker}
+          onClose={failed => {
+            if (failed) setHighlightWeek(week);
+            if (failed && !blocker) setReload(n => n + 1);
+            setEditing(null);
+          }}
+          onDone={({ published, notified }) => {
+            setHighlightWeek('');
+            const result = published
+              ? `Published ${published} ${published === 1 ? 'assignment' : 'assignments'}. Notified ${notified} staff.`
+              : 'No new assignments published.';
+            refresh(result);
+          }} />
       )}
       {editing?.kind === 'suggest' && <AssignmentSuggestionsDialog week={week} onClose={() => setEditing(null)} onDone={refresh} />}
       {editing?.kind === 'assign' && data && (
@@ -256,6 +309,7 @@ export default function Schedule() {
         <DirectSwapDialog initialWeek={week} initialAssignmentId={editing.assignment.shiftAssignmentId}
           onClose={() => setEditing({ ...editing, kind: 'edit' })} onDone={refresh} />
       )}
+      <SwapRequestDetail onChanged={() => refresh()} />
     </ManagerLayout>
   );
 }
@@ -309,7 +363,7 @@ function ShiftRosterDialog({ slot, now, people, coverage, activeZoneIds, zones, 
           const planned = group.coverage?.planned ?? group.people.length;
           const inactive = zoneId !== null && !activeZoneIds.has(zoneId);
           return (
-            <section key={zoneId ?? 'unassigned'} className={s.rosterGroup}>
+            <section key={zoneId ?? 'unassigned'} className={group.coverage?.belowMinimum ? `${s.rosterGroup} ${s.blockedSlot}` : s.rosterGroup}>
               <div className={s.rosterGroupHeader}>
                 <h3>{group.name}{inactive ? ' (inactive)' : ''}</h3>
                 <span className={group.coverage?.belowMinimum ? s.coverageGap : s.rosterCount}
@@ -350,34 +404,36 @@ function ShiftRosterDialog({ slot, now, people, coverage, activeZoneIds, zones, 
   );
 }
 
-function PublishDialog({ from, to, drafts, gaps, lateDrafts, onClose, onDone }: {
-  from: string; to: string; drafts: number; gaps: number; lateDrafts: number; onClose: () => void; onDone: (published: number, notified: number) => void;
+function PublishDialog({ from, to, blocker, onClose, onDone }: {
+  from: string; to: string; blocker: string;
+  onClose: (failed: boolean) => void; onDone: (result: PublishResult) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const message = error || blocker;
+  const close = () => onClose(!!message);
   async function publish() {
+    if (busy || message) return;
     setBusy(true);
-    setError('');
     try {
-      const result = await publishSchedule(from, to);
-      onDone(result.published, result.notified);
+      onDone(await publishSchedule(from, to));
     } catch (reason) {
-      setError(problem(reason));
+      const code = reason instanceof ApiError ? reason.code : '';
+      setError(code === 'COVERAGE_GAPS' ? missingStaff
+        : code === 'SCHEDULE_DEADLINE' ? lateNotice
+        : code === 'SCHEDULE_CONFLICT' ? 'Check staff availability, overlapping shifts and working hours.'
+        : problem(reason));
       setBusy(false);
     }
   }
   return (
-    <Dialog title="Publish this week?" busy={busy} onClose={onClose}>
-      <p className={s.note}>
-        {drafts === 1 ? '1 draft shift' : `${drafts} draft shifts`} from {longDayLabel(from)} to {longDayLabel(to)} {drafts === 1 ? 'becomes' : 'become'} visible to Staff, and each Staff member gets a notification.
-        Publish must be completed 24 hours before each shift. Shifts that already started stay as drafts.
-      </p>
-      {lateDrafts > 0 && <p className={s.error} role="alert">{lateDrafts} draft assignment{lateDrafts === 1 ? ' has' : 's have'} passed the 24-hour deadline. Publish blocked.</p>}
-      {gaps > 0 && <p className={s.error}>{gaps} zone shift{gaps === 1 ? ' is' : 's are'} below the minimum staff. The server refuses to publish until they are covered.</p>}
-      {error && <p className={s.error} role="alert">{error}</p>}
+    <Dialog title={message ? 'Cannot publish week' : 'Publish week?'} busy={busy} onClose={close}>
+      {message ? <p role="alert" className={s.error}>{message}</p> : (
+        <p>Publish {longDayLabel(from)} – {longDayLabel(to)} and notify staff?</p>
+      )}
       <div className={s.formActions}>
-        <Button variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
-        <Button disabled={busy || drafts === 0 || lateDrafts > 0} onClick={() => void publish()}>{busy ? 'Publishing…' : 'Publish'}</Button>
+        <Button variant="secondary" disabled={busy} onClick={close}>{message ? 'Close' : 'Cancel'}</Button>
+        {!message && <Button disabled={busy} onClick={() => void publish()}>{busy ? 'Publishing…' : 'Publish'}</Button>}
       </div>
     </Dialog>
   );
@@ -390,6 +446,7 @@ function AssignmentDialog({ shiftId, workDate, title, now, deadline, zones, cove
   assignment?: ScheduledShift; onSwap?: () => void; onClose: () => void; onDone: (name: string) => void;
   coverage?: ZoneCoverage[]; initialZoneId?: string; backLabel?: string;
 }) {
+  const [search] = useSearchParams();
   const [options, setOptions] = useState<StaffOption[] | null>(null);
   const [userId, setUserId] = useState(assignment?.userId ?? '');
   const [zoneId, setZoneId] = useState(assignment?.zones[0]?.zoneId ?? initialZoneId ?? (zones.length === 1 ? zones[0].zoneId : ''));
@@ -494,7 +551,7 @@ function AssignmentDialog({ shiftId, workDate, title, now, deadline, zones, cove
         </dl>
         {deadlinePassed && <p className={s.error} role="alert">Assignment deadline passed (24 hours before Shift start).</p>}
         {assignment.pendingSwapRequestId && <p className={s.error} role="alert">A shift change request is pending for this assignment. Resolve it before editing.</p>}
-        {assignment.pendingSwapRequestId && <Link className={s.back} to={`/manager/swaps/${assignment.pendingSwapRequestId}`}>Open request</Link>}
+        {assignment.pendingSwapRequestId && <Link className={s.back} state={{ requestOverlay: true }} to={requestLink(search, assignment.pendingSwapRequestId)}>Open request</Link>}
         <div className={s.formActions}><Button variant="secondary" onClick={onClose}>{backLabel}</Button></div>
       </Dialog>
     );

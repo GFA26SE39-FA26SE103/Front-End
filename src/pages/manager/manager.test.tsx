@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveSession } from '../../auth/session';
 import type { ScheduleView, WorkShift, StaffOption, SwapRequest } from '../../api/planning';
 import { mockNativeDialogs } from '../../test/dialog';
-import { addDays, isoDate, weekStart } from './dates';
+import { addDays, isoDate, longDayLabel, weekStart } from './dates';
 import { assignmentDeadline, assignmentWindowClosed, shiftHasStarted, shiftHours } from './planningData';
 import Schedule from './Schedule';
 import WorkShifts from './WorkShifts';
@@ -99,14 +99,50 @@ describe('Manager console', () => {
       expect(roster.queryByRole('button', { name: /Assign staff to/ })).not.toBeInTheDocument();
       expect(roster.getByRole('button', { name: /Nguyễn An Draft/ })).toBeVisible();
       await userEvent.click(roster.getByRole('button', { name: 'Close' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Publish week (1)' }));
-      expect(screen.getByRole('alert')).toHaveTextContent('passed the 24-hour deadline');
-      expect(screen.getByRole('button', { name: /^Publish$/ })).toBeDisabled();
+      await userEvent.click(screen.getByRole('button', { name: 'Publish week' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('All draft shifts must start more than 24 hours from now.');
+      expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
       expect(calls.some(c => c.method === 'POST')).toBe(false);
     } finally { vi.useRealTimers(); }
   });
 
-  it('shows the week with drafts and coverage gaps, and reports a refused publish', async () => {
+  it('blocks the entire week at the exact cutoff even when another draft is eligible', async () => {
+    storeRoutes();
+    const schedule = scheduleWith();
+    const early = schedule.assignments[0];
+    vi.setSystemTime(Date.parse(early.startsAt) - 24 * 3600_000);
+    const later = { ...early, shiftId: evening.shiftId, shiftAssignmentId: 'a-3', shiftName: evening.name,
+      startsAt: `${day}T14:00:00+07:00`, endsAt: `${day}T18:00:00+07:00` };
+    routes['GET /api/schedule'] = () => json({ ...schedule, draftCount: 3, gapCount: 0,
+      assignments: [early, { ...early, shiftAssignmentId: 'a-2', userId: 'u-2' }, later],
+      coverage: schedule.coverage.map(c => ({ ...c, planned: 1, belowMinimum: false })) });
+    routes['GET /api/shifts'] = () => json([morning, evening]);
+    show('/manager/schedule', <Schedule />);
+    await screen.findByRole('button', { name: /View roster for Morning/ });
+    await userEvent.click(screen.getByRole('button', { name: 'Publish week' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByRole('alert')).toHaveTextContent('more than 24 hours');
+    expect(dialog.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+    expect(calls.some(c => c.path === '/api/schedule/publish')).toBe(false);
+    await userEvent.click(dialog.getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('button', { name: /View roster for Morning/ })).toHaveTextContent('Past deadline');
+    expect(screen.getByRole('button', { name: /View roster for Evening/ })).not.toHaveTextContent('Past deadline');
+  });
+
+  it('publishes a covered week before the deadline', async () => {
+    storeRoutes();
+    const schedule = scheduleWith();
+    routes['GET /api/schedule'] = () => json({ ...schedule, coverage: schedule.coverage.slice(0, 1), gapCount: 0 });
+    routes['GET /api/shifts'] = () => json([morning]);
+    routes['POST /api/schedule/publish'] = () => json({ published: 1, notified: 1 });
+    show('/manager/schedule', <Schedule />);
+    await screen.findByRole('button', { name: /View roster for Morning/ });
+    await userEvent.click(screen.getByRole('button', { name: 'Publish week' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Published 1 assignment. Notified 1 staff.');
+  });
+
+  it('highlights missing zones and opens their filtered roster instead of a publish dialog', async () => {
     storeRoutes();
     const schedule = scheduleWith();
     routes['GET /api/schedule'] = () => json({ ...schedule, gapCount: 2, coverage: [
@@ -115,7 +151,6 @@ describe('Manager console', () => {
     ] });
     routes['GET /api/shifts'] = () => json([evening, morning]);
     routes['GET /api/swap-requests'] = () => json([]);
-    routes['POST /api/schedule/publish'] = () => problemJson(409, 'COVERAGE_GAPS', 'Evening Sun: Checkout has 0 of 1 staff.');
     show('/manager/schedule', <Schedule />);
 
     const morningRoster = await screen.findByRole('button', { name: /View roster for Morning.*1 staff · 2 zones.*1 zone below minimum.*1 draft/ });
@@ -134,10 +169,30 @@ describe('Manager console', () => {
     await userEvent.click(roster.getByRole('button', { name: 'Close' }));
     expect(morningRoster).toHaveFocus();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Publish week (1)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Publish week' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Each zone needs at least one staff member per shift.');
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(morningRoster).toHaveTextContent('Produce');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await userEvent.click(morningRoster);
+    expect(screen.getByRole('checkbox', { name: 'Needs staff only' })).toBeChecked();
+    expect(calls.some(c => c.path === '/api/schedule/publish')).toBe(false);
+  });
+
+  it('summarizes new server-side gaps once and blocks another submission', async () => {
+    storeRoutes();
+    const schedule = scheduleWith();
+    routes['GET /api/schedule'] = () => json({ ...schedule, coverage: schedule.coverage.slice(0, 1), gapCount: 0 });
+    routes['GET /api/shifts'] = () => json([morning]);
+    routes['POST /api/schedule/publish'] = () => problemJson(409, 'COVERAGE_GAPS', '439 Zone shift(s) are below the minimum staff...');
+    show('/manager/schedule', <Schedule />);
+    await screen.findByRole('button', { name: /View roster for Morning/ });
+    await userEvent.click(screen.getByRole('button', { name: 'Publish week' }));
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Checkout has 0 of 1 staff');
-    expect(calls.at(-1)).toMatchObject({ method: 'POST', path: '/api/schedule/publish', body: { from: monday, to: addDays(monday, 6) } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Each zone needs at least one staff member per shift.');
+    expect(screen.queryByText(/439/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+    expect(calls.find(call => call.path === '/api/schedule/publish')).toMatchObject({ method: 'POST', path: '/api/schedule/publish', body: { from: monday, to: addDays(monday, 6) } });
   });
 
   it('opens missing staffing from the weekly summary and retains roster filters after assignment', async () => {
@@ -309,13 +364,12 @@ describe('Manager console', () => {
     show('/manager/schedule', <Schedule />);
     await userEvent.click(await screen.findByRole('button', { name: 'Suggest assignments' }));
     const dialog = within(screen.getByRole('dialog'));
-    await userEvent.click(dialog.getByRole('button', { name: 'Generate suggestions' }));
     expect(await dialog.findByText('Nguyễn Bình')).toBeVisible();
     expect(calls.some(c => c.path === '/api/schedule/suggestions/apply')).toBe(false);
-    await userEvent.click(dialog.getByRole('button', { name: 'Unfilled (1)' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Unfilled' }));
     expect(dialog.getByText('8 h/day limit; Shift overlap')).toBeVisible();
     await userEvent.click(dialog.getByRole('button', { name: 'Apply as drafts' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Added 1 draft assignment. 1 Zone shift still needs staff.');
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved 1 draft assignment. 1 spot still needs staff.');
     expect(calls.find(c => c.path === '/api/schedule/suggestions/apply')?.body).toEqual({ weekStart: monday, expectedFingerprint: 'suggestions-reviewed' });
     expect(calls.some(c => c.path === '/api/schedule/publish')).toBe(false);
   });
@@ -331,7 +385,6 @@ describe('Manager console', () => {
     show('/manager/schedule', <Schedule />);
     await userEvent.click(await screen.findByRole('button', { name: 'Suggest assignments' }));
     const dialog = within(screen.getByRole('dialog'));
-    await userEvent.click(dialog.getByRole('button', { name: 'Generate suggestions' }));
     await dialog.findByText('Nguyễn Bình');
     await userEvent.click(dialog.getByRole('button', { name: 'Apply as drafts' }));
     expect(await dialog.findByRole('alert')).toHaveTextContent('Planning data changed');
@@ -372,6 +425,20 @@ describe('Manager console', () => {
     expect(details.getByText('Late by 2h')).toBeVisible();
     await userEvent.click(details.getByRole('button', { name: 'Back to roster' }));
     expect(screen.getByRole('dialog', { name: /Roster · Morning/ })).toBeVisible();
+  });
+
+  it('links a pending swap to its request and names the replacement in the correct slot', async () => {
+    storeRoutes();
+    const schedule = scheduleWith();
+    const assignment = { ...schedule.assignments[0], status: 'SCHEDULED', pendingSwapRequestId: 'sw-1' };
+    routes['GET /api/schedule'] = () => json({ ...schedule, assignments: [assignment] });
+    routes['GET /api/shifts'] = () => json([morning]);
+    routes['GET /api/swap-requests'] = () => json([{ swapRequestId: 'sw-1', type: 'SWAP',
+      requesterShift: assignment, target: { fullName: 'Lan' } }]);
+    show('/manager/schedule', <Schedule />);
+    const link = await screen.findByRole('link', { name: /Swap pending.*Lan/ });
+    expect(link).toHaveTextContent(assignment.fullName);
+    expect(link).toHaveAttribute('href', '/manager/schedule?request=sw-1');
   });
 
   it('distinguishes a published assignment from a recorded check-in', async () => {
@@ -553,7 +620,7 @@ describe('Manager console', () => {
     });
   });
 
-  it('needs a reason to reject a swap, and shows the rule checks', async () => {
+  it('previews the two new shifts, shows conflicts and asks for a reason only on rejection', async () => {
     const shift = (id: string, user: string, date: string) => ({
       shiftAssignmentId: id, userId: user, shiftName: 'Evening', workDate: date, startsAt: `${date}T14:00:00+07:00`, endsAt: `${date}T22:00:00+07:00`,
       zones: [{ zoneId: 'z-b', zoneName: 'Checkout' }],
@@ -577,29 +644,51 @@ describe('Manager console', () => {
     show('/manager/swaps/sw-1', <SwapRequestDetail />, '/manager/swaps/:swapRequestId');
 
     expect(await screen.findByRole('heading', { name: 'Thảo ↔ Minh Đức' })).toBeInTheDocument();
-    const comparison = screen.getByRole('table', { name: 'Assignment comparison' });
-    const rows = within(comparison).getAllByRole('row');
-    expect(rows).toHaveLength(3);
-    expect(within(rows[1]).getByRole('rowheader', { name: 'Thảo' })).toBeInTheDocument();
-    expect(within(rows[1]).getAllByText(/Evening/)).toHaveLength(2);
-    expect(within(rows[2]).getByRole('rowheader', { name: 'Minh Đức' })).toBeInTheDocument();
-    expect(within(rows[2]).getAllByText(/Evening/)).toHaveLength(2);
+    const preview = within(screen.getByRole('region', { name: 'Schedule after approval' }));
+    expect(preview.getByText('Thảo')).toBeVisible();
+    expect(preview.getByText('Minh Đức')).toBeVisible();
+    expect(preview.getByText('Thảo').parentElement).toHaveTextContent(longDayLabel(addDays(day, 1)));
+    expect(preview.getByText('Minh Đức').parentElement).toHaveTextContent(longDayLabel(day));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.getByText(/Minh Đức would work 50 h/)).toBeInTheDocument();
-    expect(screen.getByText('1 check needs attention')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'View checks' }));
-    expect(screen.getByText('Daily hour limit:')).toBeInTheDocument();
-    expect(screen.getByText(/Scheduled on Fri 18 Dec/)).toBeInTheDocument();
-    expect(screen.getByText(/Decide by .*Thu.*17 Dec.*10:00/)).toBeInTheDocument();
+    expect(screen.getByText('Scheduling conflict')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Approve swap' })).toBeDisabled();
+    expect(screen.queryByText(/Both free|DAILY_HOURS|View checks/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Due /)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Reject request' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm rejection' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Write a reason before rejecting');
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
 
     await userEvent.type(screen.getByRole('textbox'), 'Over weekly hours');
-    await userEvent.click(screen.getByRole('button', { name: 'Reject request' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm rejection' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Rejected.');
     expect(calls.at(-1)).toMatchObject({ path: '/api/swap-requests/sw-1/reject', body: { note: 'Over weekly hours' } });
     expect(screen.queryByRole('button', { name: 'Approve swap' })).not.toBeInTheDocument();
+  });
+
+  it('returns to Approved from a completed swap without showing a deadline', async () => {
+    const shift = scheduleWith().assignments[0];
+    const approved = {
+      swapRequestId: 'approved', type: 'SWAP', status: 'APPROVED',
+      requester: { fullName: 'A' }, target: { fullName: 'B' },
+      requesterShift: shift, targetShift: { ...shift, workDate: monday },
+      createdAt: shift.startsAt, decidedAt: shift.startsAt, expiresAt: shift.endsAt, checks: [],
+    };
+    routes['GET /api/swap-requests'] = () => json([approved]);
+    routes['GET /api/swap-requests/approved'] = () => json(approved);
+    render(<MemoryRouter initialEntries={['/manager/swaps']}><Routes>
+      <Route path="/manager/swaps" element={<SwapRequests />} />
+      <Route path="/manager/swaps/:swapRequestId" element={<SwapRequestDetail />} />
+    </Routes></MemoryRouter>);
+    await userEvent.click(screen.getByRole('tab', { name: 'Approved' }));
+    await userEvent.click(await screen.findByRole('link', { name: /View details/ }));
+    expect(await screen.findByText('New shift')).toBeVisible();
+    expect(screen.queryByText(/Decide before|^Due /)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Approved' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('lets the Manager select cover when Staff asks for assistance', async () => {
@@ -630,6 +719,8 @@ describe('Manager console', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Assign cover' }));
 
     expect(await screen.findByRole('status')).toHaveTextContent('Cover assigned');
+    expect(screen.queryByText(/^Due |gives nothing back|No exchanged shift/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Covered by/)).toHaveTextContent('Hoàng Lan');
     expect(calls.at(-1)).toMatchObject({
       path: '/api/swap-requests/sw-help/assign-cover', body: { targetUserId: 'u-lan', note: 'Emergency coverage' },
     });

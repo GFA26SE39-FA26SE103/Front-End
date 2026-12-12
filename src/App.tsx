@@ -21,7 +21,7 @@ import { ProtectedRoute } from './auth/ProtectedRoute';
 import RoleWorkspace, { RoleRedirect } from './pages/RoleWorkspace';
 import Schedule from './pages/manager/Schedule';
 import WorkShifts from './pages/manager/WorkShifts';
-import { SwapRequestDetail, SwapRequests } from './pages/manager/SwapRequests';
+import { SwapRequests } from './pages/manager/SwapRequests';
 import ZoneStaffing from './pages/manager/ZoneStaffing';
 import Analytics from './pages/manager/Analytics';
 import Dashboard from './pages/manager/Dashboard';
@@ -86,7 +86,7 @@ export default function App() {
         <Route path="/manager/floor-map" element={<OperatorFloorMap workspace="manager" />} />
         <Route path="/manager/staffing" element={<ZoneStaffing />} />
         <Route path="/manager/swaps" element={<SwapRequests />} />
-        <Route path="/manager/swaps/:swapRequestId" element={<SwapRequestDetail />} />
+        <Route path="/manager/swaps/:swapRequestId" element={<SwapRequests />} />
         <Route path="/manager/leave" element={<Navigate to="/manager/schedule" replace />} />
         <Route path="/manager/shifts" element={<WorkShifts />} />
         <Route path="/manager/notifications" element={<ManagerNotifications />} />

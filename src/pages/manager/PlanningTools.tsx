@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { useLoad } from './useLoad';
 import { ApiError } from '../../api/client';
 import { applyAssignmentSuggestions, applyWorkShiftPeriod, previewWorkShiftPeriod, suggestAssignments,
-  type AssignmentSuggestions, type WorkShiftPeriodPreview, type WorkShiftPeriodRequest } from '../../api/planning';
+  type WorkShiftPeriodPreview, type WorkShiftPeriodRequest } from '../../api/planning';
 import { Dialog } from '../../components/Dialog';
 import { Badge, Button } from '../../components/ui';
 import { addDays, clock, isoDate, longDayLabel, parseDate, problem, weekStart } from './dates';
@@ -88,60 +89,60 @@ export function WorkShiftPeriodDialog({ sourceWeek, onClose, onDone }: {
   </Dialog>;
 }
 
+function remaining(count: number) {
+  return count === 1 ? '1 spot still needs staff.' : `${count} spots still need staff.`;
+}
+
 export function AssignmentSuggestionsDialog({ week, onClose, onDone }: {
   week: string; onClose: () => void; onDone: (message: string) => void;
 }) {
-  const [preview, setPreview] = useState<AssignmentSuggestions | null>(null);
+  const [revision, setRevision] = useState(0);
+  const { data: preview, loading, error: loadError } = useLoad(`${week}|${revision}`, () => suggestAssignments(week));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [stale, setStale] = useState(false);
   const [onlyGaps, setOnlyGaps] = useState(false);
-  async function generate() {
-    setBusy(true); setError(''); setPreview(null);
-    try { setPreview(await suggestAssignments(week)); }
-    catch (reason) { setError(problem(reason)); }
-    finally { setBusy(false); }
+  const gaps = preview?.gaps.length ?? 0;
+  const showGaps = gaps > 0 && (onlyGaps || !preview?.assignments.length);
+  function retry() {
+    setStale(false); setError(''); setOnlyGaps(false); setRevision(n => n + 1);
   }
   async function apply() {
     if (!preview) return;
     setBusy(true); setError('');
     try {
       const result = await applyAssignmentSuggestions(week, preview.fingerprint);
-      onDone(`Added ${result.created} draft assignment${result.created === 1 ? '' : 's'}. ${result.remainingGaps} Zone shift${result.remainingGaps === 1 ? '' : 's'} still ${result.remainingGaps === 1 ? 'needs' : 'need'} staff.`);
+      onDone(`Saved ${result.created} draft ${result.created === 1 ? 'assignment' : 'assignments'}. ${result.remainingGaps ? remaining(result.remainingGaps) : 'Review the schedule before publishing.'}`);
     } catch (reason) {
       setError(problem(reason));
-      if (reason instanceof ApiError && reason.code === 'PLANNING_PREVIEW_CHANGED') setPreview(null);
+      if (reason instanceof ApiError && reason.code === 'PLANNING_PREVIEW_CHANGED') setStale(true);
     } finally { setBusy(false); }
   }
   return <Dialog title="Suggest assignments" busy={busy} onClose={onClose} className={t.dialog}>
     <div className={s.form}>
       <div className={t.content}>
-      <p className={s.note}>{longDayLabel(week)} – {longDayLabel(addDays(week, 6))}. Review suggestions before applying as drafts.</p>
-      <details className={t.ruleDetails}>
-        <summary>Scheduling rules</summary>
-        <ul className={t.rules}>
-          <li>Cashiers: Checkout only, with priority there. Other specialties: any Zone.</li>
-          <li>Prefer fewer weekly hours. No overlap or leave; max 8 h/day and 48 h/week.</li>
-          <li>Keep existing assignments. Plan before the 24-hour deadline; Publish separately.</li>
-        </ul>
-      </details>
-      <Button variant="secondary" disabled={busy} onClick={() => void generate()}>{busy && !preview ? 'Preparing…' : preview ? 'Regenerate suggestions' : 'Generate suggestions'}</Button>
-      {preview && <>
-        <div className={t.summary}><strong>{preview.assignments.length} proposed assignments</strong><span className={preview.gaps.length > 0 ? t.exceptionText : undefined}>{preview.gaps.length} Zone shifts still need staff</span></div>
-        {preview.assignments.length === 0 && preview.gaps.length > 0 && <p className={s.error} role="alert">No eligible Staff. Check Unfilled and adjust staffing.</p>}
-        <div className={t.tabs}><Button variant={onlyGaps ? 'secondary' : 'primary'} onClick={() => setOnlyGaps(false)}>Suggestions ({preview.assignments.length})</Button>
-          <Button variant={onlyGaps ? 'primary' : 'secondary'} onClick={() => setOnlyGaps(true)}>Unfilled ({preview.gaps.length})</Button></div>
-        <div className={t.results}>{onlyGaps ? preview.gaps.length === 0 ? <p className={s.note}>All upcoming Zone shifts are covered by existing assignments and these suggestions.</p>
-          : <table className={s.table}><thead><tr><th>Day / shift</th><th>Zone</th><th>Reason</th></tr></thead><tbody>{preview.gaps.map(g =>
+        <div className={t.previewInfo}>
+          <strong>{longDayLabel(week)} – {longDayLabel(addDays(week, 6))}</strong>
+          {loading && <span role="status">Finding available staff…</span>}
+        </div>
+        {(loadError || error) && <p className={s.error} role="alert">{loadError || error}</p>}
+        {(loadError || stale) && <Button onClick={retry}>Generate suggestions</Button>}
+        {preview && !stale && <>
+          {!!gaps && !!preview.assignments.length && <div className={t.tabs}>
+            <Button aria-pressed={!showGaps} variant={showGaps ? 'secondary' : 'primary'} onClick={() => setOnlyGaps(false)}>Suggestions</Button>
+            <Button aria-pressed={showGaps} variant={showGaps ? 'primary' : 'secondary'} onClick={() => setOnlyGaps(true)}>Unfilled</Button>
+          </div>}
+          {(showGaps || !!preview.assignments.length) && <div key={String(showGaps)} className={t.results}>{showGaps
+          ? <table className={s.table}><thead><tr><th>Day / shift</th><th>Zone</th><th>Reason</th></tr></thead><tbody>{preview.gaps.map(g =>
             <tr key={`${g.workDate}-${g.shiftId}-${g.zoneId}`}><td>{longDayLabel(g.workDate)}<small className={t.detail}>{g.shiftName}</small></td><td>{g.zoneName}</td><td className={t.exceptionText}>{g.reason}</td></tr>)}</tbody></table>
-          : preview.assignments.length === 0 ? <p className={s.note}>No new assignments could be suggested. Review the Unfilled tab or adjust existing drafts in Schedule.</p>
-          : <table className={s.table}><thead><tr><th>Day / shift</th><th>Zone</th><th>Staff</th><th>Week hours after</th></tr></thead><tbody>{preview.assignments.map(a =>
+          : <table className={s.table}><thead><tr><th>Day / shift</th><th>Zone</th><th>Staff</th><th>Weekly hours incl. shift</th></tr></thead><tbody>{preview.assignments.map(a =>
             <tr key={`${a.workDate}-${a.shiftId}-${a.zoneId}`}><td>{longDayLabel(a.workDate)}<small className={t.detail}>{a.shiftName}</small></td><td>{a.zoneName}</td>
-              <td><strong>{a.fullName}</strong><small className={t.detail}>{a.specialtyName}</small></td><td>{a.weeklyHoursAfter} / 48 h</td></tr>)}</tbody></table>}</div>
-      </>}
-      {error && <p className={s.error} role="alert">{error}</p>}
+              <td><strong>{a.fullName}</strong><small className={t.detail}>{a.specialtyName}</small></td><td>{a.weeklyHoursAfter} / 48 h</td></tr>)}</tbody></table>}</div>}
+          {!gaps && !preview.assignments.length && <p>No suggestions for this week.</p>}
+        </>}
       </div>
       <div className={s.formActions}><Button variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
-        <Button disabled={busy || !preview?.assignments.length} onClick={() => void apply()}>{busy && preview ? 'Saving…' : 'Apply as drafts'}</Button></div>
+        <Button disabled={busy || stale || !preview?.assignments.length} onClick={() => void apply()}>{busy && preview ? 'Saving…' : 'Apply as drafts'}</Button></div>
     </div>
   </Dialog>;
 }

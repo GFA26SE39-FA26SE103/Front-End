@@ -1,13 +1,13 @@
 import { displayStatus } from '../../displayStatus';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   approveSwap, assignManagerCover, getManagerCoverCandidates, getSwapRequest, listSwapRequests, rejectSwap,
   type SwapCandidate, type SwapRequest, type SwapShift,
 } from '../../api/planning';
-import { Icon } from '../../components/Icon';
+import { Dialog } from '../../components/Dialog';
 import { ManagerLayout } from '../../components/ManagerLayout';
-import { Badge, Button, Card, CardHeader } from '../../components/ui';
+import { Badge, Button, Card } from '../../components/ui';
 import { dateTime, longDayLabel, problem, range } from './dates';
 import { DirectSwapDialog } from './DirectSwapDialog';
 import { useLoad } from './useLoad';
@@ -30,11 +30,16 @@ const STATUS: Record<string, { label: string; tone: 'success' | 'warning' | 'dan
   EXPIRED: { label: 'Expired', tone: 'danger' },
 };
 const REASONS: Record<string, string> = { PERSONAL: 'Personal matter', HEALTH: 'Health', STUDY: 'Study or exam', OTHER: 'Other' };
-const CHECK_NAMES: Record<string, string> = {
-  ACTIVE_STAFF: 'Active staff', FUTURE_SHIFT: 'Shift not started', DECISION_DEADLINE: 'Decision deadline', DIFFERENT_SHIFT: 'Different shifts',
-  ONE_OPEN_REQUEST: 'One open request', NO_OVERLAP: 'No overlapping shift', AVAILABLE: 'Staff availability', WEEKLY_HOURS: 'Weekly hour limit',
-  ZONE_COVERAGE: 'Zone coverage', SPECIALTY_COMPATIBLE: 'Matching specialties', SHIFT_LENGTH: 'Shift duration',
-  WORK_SHIFT_NO_OVERLAP: 'Shift schedule overlap', ZONE_REQUIRED: 'Zone assignment', DAILY_HOURS: 'Daily hour limit',
+const conflicts: Record<string, string> = {
+  ACTIVE_STAFF: 'Choose two different active staff members.',
+  SPECIALTY_COMPATIBLE: 'The staff members have different specialties.',
+  SHIFT_LENGTH: 'Choose an active four-hour shift.',
+  WORK_SHIFT_NO_OVERLAP: 'The shift times overlap. Check Work Shifts.',
+  ZONE_REQUIRED: 'Each shift needs one active zone.',
+  FUTURE_SHIFT: 'Only upcoming published shifts without a check-in can change.',
+  DECISION_DEADLINE: 'The deadline has passed.',
+  DIFFERENT_SHIFT: 'Choose two different shifts.',
+  ONE_OPEN_REQUEST: 'Another request is open for this shift.',
 };
 
 const storeDeadline = new Intl.DateTimeFormat('en-GB', {
@@ -56,18 +61,31 @@ const statusOf = (r: SwapRequest) => needsAssignment(r)
   : STATUS[r.status] ?? { label: displayStatus(r.status), tone: 'neutral' as const };
 const shiftLine = (shift: SwapShift) => `${longDayLabel(shift.workDate)} · ${shift.shiftName}`;
 const zonesOf = (shift: SwapShift) => shift.zones.map((z) => z.zoneName).join(', ') || 'No zone';
-const title = (r: SwapRequest) => r.type === 'COVER'
-  ? needsAssignment(r) ? `${r.requester.fullName} asks the Manager to assign cover` : `${r.requester.fullName} asks ${r.target?.fullName ?? 'a colleague'} to cover`
-  : `${r.requester.fullName} requests to swap with ${r.target?.fullName ?? 'a colleague'}`;
+function title(r: SwapRequest) {
+  const name = r.requester.fullName;
+  if (!r.target) return `${name} · Cover request`;
+  return `${name} ${r.type === 'COVER' ? '→' : '↔'} ${r.target.fullName}`;
+}
 
-function ShiftBox({ label, shift, after }: { label: string; shift: SwapShift; after?: boolean }) {
+function ShiftTransfer({ shift, from, to, approved }: {
+  shift: SwapShift; from: string; to?: string; approved: boolean;
+}) {
   return (
-    <div className={`${s.shiftBox} ${after ? s.after : ''}`}>
-      <span className={s.boxLabel}>{label}</span>
-      <span className={s.boxMain}>{shiftLine(shift)}</span>
-      <span className={s.muted}>{range(shift.startsAt, shift.endsAt)} · {zonesOf(shift)}</span>
+    <div className={s.transfer}>
+      <ShiftValue shift={shift} />
+      <div className={s.transferNames}>
+        <span>{from}</span>
+        <span aria-hidden="true">→</span>
+        <strong><span className={s.srOnly}>{approved ? 'Assigned to' : 'Proposed for'} </span>{to || 'Cover needed'}</strong>
+      </div>
     </div>
   );
+}
+
+export function requestLink(params: URLSearchParams, id: string) {
+  const next = new URLSearchParams(params);
+  next.set('request', id);
+  return '?' + next.toString();
 }
 
 function ShiftValue({ shift }: { shift: SwapShift }) {
@@ -79,20 +97,13 @@ function ShiftValue({ shift }: { shift: SwapShift }) {
   );
 }
 
-function EmptyShiftValue({ title, detail }: { title: string; detail: string }) {
-  return <div className={s.shiftValue}><strong>{title}</strong><span>{detail}</span></div>;
-}
-
 export function SwapRequests() {
-  const [tab, setTab] = useState<string>(TABS[0].key);
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.find(t => t.key === params.get('status'))?.key ?? TABS[0].key;
   const [reload, setReload] = useState(0);
   const [showDirectSwap, setShowDirectSwap] = useState(false);
   const [notice, setNotice] = useState('');
   const { data: requests, error } = useLoad(`${tab}|${reload}`, (signal) => listSwapRequests(tab, signal));
-  const all = useLoad(String(reload), (signal) => listSwapRequests('ALL', signal)).data ?? [];
-
-  const count = (key: string) => all.filter((r) => key.split(',').includes(r.status)).length;
-
   return (
     <ManagerLayout title="Shift changes"
       actions={<div className={s.tabs}>
@@ -104,14 +115,13 @@ export function SwapRequests() {
           <div className={s.tabsBar}>
             <div className={s.tabs} role="tablist" aria-label="Request status">
               {TABS.map((t) => (
-                <Button key={t.key} role="tab" aria-selected={tab === t.key} variant={tab === t.key ? 'primary' : 'secondary'} onClick={() => setTab(t.key)}>
-                  {t.label} · {count(t.key)}
+                <Button key={t.key} role="tab" aria-selected={tab === t.key} variant={tab === t.key ? 'primary' : 'secondary'} onClick={() => setParams(t.key === TABS[0].key ? {} : { status: t.key }, { replace: true })}>
+                  {t.label}
                 </Button>
               ))}
             </div>
           </div>
           <Card>
-            <CardHeader title={TABS.find((t) => t.key === tab)?.label ?? ''} />
             {error ? <p className={s.error} role="alert">{error}</p>
               : !requests ? <p className={s.note} role="status">Loading requests…</p>
               : requests.length === 0 ? <p className={s.note}>{tab === 'PENDING_MANAGER' ? 'No Manager action is needed right now.' : 'No requests here.'}</p>
@@ -120,28 +130,15 @@ export function SwapRequests() {
                   {requests.map((r) => (
                     <article key={r.swapRequestId} className={s.swapCard} aria-label={title(r)}>
                       <div className={s.swapHead}>
-                        <div className={s.grow}>
-                          <div className={s.swapTitle}>{r.requester.fullName} / {r.target?.fullName ?? 'Unassigned colleague'}</div>
-                          <div className={s.muted}>
-                            {r.targetRespondedAt ? `Accepted ${dateTime(r.targetRespondedAt)}` : `Sent ${dateTime(r.createdAt)}`}
-                            {r.reasonCode ? ` · ${REASONS[r.reasonCode] ?? displayStatus(r.reasonCode)}` : ''}
-                          </div>
-                        </div>
-                        <Badge tone={statusOf(r).tone}>{statusOf(r).label}</Badge>
+                        <Badge tone={r.type === 'COVER' ? 'neutral' : 'primary'}>{r.type === 'COVER' ? 'Cover' : 'Swap'}</Badge>
+                        {tab.includes(',') && <Badge tone={statusOf(r).tone}>{statusOf(r).label}</Badge>}
                       </div>
-                      <div className={s.pair}>
-                        <ShiftBox label={`${r.requester.fullName} · current shift`} shift={r.requesterShift} />
-                        {r.targetShift
-                          ? <ShiftBox label={`${r.target?.fullName} · current shift`} shift={r.targetShift} after />
-                          : <div className={`${s.shiftBox} ${s.after}`}><span className={s.boxLabel}>Cover</span><span className={s.boxMain}>{r.target?.fullName ?? 'Manager selects Staff'}</span><span className={s.muted}>{r.target ? 'Takes the shift, gives nothing back' : 'Schedule stays unchanged until assignment'}</span></div>}
+                      <div className={s.shiftLines}>
+                        <ShiftTransfer shift={r.requesterShift} from={r.requester.fullName} to={r.target?.fullName} approved={r.status === 'APPROVED'} />
+                        {r.targetShift && r.target && <ShiftTransfer shift={r.targetShift} from={r.target.fullName} to={r.requester.fullName} approved={r.status === 'APPROVED'} />}
                       </div>
                       <div className={s.swapFoot}>
-                        <p className={s.muted}>
-                          {r.checks.length > 0 && (r.checks.every((c) => c.passed) ? `${new Set(r.checks.map((c) => c.code)).size}/${new Set(r.checks.map((c) => c.code)).size} checks passed` : `${r.checks.filter((c) => !c.passed).length} check(s) need attention`)}
-                          {r.expiresAt && r.status === 'PENDING_MANAGER' ? ` · Decide by ${dateTime(r.expiresAt)}` : ''}
-                          {r.decidedAt ? `Decided ${dateTime(r.decidedAt)}${r.decidedBy ? ` by ${r.decidedBy.fullName}` : ''}.` : ''}
-                        </p>
-                        <Link to={`/manager/swaps/${r.swapRequestId}`} className={s.back}>{needsAssignment(r) ? 'Assign cover' : r.canDecide ? 'Review request' : 'View details'}</Link>
+                        <Link state={{ requestOverlay: true }} to={requestLink(params, r.swapRequestId)} className={s.back}>{needsAssignment(r) ? 'Assign cover' : r.canDecide ? 'Review request' : 'View details'} →</Link>
                       </div>
                     </article>
                   ))}
@@ -156,22 +153,41 @@ export function SwapRequests() {
           setReload((n) => n + 1);
         }} />
       )}
+      <SwapRequestDetail onChanged={() => setReload(n => n + 1)} />
     </ManagerLayout>
   );
 }
 
-export function SwapRequestDetail() {
-  const { swapRequestId = '' } = useParams();
+export function SwapRequestDetail({ onChanged }: { onChanged?: () => void }) {
+  const { swapRequestId } = useParams();
+  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const id = swapRequestId || params.get('request');
+  function close() {
+    if (location.state?.requestOverlay) navigate(-1);
+    else if (swapRequestId) navigate('/manager/swaps', { replace: true });
+    else {
+      const next = new URLSearchParams(params);
+      next.delete('request');
+      setParams(next, { replace: true });
+    }
+  }
+  return id ? <RequestDialog key={id} swapRequestId={id} onClose={close} onChanged={onChanged} /> : null;
+}
+
+function RequestDialog({ swapRequestId, onClose, onChanged }: {
+  swapRequestId: string; onClose: () => void; onChanged?: () => void;
+}) {
   const loaded = useLoad(swapRequestId, (signal) => getSwapRequest(swapRequestId, signal));
   const [decided, setRequest] = useState<SwapRequest | null>(null);
   const request = decided?.swapRequestId === swapRequestId ? decided : loaded.data;
   const loadError = loaded.error;
+  const [rejecting, setRejecting] = useState(false);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [showChecks, setShowChecks] = useState(false);
   const [candidates, setCandidates] = useState<SwapCandidate[] | null>(null);
   const [targetUserId, setTargetUserId] = useState('');
 
@@ -200,7 +216,8 @@ export function SwapRequestDetail() {
     try {
       const decided = approve ? await approveSwap(request.swapRequestId, note.trim() || null) : await rejectSwap(request.swapRequestId, note.trim());
       setRequest(decided);
-      setNotice(approve ? 'Approved. Both assignments changed and both Staff members were notified.' : 'Rejected. The schedule stays as it is and both Staff members were notified.');
+      onChanged?.();
+      setNotice(approve ? 'Approved. Schedule updated.' : 'Rejected. Schedule unchanged.');
     } catch (reason) {
       setError(problem(reason));
     } finally {
@@ -215,122 +232,123 @@ export function SwapRequestDetail() {
     try {
       const assigned = await assignManagerCover(request.swapRequestId, targetUserId, note.trim());
       setRequest(assigned);
-      setNotice('Cover assigned. The schedule changed and both Staff members were notified.');
+      setBusy(false);
+      onChanged?.();
+      setNotice('Cover assigned. Schedule updated.');
     } catch (reason) { setError(problem(reason)); setBusy(false); }
   }
 
   const r = request;
   const failing = r?.checks.filter((c) => !c.passed) ?? [];
-  // One chip per rule; a per-person rule fails if it fails for either Staff member.
-  const rules = [...new Set(r?.checks.map((c) => c.code) ?? [])]
-    .map((code) => ({ code, passed: (r?.checks ?? []).filter((c) => c.code === code).every((c) => c.passed) }));
+  const issues = [...new Set(failing.map(check => conflicts[check.code] ?? checkMessage(check.message)))];
+  const approved = r?.status === 'APPROVED';
+  const closed = r && !['PENDING_MANAGER', 'PENDING_PEER'].includes(r.status);
   return (
-    <ManagerLayout title="Shift change details" actions={<Button variant="secondary" onClick={() => navigate('/manager/swaps')}>Back</Button>}>
-      <div className={s.page}>
-        {loadError ? <p className={s.error} role="alert">{loadError}</p>
-          : !r ? <p className={s.note} role="status">Loading the request…</p>
-          : (
-            <>
-              {notice && <p className={s.success} role="status">{notice}</p>}
-              <Card className={s.reviewCard}>
-                <div className={s.reviewHead}>
-                  <div>
-                    <h2 className={s.reviewTitle}>{r.requester.fullName} ↔ {r.target?.fullName ?? 'Covering staff'}</h2>
-                    <p className={s.reviewMeta}>
-                      {r.reasonCode ? REASONS[r.reasonCode] ?? displayStatus(r.reasonCode) : 'No reason'} · Submitted {dateTime(r.createdAt)}
-                      {r.note ? ` · “${r.note}”` : ''}
-                    </p>
-                  </div>
-                  <div className={s.reviewStatus}>
-                    <Badge tone={statusOf(r).tone}>{statusOf(r).label}</Badge>
-                    <div className={s.deadline}><span>Decide before</span><strong>{r.expiresAt ? storeDeadline.format(new Date(r.expiresAt)) : '—'}</strong></div>
-                  </div>
+    <Dialog title={r ? title(r) : 'Shift change details'} busy={busy} onClose={onClose}
+      className={r?.targetShift && !r.canDecide ? s.historyDialog : s.requestDialog}>
+      {loadError ? <p className={s.error} role="alert">{loadError}</p>
+        : !r ? <p className={s.note} role="status">Loading the request…</p>
+        : (
+          <>
+            {notice && <p className={s.success} role="status">{notice}</p>}
+            <div className={s.reviewCard}>
+              <div className={s.reviewHead}>
+                <div>
+                  <p className={s.reviewMeta}>
+                    {r.type === 'COVER' ? 'Cover' : 'Swap'} · {dateTime(r.createdAt)}
+                    {r.reasonCode && ` · ${REASONS[r.reasonCode] ?? displayStatus(r.reasonCode)}`}
+                  </p>
+                  {r.note && <p className={s.requestNote}>{r.note}</p>}
                 </div>
+                <div className={s.reviewStatus}>
+                  <Badge tone={statusOf(r).tone}>{statusOf(r).label}</Badge>
+                </div>
+              </div>
+              {r.type === 'COVER' ? (
+                <div className={s.coverShift}>
+                  <ShiftValue shift={r.requesterShift} />
+                  {r.target && <span>{approved ? 'Covered by' : closed ? 'Requested cover' : 'Proposed cover'} · <strong>{r.target.fullName}</strong></span>}
+                </div>
+              ) : r.canDecide && r.targetShift && r.target ? (
+                <section className={s.previewSwap} aria-label="Schedule after approval">
+                  <h3>After approval</h3>
+                  <div><strong>{r.requester.fullName}</strong><ShiftValue shift={r.targetShift} /></div>
+                  <div><strong>{r.target.fullName}</strong><ShiftValue shift={r.requesterShift} /></div>
+                </section>
+              ) : r.targetShift && (
                 <div className={s.comparisonWrap}>
                   <table className={s.comparison} aria-label="Assignment comparison">
-                    <thead><tr><th>Staff</th><th>Current shift</th><th>After approval</th></tr></thead>
+                    <thead><tr><th>Staff</th><th>{closed ? 'Original shift' : 'Current shift'}</th><th>{approved ? 'New shift' : 'Proposed shift'}</th></tr></thead>
                     <tbody>
                       <tr>
                         <th scope="row">{r.requester.fullName}</th>
                         <td><ShiftValue shift={r.requesterShift} /></td>
-                        <td className={s.afterCell}>{r.targetShift
-                          ? <ShiftValue shift={r.targetShift} />
-                          : <EmptyShiftValue title="Shift covered" detail={`${r.target?.fullName ?? 'Covering staff'} takes this assignment`} />}</td>
+                        <td className={closed && !approved ? undefined : s.afterCell}><ShiftValue shift={r.targetShift} /></td>
                       </tr>
                       <tr>
-                        <th scope="row">{r.target?.fullName ?? 'Covering staff'}</th>
-                        <td>{r.targetShift
-                          ? <ShiftValue shift={r.targetShift} />
-                          : <EmptyShiftValue title="No exchanged shift" detail="Cover request" />}</td>
-                        <td className={s.afterCell}><ShiftValue shift={r.requesterShift} /></td>
+                        <th scope="row">{r.target?.fullName}</th>
+                        <td><ShiftValue shift={r.targetShift} /></td>
+                        <td className={closed && !approved ? undefined : s.afterCell}><ShiftValue shift={r.requesterShift} /></td>
                       </tr>
                     </tbody>
                   </table>
                 </div>
-                {rules.length > 0 && (
-                  <div className={`${s.ruleSummary} ${failing.length > 0 ? s.ruleSummaryFail : ''}`} aria-label="Business rule checks">
-                    {failing.length === 0 && <Icon name="check-primary" size={18} />}
-                    <strong>{failing.length > 0
-                      ? `${failing.length} check${failing.length === 1 ? ' needs' : 's need'} attention`
-                      : `${rules.length}/${rules.length} checks passed`}</strong>
-                    <button type="button" className={s.ruleToggle} aria-expanded={showChecks} onClick={() => setShowChecks((v) => !v)}>
-                      {showChecks ? 'Hide checks' : 'View checks'}
-                    </button>
-                  </div>
-                )}
-                {(showChecks || failing.length > 0) && r.checks.length > 0 && (
-                  <ul className={s.ruleList}>
-                    {/* Per-person rules (overlap, availability, hours) appear once for each Staff member. */}
-                    {(showChecks ? r.checks : failing).map((c, i) => (
-                      <li key={`${c.code}-${i}`} className={c.passed ? s.pass : s.fail}><b>{CHECK_NAMES[c.code] ?? displayStatus(c.code)}:</b> {checkMessage(c.message)}</li>
+              )}
+              {r.status === 'PENDING_MANAGER' && issues.length > 0 && (
+                <div className={`${s.ruleSummary} ${s.ruleSummaryFail}`}>
+                  <strong>Scheduling conflict</strong>
+                  <ul className={s.ruleList}>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
+                </div>
+              )}
+              {needsAssignment(r) ? (
+                <form className={s.decision} onSubmit={(event) => { event.preventDefault(); void assignCover(); }}>
+                  <label htmlFor="cover-staff">Staff member assigned to cover</label>
+                  {!candidates && !error && <p className={s.note}>Checking eligible Staff…</p>}
+                  <select id="cover-staff" className={s.noteInput} value={targetUserId} onChange={(event) => setTargetUserId(event.target.value)} disabled={busy}>
+                    <option value="" disabled>Choose Staff</option>
+                    {(candidates ?? []).map((candidate) => (
+                      <option key={candidate.colleague.userId} value={candidate.colleague.userId}>
+                        {candidate.colleague.fullName} · {candidate.weeklyHoursAfter}/48 h{candidate.recommended ? ' · recommended' : ' · high workload'}
+                      </option>
                     ))}
-                  </ul>
-                )}
-                {needsAssignment(r) ? (
-                  <form className={s.decision} onSubmit={(event) => { event.preventDefault(); void assignCover(); }}>
-                    <label htmlFor="cover-staff">Staff member assigned to cover</label>
-                    {!candidates && !error && <p className={s.note}>Checking eligible Staff…</p>}
-                    <select id="cover-staff" className={s.noteInput} value={targetUserId} onChange={(event) => setTargetUserId(event.target.value)} disabled={busy}>
-                      <option value="" disabled>Choose Staff</option>
-                      {(candidates ?? []).map((candidate) => (
-                        <option key={candidate.colleague.userId} value={candidate.colleague.userId}>
-                          {candidate.colleague.fullName} · {candidate.weeklyHoursAfter}/48 h{candidate.recommended ? ' · recommended' : ' · high workload'}
-                        </option>
-                      ))}
-                    </select>
-                    {candidates?.length === 0 && <p className={s.error}>No eligible Staff can cover this shift without breaking a hard rule.</p>}
-                    <label htmlFor="cover-reason">Manager assignment reason</label>
-                    <textarea id="cover-reason" className={s.noteInput} rows={2} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Required for audit and Staff notification" disabled={busy} />
-                    {error && <p className={s.error} role="alert">{error}</p>}
-                    <div className={s.formActions}>
-                      <Button variant="dangerGhost" disabled={busy} onClick={() => void decide(false)}>Cannot assign</Button>
-                      <Button type="submit" disabled={busy || candidates?.length === 0}>{busy ? 'Assigning…' : 'Assign cover'}</Button>
-                    </div>
-                  </form>
-                ) : r.canDecide ? (
-                  <form className={s.decision} onSubmit={(e) => { e.preventDefault(); void decide(true); }}>
-                    <label className={s.srOnly} htmlFor="decision-note">Decision note (required when rejecting)</label>
-                    <textarea id="decision-note" className={s.noteInput} rows={2} value={note} onChange={(e) => setNote(e.target.value)}
-                      placeholder="Decision note · required when rejecting" disabled={busy} />
-                    {error && <p className={s.error} role="alert">{error}</p>}
-                    <div className={s.formActions}>
-                      <Button variant="dangerGhost" disabled={busy} onClick={() => void decide(false)}>Reject request</Button>
-                      <Button type="submit" disabled={busy}>{busy ? 'Saving…' : r.type === 'COVER' ? 'Approve cover' : 'Approve swap'}</Button>
-                    </div>
-                  </form>
-                ) : (
-                  <p className={['EXPIRED', 'REJECTED', 'DECLINED_BY_PEER'].includes(r.status) ? s.error : s.note}>
-                    {r.status === 'EXPIRED' ? 'Request expired at the 24-hour deadline. Schedule unchanged.'
-                      : r.decidedAt ? `Decided ${dateTime(r.decidedAt)}${r.decidedBy ? ` by ${r.decidedBy.fullName}` : ''}${r.decisionNote ? `: “${r.decisionNote}”` : '.'}`
-                      : r.cancelledAt ? `Cancelled ${dateTime(r.cancelledAt)}${r.cancelledBy ? ` by ${r.cancelledBy.fullName}` : ''}${r.cancellationReason ? `: “${r.cancellationReason}”` : '.'}`
-                      : r.status === 'PENDING_PEER' ? `Waiting for ${r.target?.fullName ?? 'the colleague'} to answer. You decide after they accept.`
-                      : 'This request is closed. Nothing to decide.'}
-                  </p>
-                )}
-              </Card>
-            </>
-          )}
-      </div>
-    </ManagerLayout>
+                  </select>
+                  {candidates?.length === 0 && <p className={s.error}>No one is available to cover this shift.</p>}
+                  <label htmlFor="cover-reason">Manager assignment reason</label>
+                  <textarea id="cover-reason" className={s.noteInput} rows={2} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Required for audit and Staff notification" disabled={busy} />
+                  {error && <p className={s.error} role="alert">{error}</p>}
+                  <div className={s.formActions}>
+                    <Button variant="dangerGhost" disabled={busy} onClick={() => void decide(false)}>Cannot assign</Button>
+                    <Button type="submit" disabled={busy || !targetUserId || issues.length > 0}>{busy ? 'Assigning…' : 'Assign cover'}</Button>
+                  </div>
+                </form>
+              ) : r.canDecide ? (
+                <form className={s.decision} onSubmit={(e) => { e.preventDefault(); void decide(!rejecting); }}>
+                  {rejecting && <>
+                    <label htmlFor="decision-note">Reason for rejection</label>
+                    <textarea id="decision-note" className={s.noteInput} rows={2} value={note} onChange={(e) => setNote(e.target.value)} disabled={busy} />
+                  </>}
+                  {error && <p className={s.error} role="alert">{error}</p>}
+                  <div className={s.formActions}>
+                    <Button type="button" variant={rejecting ? 'secondary' : 'dangerGhost'} disabled={busy}
+                      onClick={() => { setRejecting(!rejecting); setNote(''); setError(''); }}>
+                      {rejecting ? 'Cancel' : 'Reject request'}
+                    </Button>
+                    <Button type="submit" variant={rejecting ? 'dangerGhost' : 'primary'} disabled={busy || (!rejecting && issues.length > 0)}>
+                      {busy ? 'Saving…' : rejecting ? 'Confirm rejection' : r.type === 'COVER' ? 'Approve cover' : 'Approve swap'}
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <div className={s.reviewHistory}>
+                  {r.decidedAt ? <span>{statusOf(r).label}{r.decidedBy && ` by ${r.decidedBy.fullName}`} · {dateTime(r.decidedAt)}</span>
+                    : r.cancelledAt ? <span>Cancelled{r.cancelledBy && ` by ${r.cancelledBy.fullName}`} · {dateTime(r.cancelledAt)}</span>
+                    : r.status === 'PENDING_PEER' ? 'Waiting for a response.' : !approved && 'Schedule unchanged.'}
+                  {(r.decisionNote || r.cancellationReason) && <span>{r.decisionNote || r.cancellationReason}</span>}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+    </Dialog>
   );
 }

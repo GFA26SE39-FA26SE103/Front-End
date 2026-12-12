@@ -17,9 +17,9 @@ dialog.dialog { width: 880px; overflow: hidden; }
 .results th { position: sticky; top: 0; background: var(--color-surface-2); z-index: 1; }
 .results td { vertical-align: top; overflow-wrap: anywhere; }
 .detail { display: block; margin-top: 5px; font-size: 12px; }
-.rules { margin: 0; padding-left: 20px; color: var(--color-text-muted); font-size: 13px; line-height: 1.75; }
-.rules li + li { margin-top: 5px; }
-.ruleDetails summary { width: fit-content; cursor: pointer; color: var(--color-text-muted); font-size: 13px; }
-.ruleDetails[open] summary { margin-bottom: 8px; }
+.previewInfo { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; font-size: 15px; }
+.results table :is(td, th, .detail) { font-size: 14px; line-height: 1.45; }
+.results table th { text-transform: none; letter-spacing: normal; }
+.results table { min-width: 560px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 640px) { .fields { grid-template-columns: 1fr; } }
