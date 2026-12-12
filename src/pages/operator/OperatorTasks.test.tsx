@@ -108,18 +108,32 @@ describe('Operator Task Board', () => {
     const offeredRow = await screen.findByRole('row', { name: new RegExp(task.title) });
     const acceptedRow = screen.getByRole('row', { name: new RegExp(accepted.title) });
     const inProgressRow = screen.getByRole('row', { name: new RegExp(inProgress.title) });
-    expect(within(offeredRow).getByText('Offered')).toBeInTheDocument();
-    expect(within(offeredRow).getByText('Needs assignment')).toBeInTheDocument();
+    const cells = within(offeredRow).getAllByRole('cell');
+    expect(cells[3]).toHaveTextContent(/^Offered$/);
+    expect(cells[4]).toHaveTextContent(/^Needs assignment$/);
     expect(within(acceptedRow).getByText('Accepted')).toBeInTheDocument();
     expect(within(inProgressRow).getByText('In progress')).toBeInTheDocument();
+  });
+  it('keeps verification and rejection details off the board and distinguishes pending offers', async () => {
+    vi.mocked(listTasks).mockResolvedValue([
+      { ...task, needsAssignment: false, assigneeName: null },
+      { ...task, taskId: 't2', title: 'Respond to fall', status: 'IN_PROGRESS', verificationMode: 'MANUAL',
+        rejectionCount: 2, lastAssignmentEndReason: 'REJECTED_TWICE', needsAssignment: false, assigneeName: 'Minh' },
+    ]);
+    page();
+    const row = within(await screen.findByRole('row', { name: /Respond to fall/ }));
+    expect(row.getAllByRole('cell')[3]).toHaveTextContent(/^In progress$/);
+    expect(row.getAllByRole('cell')[4]).toHaveTextContent(/^Minh$/);
+    const offered = within(screen.getByRole('row', { name: new RegExp(task.title) }));
+    expect(offered.getAllByRole('cell')[4]).toHaveTextContent(/^Unassigned$/);
   });
   it('uses a single status badge for a submitted task awaiting automatic verification', async () => {
     vi.mocked(listTasks).mockResolvedValue([{ ...task, status: 'SUBMITTED', verificationMode: 'AUTO', needsAssignment: false }]);
     page();
 
     const row = within(await screen.findByRole('row', { name: new RegExp(task.title) }));
-    expect(row.getByText('Awaiting auto verification')).toBeInTheDocument();
-    expect(row.queryByText('Pending verification')).not.toBeInTheDocument();
+    expect(row.getAllByRole('cell')[3]).toHaveTextContent(/^Pending verification$/);
+    expect(row.queryByText('Awaiting auto verification')).not.toBeInTheDocument();
     expect(row.queryByText('AUTO verification')).not.toBeInTheDocument();
   });
   it('shows a backend failure without substituting mock tasks', async () => {

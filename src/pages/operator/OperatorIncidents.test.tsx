@@ -36,12 +36,11 @@ describe('Operator incident board', () => {
     render(<MemoryRouter><OperatorIncidents /></MemoryRouter>);
     const row = await screen.findByRole('row', { name: /Spill at entrance/ });
     expect(within(row).getByText('1/2 verified')).toBeInTheDocument();
-    await user.click(within(row).getByText(/Linked tasks/));
-    expect(within(row).getByRole('link', { name: 'Clean spill' })).toHaveAttribute('href', '/operator/tasks/task-1');
-    expect(within(row).getByText(/mandatory · mitigation/)).toBeInTheDocument();
-    expect(within(row).queryByText(/Not yet/)).not.toBeInTheDocument();
+    expect(within(row).queryByText(/Linked tasks/)).not.toBeInTheDocument();
+    expect(within(row).queryByRole('link', { name: 'Clean spill' })).not.toBeInTheDocument();
+    expect(within(row).getByText(/10:05/)).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Status'), 'ended');
-    expect(await screen.findByText('No mitigation task')).toBeInTheDocument();
+    expect(await screen.findByText('Old spill')).toBeInTheDocument();
     expect(screen.queryByText('Closed automatically: every mandatory task was verified')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument();
     expect(listIncidents).toHaveBeenLastCalledWith('ended', expect.any(AbortSignal));
@@ -62,6 +61,12 @@ describe('Operator incident board', () => {
     </MemoryRouter>);
     await user.click(await screen.findByRole('link', { name: /View details for Fallen/ }));
     expect(await screen.findByRole('img', { name: 'Fall detection frame' })).toHaveAttribute('src', 'blob:evidence');
+    expect(screen.getByRole('link', { name: 'Respond to Fallen Person' })).toHaveAttribute('href', '/operator/tasks/task-16');
+    expect(screen.queryByText('Closed at')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Enlarge Fall detection frame' }));
+    expect(within(screen.getByRole('dialog')).getByRole('img')).toHaveAttribute('src', 'blob:evidence');
+    expect(getIncidentEvidence).toHaveBeenCalledWith('inc-3', expect.any(AbortSignal));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close dialog' }));
     expect(screen.getByRole('button', { name: 'Dismiss' })).toBeEnabled();
     expect(screen.getByRole('link', { name: 'Aisle Cam' })).toHaveAttribute('href', '/operator/cameras/cam-7');
     await user.click(screen.getByRole('link', { name: /Back to incidents/ }));
@@ -83,20 +88,13 @@ describe('Operator incident board', () => {
     expect(await screen.findByText(/dismissed. The reason is recorded/)).toBeInTheDocument();
   });
 
-  it('shows the camera source of an AI fall incident and opens its evidence frame', async () => {
-    const user = userEvent.setup();
+  it('keeps the camera source on the board and reserves evidence for details', async () => {
     vi.mocked(listIncidents).mockResolvedValue([fallen]);
-    vi.mocked(getIncidentEvidence).mockResolvedValue(new Blob(['jpeg'], { type: 'image/jpeg' }));
-    URL.createObjectURL = vi.fn(() => 'blob:evidence');
-    URL.revokeObjectURL = vi.fn();
     render(<MemoryRouter><OperatorIncidents /></MemoryRouter>);
     const row = await screen.findByRole('row', { name: /Fallen person/ });
     expect(within(row).getByText('AI detection')).toBeInTheDocument();
     expect(within(row).getByRole('link', { name: 'Aisle Cam' })).toHaveAttribute('href', '/operator/cameras/cam-7');
-    expect(within(row).getByText(/mandatory · mitigation/)).toBeInTheDocument();
-    await user.click(within(row).getByRole('button', { name: 'View evidence' }));
-    const dialog = within(screen.getByRole('dialog'));
-    expect(await dialog.findByRole('img', { name: 'Fall detection frame' })).toHaveAttribute('src', 'blob:evidence');
-    expect(getIncidentEvidence).toHaveBeenCalledWith('inc-3', expect.any(AbortSignal));
+    expect(within(row).queryByRole('button', { name: 'View evidence' })).not.toBeInTheDocument();
+    expect(getIncidentEvidence).not.toHaveBeenCalled();
   });
 });

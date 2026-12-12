@@ -22,12 +22,15 @@ const date = (value: string | null) => value ? new Date(value).toLocaleString('e
 const source = (origin: string) => ({ OPERATIONAL_EVENT: 'Operational event', INCIDENT: 'Incident', STAFF_REPORT: 'Staff report', MANUAL: 'Manual' }[origin] ?? origin);
 const problem = (error: unknown) => error instanceof Error ? error.message : 'The request could not be completed.';
 const workload = (count: number) => count === 0 ? 'No active tasks' : `${count} active ${count === 1 ? 'task' : 'tasks'}`;
+function TaskStatusChip({ task }: { task: OperationalTask }) {
+  return <Chip tone={task.status === 'VERIFIED' ? 'success' : task.status === 'IN_PROGRESS' ? 'primary' : task.status === 'SUBMITTED' ? 'purple' : 'neutral'}>{labels[task.status] ?? displayStatus(task.status)}</Chip>;
+}
 function TaskStatusBadges({ task }: { task: OperationalTask }) {
   if (task.status === 'SUBMITTED' && task.verificationMode === 'AUTO') {
     return <Chip tone="primary">Awaiting auto verification</Chip>;
   }
   return <>
-    <Chip tone={task.status === 'VERIFIED' ? 'success' : task.status === 'IN_PROGRESS' ? 'primary' : task.status === 'SUBMITTED' ? 'purple' : 'neutral'}>{labels[task.status] ?? displayStatus(task.status)}</Chip>
+    <TaskStatusChip task={task} />
     {task.verificationMode && <Chip tone={task.verificationMode === 'AUTO' ? 'primary' : 'purple'}>{task.verificationMode} verification</Chip>}
   </>;
 }
@@ -92,8 +95,10 @@ export default function OperatorTasks() {
           <tbody>{board.items.map(task => <tr key={task.taskId}>
             <td><strong>{task.title}</strong><p className={s.muted}>{source(task.origin)} · {task.sourceCode}</p>{task.eventClearedAt && <p className={s.muted}>Source event cleared</p>}</td>
             <td>{task.zoneName}<p className={s.muted}>{task.cameraCode ?? '—'}</p></td>
-            <td><Priority value={task.priority} /></td><td><div className={s.badges}><TaskStatusBadges task={task} />{task.needsAssignment && <Chip tone="warning">Needs assignment</Chip>}<AssignmentFlags task={task} /></div></td>
-            <td>{task.assigneeName ?? 'Unassigned'}</td><td>{date(task.plannedStartAt)}</td>
+            <td><Priority value={task.priority} /></td>
+            <td><TaskStatusChip task={task} /></td>
+            <td>{task.needsAssignment ? <Chip tone="warning">Needs assignment</Chip> : task.assigneeName ?? 'Unassigned'}</td>
+            <td>{date(task.plannedStartAt)}</td>
             <td><DetailLink to={`/operator/tasks/${encodeURIComponent(task.taskId)}`} aria-label={`View details for ${task.title}`}>View details</DetailLink></td>
           </tr>)}</tbody>
         </table></div>}

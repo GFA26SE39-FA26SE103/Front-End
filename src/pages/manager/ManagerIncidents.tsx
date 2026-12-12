@@ -116,24 +116,26 @@ function IncidentDetail({ id }: { id: string }) {
 
 export function IncidentSections({ incident, workspace }: { incident: IncidentRow; workspace: 'manager' | 'operator' }) {
   return <>
+      <div className={detail.summary}>
         <section className={detail.section}><h2 className={detail.title}>{incident.title}</h2><div className={s.badges}><Status status={incident.status} />{incident.slaPriorityCode && <Chip tone="neutral">SLA {incident.slaPriorityCode}</Chip>}</div>
           {incident.description && <p>{incident.description}</p>}
           <dl className={s.facts}>
             <div><dt>Incident type</dt><dd>{incident.incidentTypeName ?? '—'}</dd></div><div><dt>Zone</dt><dd>{incident.zoneName}</dd></div>
           </dl>{incident.statusReason && <p className={s.note}>{incident.statusReason}</p>}
+          <h3 className={detail.evidence}>{incident.tasks.length === 1 ? 'Linked task' : 'Linked tasks'}</h3>
+          {incident.tasks.length ? <ul className={detail.tasks}>{incident.tasks.map(task => <li key={task.taskId}><DetailLink to={`/${workspace}/tasks/${encodeURIComponent(task.taskId)}`}>{task.title}</DetailLink><Status status={task.status} />
+            <span className={s.note}>{task.assigneeName ?? 'Unassigned'}{task.isMandatory ? ' · Mandatory' : ''}{task.isMitigation ? ' · Mitigation' : ''}</span>
+          </li>)}</ul> : <p className={s.note}>No linked tasks.</p>}
         </section>
         <section className={detail.section}>
           <h3>SLA &amp; timeline</h3>
           <dl className={s.facts}>
             <div><dt>Created</dt><dd>{date(incident.createdAt)}</dd></div><div><dt>Resolve by</dt><dd>{date(incident.resolutionDeadlineAt)}</dd></div>
-            <div><dt>Mitigated</dt><dd>{date(incident.mitigatedAt)}</dd></div><div><dt>Closed</dt><dd>{date(incident.closedAt)}</dd></div>
+            {incident.mitigatedAt && <div><dt>Mitigated</dt><dd>{date(incident.mitigatedAt)}</dd></div>}
+            {incident.closedAt && <div><dt>{incident.status === 'DISMISSED' ? 'Dismissed at' : 'Closed at'}</dt><dd>{date(incident.closedAt)}</dd></div>}
           </dl>
         </section>
-        <section className={detail.section}><div className={s.heading}><h3>Linked tasks</h3><span className={s.note}>{incident.tasks.length}</span></div>
-          {incident.tasks.length ? <ul className={detail.tasks}>{incident.tasks.map(task => <li key={task.taskId}><DetailLink to={`/${workspace}/tasks/${encodeURIComponent(task.taskId)}`}>{task.title}</DetailLink><Status status={task.status} />
-            <span className={s.note}>{task.assigneeName ?? 'Unassigned'}{task.isMandatory ? ' · Mandatory' : ''}{task.isMitigation ? ' · Mitigation' : ''}</span>
-          </li>)}</ul> : <p className={s.note}>No linked tasks.</p>}
-        </section>
+      </div>
         {incident.staffReportId ? <StaffReport key={incident.staffReportId} reportId={incident.staffReportId} /> : (
           <section className={detail.section}>
             <h3>{incident.detection ? 'Detection evidence' : 'Evidence'}</h3>

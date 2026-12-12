@@ -1,5 +1,5 @@
 import { displayStatus } from '../../displayStatus';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { IncidentSections } from '../manager/ManagerIncidents';
 import { DetailBack, DetailLink } from '../manager/DetailNavigation';
@@ -7,7 +7,7 @@ import { useHistoryScroll } from '../../components/useHistoryScroll';
 import { useBoard } from './BoardFilters';
 import list from './OperationalEvents.module.css';
 import detail from '../manager/ManagerIncidents.module.css';
-import { AI_DETECTION, dismissIncident, getIncident, getIncidentEvidence, listIncidents, type IncidentRow, type IncidentState } from '../../api/incidents';
+import { AI_DETECTION, dismissIncident, getIncident, listIncidents, type IncidentRow, type IncidentState } from '../../api/incidents';
 import { loadSession } from '../../auth/session';
 import { Dialog } from '../../components/Dialog';
 import { OperatorLayout } from '../../components/OperatorLayout';
@@ -26,10 +26,9 @@ export default function OperatorIncidents() {
   const filter = params.get('state');
   const state: IncidentState = filter === 'ended' || filter === 'all' ? filter : 'open';
   const [target, setTarget] = useState<IncidentRow>();
-  const [evidenceOf, setEvidenceOf] = useState<IncidentRow>();
   const [notice, setNotice] = useState('');
   const load = useCallback((signal: AbortSignal) => listIncidents(state, signal), [state]);
-  const { data: incidents, error, checkedAt, refresh } = useTaskPolling(load, !!target || !!evidenceOf);
+  const { data: incidents, error, checkedAt, refresh } = useTaskPolling(load, !!target);
   const board = useBoard(incidents, 'Incident', true);
   const canDismiss = loadSession()?.user.role === 'OPERATOR';
   return <OperatorLayout title="Incidents" updatedAt={error ? undefined : checkedAt?.toISOString()}>
@@ -52,52 +51,25 @@ export default function OperatorIncidents() {
                 <Chip tone="danger">AI detection</Chip>{' '}
                 <Link className={s.taskLink} to={`/operator/cameras/${encodeURIComponent(row.detection.cameraId)}`}>{row.detection.cameraName || 'Camera'}</Link>
                 {' '}· detected {date(row.detection.detectedAt)}{row.detection.endedAt ? ` · up at ${date(row.detection.endedAt)}` : ''}
-                {row.detection.hasEvidence && <>{' '}<Button variant="secondary" onClick={() => setEvidenceOf(row)}>View evidence</Button></>}
               </p>}
-              {row.tasks.length > 0 && <details className={s.linked}><summary>Linked tasks ({row.tasks.length})</summary><ul className={s.muted}>{row.tasks.map(task => <li key={task.taskId}><DetailLink to={`/operator/tasks/${encodeURIComponent(task.taskId)}`}>{task.title}</DetailLink>
-                {' '}· {displayStatus(task.status)}{task.isMandatory ? ' · mandatory' : ''}{task.isMitigation ? ' · mitigation' : ''}{task.assigneeName ? ` · ${task.assigneeName}` : ''}</li>)}</ul></details>}</td>
+            </td>
             <td>{row.zoneName}</td>
             <td><Chip tone={statusTone(row)}>{displayStatus(row.status)}</Chip> {row.slaPriorityCode && <Chip tone="neutral">{row.slaPriorityCode}</Chip>}</td>
             <td>{row.mandatoryTasks === 0 ? '—' : `${row.verifiedMandatoryTasks}/${row.mandatoryTasks} verified`}</td>
             <td>{row.mitigatedAt ? <Chip tone="success">{date(row.mitigatedAt)}</Chip>
-              : row.tasks.some(task => task.isMitigation) ? <span className={s.muted}>Not yet · after the mitigation task is verified</span>
-                : <span className={s.muted}>No mitigation task</span>}</td>
+              : row.tasks.some(task => task.isMitigation) ? <span className={s.muted}>Pending verification</span>
+                : <span className={s.muted}>Not applicable</span>}</td>
             <td>{row.isOpen && row.resolutionDeadlineAt ? <>Resolve by {date(row.resolutionDeadlineAt)}</> : date(row.closedAt)}</td>
             <td><div className={s.rowActions}><DetailLink to={`/operator/incidents/${encodeURIComponent(row.incidentId)}`} aria-label={`View details for ${row.title}`}>View details</DetailLink>{row.isOpen && canDismiss && <Button variant="dangerGhost" onClick={() => setTarget(row)}>Dismiss</Button>}</div></td>
           </tr>)}</tbody>
         </table></div>}
         {incidents && board.pager}
       </Card>
-      {evidenceOf && <EvidenceDialog incident={evidenceOf} onClose={() => setEvidenceOf(undefined)} />}
       {target && <DismissDialog incident={target} onClose={() => setTarget(undefined)} onDone={() => {
         setNotice(`Incident "${target.title}" dismissed. The reason is recorded in the audit log.`); setTarget(undefined); refresh();
       }} />}
     </div>
   </OperatorLayout>;
-}
-
-/** Frame the Fallen Person AI captured when the episode opened; the route needs the session token, so it loads as a blob. */
-function EvidenceDialog({ incident, onClose }: { incident: IncidentRow; onClose: () => void }) {
-  const [url, setUrl] = useState<string>();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    let objectUrl: string | undefined;
-    void getIncidentEvidence(incident.incidentId, controller.signal).then(blob => {
-      if (controller.signal.aborted) return;
-      objectUrl = URL.createObjectURL(blob);
-      setUrl(objectUrl);
-    }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
-    return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [incident.incidentId]);
-  return <Dialog title="Detection evidence" busy={false} onClose={onClose}>
-    <div className={s.form}>
-      <p className={s.muted}>{incident.detection?.cameraName} · {incident.zoneName}{incident.detection ? ` · ${date(incident.detection.detectedAt)}` : ''}</p>
-      {url ? <img className={s.evidenceFrame} src={url} alt="Fall detection frame" />
-        : <p className={failed ? s.error : s.message} role={failed ? 'alert' : 'status'}>{failed ? 'Evidence unavailable.' : 'Loading evidence…'}</p>}
-      <div className={s.actions}><Button variant="secondary" onClick={onClose}>Close</Button></div>
-    </div>
-  </Dialog>;
 }
 
 function DismissDialog({ incident, onClose, onDone }: { incident: IncidentRow; onClose: () => void; onDone: () => void }) {
