@@ -31,6 +31,16 @@ export type AssignableStaff = {
   userId: string; fullName: string; assignedToZone: boolean; activeTasks: number; shiftEndsAt: string;
 };
 export type TaskAssignment = { staffUserId: string; reason: string | null; expectedUpdatedAt: string };
+export type ManualTaskOptions = {
+  zones: { zoneId: string; name: string; floorName: string }[];
+  taskTypes: { code: string; name: string; priorityCode: string; responseTargetSec: number; resolutionTargetSec: number }[];
+};
+export type ManualTaskRequest = { taskId: string; zoneId: string; taskTypeCode: string; title: string; instructions: string | null };
+export const getManualTaskOptions = (signal?: AbortSignal) =>
+  apiFetch<ManualTaskOptions>('/api/tasks/manual/options', { signal });
+export const createManualTask = (request: ManualTaskRequest) =>
+  apiFetch<OperationalTask>('/api/tasks/manual', { method: 'POST', body: JSON.stringify(request) });
+
 const taskPath = (id: string) => `/api/tasks/${encodeURIComponent(id)}`;
 export function listTasks(query: { status?: string; needsAssignment?: boolean } = {}, signal?: AbortSignal) {
   const params = new URLSearchParams();

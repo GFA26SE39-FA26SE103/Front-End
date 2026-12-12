@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { recommendationReturnPath } from './recommendationNavigation';
 import { ApiError } from '../../api/client';
-import { assignTask, getTask, listAssignableStaff, listTaskOffers, listTasks, taskStatuses, type AssignableStaff, type OperationalTask, type TaskOffer, type TaskStatus } from '../../api/tasks';
+import { assignTask, createManualTask, getManualTaskOptions, getTask, listAssignableStaff, listTaskOffers, listTasks, taskStatuses, type AssignableStaff, type ManualTaskOptions, type OperationalTask, type TaskOffer, type TaskStatus } from '../../api/tasks';
 import { loadSession } from '../../auth/session';
 import { Dialog } from '../../components/Dialog';
 import { OperatorLayout } from '../../components/OperatorLayout';
@@ -46,11 +46,22 @@ const offerTone = (offer: TaskOffer) => offer.status === 'ACCEPTED' ? 'success' 
 export default function OperatorTasks() {
   const [status, setStatus] = useState('');
   const [needsAssignment, setNeedsAssignment] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [created, setCreated] = useState<OperationalTask>();
+  const canCreate = loadSession()?.user.role === 'OPERATOR';
   const load = useCallback((signal: AbortSignal) => listTasks({ status: status === 'ALL' ? taskStatuses.join(',') : status, needsAssignment }, signal), [status, needsAssignment]);
   const { data: tasks, error, checkedAt, refresh } = useTaskPolling(load);
   return <OperatorLayout title="Task board" updatedAt={error ? undefined : checkedAt?.toISOString()}>
     <div className={s.page}>
-      <div className={s.heading}><div><h2>Operational tasks</h2></div></div>
+      <div className={s.heading}>
+        <h2>Operational tasks</h2>
+        {canCreate && <Button onClick={() => { setCreated(undefined); setCreating(true); }}>Create task</Button>}
+      </div>
+      {canCreate && creating && <CreateTaskDialog onClose={() => setCreating(false)} onSaved={saved => {
+        setCreating(false); setCreated(saved); refresh();
+      }} />}
+      {created && <p className={s.success} role="status">Task created: {created.title}.{' '}
+        <Link className={s.taskLink} to={`/operator/tasks/${encodeURIComponent(created.taskId)}`}>View task</Link></p>}
       <div className={s.stats}>
         {[['Shown', tasks?.length], ['Needs assignment', tasks?.filter(t => t.needsAssignment).length], ['In progress', tasks?.filter(t => t.status === 'IN_PROGRESS').length], ['Pending verification', tasks?.filter(t => t.status === 'SUBMITTED').length]].map(([label, count]) => <div className={s.stat} key={label}><span className={s.muted}>{label}</span><strong>{count ?? '—'}</strong></div>)}
       </div>
@@ -74,6 +85,91 @@ export default function OperatorTasks() {
       </Card>
     </div>
   </OperatorLayout>;
+}
+
+function SlaPreview({ type }: { type: ManualTaskOptions['taskTypes'][number] }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 10_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  function deadline(seconds: number) {
+    const duration = seconds % 3600 === 0 ? `${seconds / 3600} h` : seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} s`;
+    return `${date(new Date(now + seconds * 1000).toISOString())} · ${duration}`;
+  }
+  return <section className={s.preview} aria-live="polite">
+    <div className={s.heading}><strong>SLA preview</strong><Priority value={type.priorityCode} /></div>
+    <dl className={s.kv}>
+      <dt>Respond by</dt><dd>{deadline(type.responseTargetSec)}</dd>
+      <dt>Resolve by</dt><dd>{deadline(type.resolutionTargetSec)}</dd>
+    </dl>
+    <p className={s.muted}>Estimated store time. Deadlines are set when the task is created.</p>
+  </section>;
+}
+
+function newTaskId() {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  // HTTP on a local network exposes getRandomValues but not randomUUID.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  return Array.from(bytes, (byte, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + byte.toString(16).padStart(2, '0')).join('');
+}
+
+function CreateTaskDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (task: OperationalTask) => void }) {
+  const [options, setOptions] = useState<ManualTaskOptions>();
+  const [retry, setRetry] = useState(0);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [title, setTitle] = useState('');
+  const [zoneId, setZoneId] = useState('');
+  const [taskTypeCode, setTaskTypeCode] = useState('');
+  const [instructions, setInstructions] = useState('');
+  // Keep the same ID for this draft, including retries after a lost response.
+  const [taskId] = useState(newTaskId);
+  useEffect(() => {
+    const controller = new AbortController();
+    void getManualTaskOptions(controller.signal).then(data => {
+      if (!controller.signal.aborted) setOptions(data);
+    }).catch(cause => { if (!controller.signal.aborted) setError(problem(cause)); });
+    return () => controller.abort();
+  }, [retry]);
+  const type = options?.taskTypes.find(item => item.code === taskTypeCode);
+  const ready = !!title.trim() && !!zoneId && !!type && !busy;
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!ready) return;
+    setBusy(true); setError('');
+    try {
+      onSaved(await createManualTask({ taskId, title: title.trim(), zoneId, taskTypeCode, instructions: instructions.trim() || null }));
+    } catch (cause) {
+      setBusy(false); setError(problem(cause));
+    }
+  }
+  return <Dialog title="Create task" busy={busy} onClose={onClose}>
+    <form className={s.form} onSubmit={event => void submit(event)}>
+      <label>Title<input required maxLength={200} value={title} disabled={busy} onChange={e => setTitle(e.target.value)} /></label>
+      {!options && !error && <p role="status" className={s.muted}>Loading zones and task types…</p>}
+      <label>Zone<select required value={zoneId} disabled={busy || !options?.zones.length} onChange={e => setZoneId(e.target.value)}>
+        <option value="">Select a zone</option>
+        {options?.zones.map(zone => <option key={zone.zoneId} value={zone.zoneId}>{zone.floorName} · {zone.name}</option>)}
+      </select></label>
+      {options?.zones.length === 0 && <p className={s.info}>No active zones are available. Contact an administrator.</p>}
+      <label>Task type<select required value={taskTypeCode} disabled={busy || !options?.taskTypes.length} onChange={e => setTaskTypeCode(e.target.value)}>
+        <option value="">Select a task type</option>
+        {options?.taskTypes.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}
+      </select></label>
+      {options?.taskTypes.length === 0 && <p className={s.info}>No task types have a valid active SLA. Contact an administrator.</p>}
+      {type && <SlaPreview type={type} />}
+      <label>Instructions (optional)<textarea rows={3} maxLength={4000} value={instructions} disabled={busy} onChange={e => setInstructions(e.target.value)} /></label>
+      {error && <p className={s.error} role="alert">{error}</p>}
+      <div className={s.actions}>
+        <Button variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
+        {error && !options && <Button variant="secondary" onClick={() => { setError(''); setRetry(n => n + 1); }}>Retry</Button>}
+        <Button type="submit" disabled={!ready}>{busy ? 'Creating…' : 'Create task'}</Button>
+      </div>
+    </form>
+  </Dialog>;
 }
 
 export function OperatorTaskDetail() {

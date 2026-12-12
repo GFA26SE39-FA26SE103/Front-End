@@ -3,11 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/client';
-import { assignTask, getTask, listAssignableStaff, listTaskOffers, listTasks, type OperationalTask, type TaskOffer } from '../../api/tasks';
+import { assignTask, createManualTask, getManualTaskOptions, getTask, listAssignableStaff, listTaskOffers, listTasks, type OperationalTask, type TaskOffer } from '../../api/tasks';
 import { saveSession } from '../../auth/session';
 import { mockNativeDialogs } from '../../test/dialog';
 import OperatorTasks, { OperatorTaskDetail } from './OperatorTasks';
 vi.mock('../../api/tasks', () => ({ taskStatuses: ['OFFERED', 'ACCEPTED', 'IN_PROGRESS', 'SUBMITTED', 'VERIFIED', 'CANCELLED'], assignTask: vi.fn(), getTask: vi.fn(), listAssignableStaff: vi.fn(), listTaskOffers: vi.fn(), listTasks: vi.fn(),
+  createManualTask: vi.fn(), getManualTaskOptions: vi.fn(),
   getTaskEvidence: vi.fn(() => Promise.resolve({ taskId: 'task-1', taskStatus: 'OFFERED', requiresBeforePhoto: false, requiresAfterPhoto: false, rejectionCount: 0, drafts: [], submissions: [] })),
   getEvidenceImage: vi.fn(() => new Promise(() => {})), verifyTask: vi.fn(), rejectTask: vi.fn() }));
 mockNativeDialogs();
@@ -43,6 +44,47 @@ describe('Operator Task Board', () => {
       { userId: 'staff-1', fullName: 'Linh', assignedToZone: true, activeTasks: 0, shiftEndsAt: '2026-10-25T09:00:00Z' },
       { userId: 'staff-2', fullName: 'Minh', assignedToZone: false, activeTasks: 1, shiftEndsAt: '2026-10-25T09:00:00Z' },
     ]);
+  });
+  it('previews SLA and retries a manual task with the same ID and no client-supplied SLA', async () => {
+    vi.mocked(getManualTaskOptions).mockResolvedValue({
+      zones: [{ zoneId: 'zone-1', name: 'Checkout', floorName: 'Ground floor' }],
+      taskTypes: [{ code: 'TT-01', name: 'Open counter', priorityCode: 'HIGH', responseTargetSec: 180, resolutionTargetSec: 1800 }],
+    });
+    vi.mocked(createManualTask).mockRejectedValueOnce(new Error('Request timed out')).mockResolvedValue({ ...task, taskId: 'new-id', title: 'Help at checkout' });
+    const user = userEvent.setup(); page();
+    expect(getManualTaskOptions).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Create task' }));
+    const form = within(await screen.findByRole('dialog'));
+    const submit = form.getByRole('button', { name: 'Create task' });
+    expect(submit).toBeDisabled();
+    await user.type(form.getByLabelText('Title'), 'Help at checkout');
+    await user.selectOptions(form.getByLabelText('Zone'), 'zone-1');
+    await user.selectOptions(form.getByLabelText('Task type'), 'TT-01');
+    expect(form.getByText('HIGH')).toBeInTheDocument();
+    expect(form.getByText(/3 min/)).toBeInTheDocument();
+    expect(form.getByText(/30 min/)).toBeInTheDocument();
+    await user.click(submit);
+    expect(await form.findByRole('alert')).toHaveTextContent('Request timed out');
+    await user.click(submit);
+    const body = vi.mocked(createManualTask).mock.calls[0][0];
+    expect(body).toEqual({ taskId: expect.stringMatching(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i),
+      title: 'Help at checkout', zoneId: 'zone-1', taskTypeCode: 'TT-01', instructions: null });
+    expect(createManualTask).toHaveBeenNthCalledWith(2, body);
+    expect(await screen.findByRole('link', { name: 'View task' })).toHaveAttribute('href', '/operator/tasks/new-id');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+  it('blocks creation without a configured task type', async () => {
+    vi.mocked(getManualTaskOptions).mockResolvedValue({ zones: [{ zoneId: 'z', name: 'Checkout', floorName: 'Ground' }], taskTypes: [] });
+    const user = userEvent.setup(); page();
+    await user.click(screen.getByRole('button', { name: 'Create task' }));
+    expect(await screen.findByText(/No task types/)).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Create task' })).toBeDisabled();
+    expect(createManualTask).not.toHaveBeenCalled();
+  });
+  it('does not offer creation to a Manager', async () => {
+    session('MANAGER'); page();
+    await screen.findByRole('link', { name: task.title });
+    expect(screen.queryByRole('button', { name: 'Create task' })).not.toBeInTheDocument();
   });
   it('loads real API data and applies filters on the server', async () => {
     const user = userEvent.setup(); page();

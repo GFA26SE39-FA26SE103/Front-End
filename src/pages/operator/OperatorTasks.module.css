@@ -13,7 +13,10 @@
 .tools { justify-content: space-between; }
 .filters { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; font-size: 12px; }
 .filters label { display: flex; align-items: center; gap: 7px; }
-.filters select, .form select, .form textarea { border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); border-radius: 7px; padding: 9px; font: inherit; }
+.filters select, .form input, .form select, .form textarea { border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); border-radius: 7px; padding: 9px; font: inherit; }
+.preview { display: grid; gap: 10px; padding: 14px; border-radius: 8px; background: var(--color-surface-2); }
+.preview .kv { grid-template-columns: auto minmax(0, 1fr); margin: 0; }
+.preview p { margin: 0; }
 .tableWrap { overflow-x: auto; }
 .table { width: 100%; text-align: left; border-collapse: collapse; }
 .table th { color: var(--color-text-muted); font-size: 10px; text-transform: uppercase; letter-spacing: .5px; padding: 12px 10px; }
