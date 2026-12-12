@@ -1,3 +1,4 @@
+import { displayStatus } from '../displayStatus';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CAMERA_HEALTH_POLL_MS, checkCameraHealth, getSetupOverview, getSystemHealthStatus, type SetupCamera, type SetupOverview } from '../api/setup';
@@ -95,16 +96,16 @@ export default function SystemHealth() {
           {!cameras.length ? <p className={s.empty}>No cameras registered yet. <Link to="/admin/cameras">Add and configure a camera</Link>.</p> :
             <div className={s.tableWrap}><table aria-label="Camera health"><thead><tr><th>Camera</th><th>Source</th><th>Connection</th><th>Monitoring</th><th>Last frame received</th><th>Needs attention</th><th>Actions</th></tr></thead><tbody>
               {cameras.map(camera => { const issues = cameraIssues(camera); return <tr key={camera.cameraId}>
-                <td><strong>{cameraName(camera)}</strong>{cameraCode(camera) && <span>{cameraCode(camera)}</span>}<span className={s.muted}>{camera.floorName} · {camera.status}</span></td>
+                <td><strong>{cameraName(camera)}</strong>{cameraCode(camera) && <span>{cameraCode(camera)}</span>}<span className={s.muted}>{camera.floorName} · {displayStatus(camera.status)}</span></td>
                 <td><span>{camera.sourceType ? camera.sourceType + ' / ' + camera.protocol : 'Not configured'}</span><Chip tone={camera.connectionValid ? 'primary' : 'danger'}>{camera.connectionValid ? (camera.isEnabled ? 'Enabled' : 'Disabled') : 'Unsupported'}</Chip><span className={s.muted}>Test: {camera.lastTestResult ?? 'Not tested'}</span></td>
-                <td><Chip tone={camera.isEnabled && camera.connectionValid && camera.status === 'ACTIVE' ? tone(camera.healthStatus) : 'neutral'}>{camera.healthStatus}</Chip>{(!camera.isEnabled || !camera.connectionValid || camera.status !== 'ACTIVE') && <span className={s.muted}>Health checks paused</span>}</td>
+                <td><Chip tone={camera.isEnabled && camera.connectionValid && camera.status === 'ACTIVE' ? tone(camera.healthStatus) : 'neutral'}>{displayStatus(camera.healthStatus)}</Chip>{(!camera.isEnabled || !camera.connectionValid || camera.status !== 'ACTIVE') && <span className={s.muted}>Health checks paused</span>}</td>
                 <td><Chip tone={camera.isEnabled && camera.connectionValid && camera.status === 'ACTIVE' ? tone(camera.monitoringReadiness) : 'neutral'}>{camera.monitoringReadiness === 'READY' ? 'Ready' : 'Not ready'}</Chip></td>
                 <td>{time(camera.lastSeenAt)}</td>
                 <td>{issues.length ? <ul className={s.issues}>{issues.map(issue => <li key={issue.code}>{issue.message}</li>)}</ul> : <span className={s.muted}>No current issues</span>}</td>
                 <td><div className={s.rowActions}><Link className={s.linkButton} to={cameraLink(camera.cameraId)}>Manage {camera.code}</Link><Button variant="secondary" disabled={!camera.isEnabled || !camera.connectionValid || camera.status !== 'ACTIVE' || checking !== null} onClick={() => void check(camera)}>{checking === camera.cameraId ? 'Checking…' : 'Check health'}</Button></div></td>
               </tr>; })}
             </tbody></table></div>}
-          {!!data.healthEvents.length && <div className={s.events}><h3>Unresolved camera health alerts</h3>{data.healthEvents.map(event => <div key={event.healthEventId}><strong>{event.cameraCode}</strong><Chip tone={event.status === 'OPEN' ? 'danger' : 'warning'}>{event.status}</Chip><span>{healthIssueLabel(event.eventType)} · {time(event.detectedAt)}</span><Link to={cameraLink(event.cameraId)}>Investigate camera →</Link></div>)}</div>}
+          {!!data.healthEvents.length && <div className={s.events}><h3>Unresolved camera health alerts</h3>{data.healthEvents.map(event => <div key={event.healthEventId}><strong>{event.cameraCode}</strong><Chip tone={event.status === 'OPEN' ? 'danger' : 'warning'}>{displayStatus(event.status)}</Chip><span>{healthIssueLabel(event.eventType)} · {time(event.detectedAt)}</span><Link to={cameraLink(event.cameraId)}>Investigate camera →</Link></div>)}</div>}
         </section>
       </>}
     </div>

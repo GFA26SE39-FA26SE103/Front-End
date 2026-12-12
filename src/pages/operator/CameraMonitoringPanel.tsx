@@ -1,3 +1,4 @@
+import { displayStatus } from '../../displayStatus';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { dismissIncident } from '../../api/incidents';
@@ -8,21 +9,21 @@ import { WARMUP_ISSUE as WARMUP, type CameraMonitoringState } from './useCameraM
 import s from './OperatorCameraLive.module.css';
 
 const reasons: Record<string, string> = {
-  MONITORING_STOP_PENDING: 'Monitoring owner is stopping. Wait for STOPPED before reactivating to replay.',
-  NO_ACTIVE_CONFIGURATION: 'No active monitoring configuration.', SUSTAIN_PENDING: 'Waiting for sustain above threshold.',
-  QUEUE_DWELL_PENDING: 'Waiting for 5s continuous dwell in queue ROI, before sustain.',
+  MONITORING_STOP_PENDING: 'Monitoring is stopping. Wait until it stops before restarting playback.',
+  NO_ACTIVE_CONFIGURATION: 'No active monitoring configuration.', SUSTAIN_PENDING: 'Waiting for the reading to stay above the threshold.',
+  QUEUE_DWELL_PENDING: 'Waiting for someone to stay in the queue area for 5 seconds.',
   COOLDOWN: 'Cooldown after incident closure.', RULE_RUNTIME_UNSUPPORTED: 'This rule measurement is not supported yet.',
   MEASUREMENT_SOURCE_AMBIGUOUS: 'Zone has multiple active cameras. Select one active measurement mapping in Store layout.',
   DENSITY_AREA_REQUIRED: 'Enter the measured zone area in Store layout before activating crowd density.',
   DENSITY_SINGLE_ROI_REQUIRED: 'Use one active ROI covering the measured zone area.',
-  MONITORING_SCHEMA_NOT_READY: 'Apply the monitoring-runtime database script, then restart the backend.',
+  MONITORING_SCHEMA_NOT_READY: 'Monitoring is unavailable. Contact your administrator.',
   CAMERA_NOT_ACTIVE: 'Camera is not active.', CAMERA_STREAM_UNAVAILABLE: 'Camera stream is unavailable.',
   AI_SERVICE_UNAVAILABLE: 'AI service is unavailable.', AI_MONITORING_START_PENDING: 'Monitoring is starting…',
   NO_ENABLED_COUNTERS: 'No enabled checkout counter in this zone.',
 };
 // Internal evaluator states the level chip already expresses; the Operator never needs them spelled out.
 const silent = new Set(['COMPLETED', 'MEDIA_COMPLETED', 'MEASUREMENTS_ACTIVE', 'MEASUREMENTS_AVAILABLE', 'BELOW_THRESHOLD', 'THRESHOLD_SUSTAINED', 'RECOVERY_SUSTAINED', 'RECOVERY_PENDING']);
-const reasonLabel = (code: string) => reasons[code] ?? code.replaceAll('_', ' ');
+const reasonLabel = (code: string) => reasons[code] ?? displayStatus(code);
 const queueModes = new Set(['QUEUE_LENGTH', 'CHECKOUT_QUEUE_LENGTH']);
 const densityDisplay = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
 const seconds = (value: number) => (value / 1000).toFixed(1).replace(/\.0$/, '');
@@ -108,7 +109,7 @@ export function CameraMonitoringPanel({ state, canDismiss = false, eventsBase, t
         : '';
       return <article key={card.zoneId} className={s.incident} aria-label={`${card.name} zone`}>
         <div className={s.cardHead}><strong>{card.name}</strong><span className={s.chips}>
-          {configured && zone.configurationStatus !== 'ACTIVE' && <Chip tone="neutral">{zone.configurationStatus}</Chip>}
+          {configured && zone.configurationStatus !== 'ACTIVE' && <Chip tone="neutral">{displayStatus(zone.configurationStatus)}</Chip>}
           {card.coverage && <Chip tone={card.coverage.tone} pill>{card.coverage.label}</Chip>}
         </span></div>
         {!configured ? <p className={s.muted}>AI monitoring is not configured for this zone.</p> : <>
@@ -149,7 +150,7 @@ export function CameraMonitoringPanel({ state, canDismiss = false, eventsBase, t
     {feedError && <p role="alert">{feedError}{feed ? ' · Last incident feed is stale.' : ''}</p>}
     {dismissMessage && <p role="status" className={s.dismissSuccess}>{dismissMessage}</p>}
     {incidents?.map(incident => <article key={incident.incidentId} className={s.incident}>
-      <div className={s.cardHead}><Chip tone={slaTone(incident.slaPriorityCode)}>{incident.slaPriorityCode ? `SLA ${incident.slaPriorityCode}` : 'SLA unavailable'}</Chip><Chip tone="neutral">{incident.status}</Chip>{incident.isDemo && <Chip tone="warning">DEMO</Chip>}</div>
+      <div className={s.cardHead}><Chip tone={slaTone(incident.slaPriorityCode)}>{incident.slaPriorityCode ? `SLA ${displayStatus(incident.slaPriorityCode)}` : 'SLA unavailable'}</Chip><Chip tone="neutral">{displayStatus(incident.status)}</Chip>{incident.isDemo && <Chip tone="warning">DEMO</Chip>}</div>
       <strong>{incident.incidentName} · {incident.zoneName}</strong>
       {incident.title !== incident.incidentName && <p>{incident.title}</p>}
       {incident.status === 'DETECTED' && <p>AI created · not dispatched</p>}

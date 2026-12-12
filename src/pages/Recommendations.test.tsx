@@ -231,7 +231,7 @@ describe('D14 recommendation screens', () => {
     expect(await screen.findByRole('heading', { name: row.title })).toBeInTheDocument();
     expect(await screen.findByText('2 (QUEUE_LENGTH)')).toBeInTheDocument();
     expect(screen.getByText('7 PEOPLE')).toBeInTheDocument();
-    expect(screen.getByText('CLEARED')).toBeInTheDocument();
+    expect(screen.getByText('Cleared')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save decision' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('link', { name: 'Open operational event' }));
     await userEvent.click(await screen.findByRole('link', { name: /Back to recommendation$/ }));

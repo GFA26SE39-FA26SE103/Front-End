@@ -60,7 +60,7 @@ describe('Operator Task Board', () => {
     await user.type(form.getByLabelText('Title'), 'Help at checkout');
     await user.selectOptions(form.getByLabelText('Zone'), 'zone-1');
     await user.selectOptions(form.getByLabelText('Task type'), 'TT-01');
-    expect(form.getByText('HIGH')).toBeInTheDocument();
+    expect(form.getByText('High')).toBeInTheDocument();
     expect(form.getByText(/3 min/)).toBeInTheDocument();
     expect(form.getByText(/30 min/)).toBeInTheDocument();
     await user.click(submit);
@@ -137,7 +137,7 @@ describe('Operator Task Board', () => {
     page('/operator/tasks/task-1');
     expect(await screen.findByText('Dispatch offers')).toBeInTheDocument();
     expect(await screen.findByText('Linh')).toBeInTheDocument();
-    expect(screen.getByText('PENDING')).toBeInTheDocument();
+    expect(screen.getByText('Pending')).toBeInTheDocument();
     expect(screen.getByText('Wave 1 · same zone')).toBeInTheDocument();
     expect(listTaskOffers).toHaveBeenCalledWith({ taskId: 'task-1' }, expect.any(AbortSignal));
   });

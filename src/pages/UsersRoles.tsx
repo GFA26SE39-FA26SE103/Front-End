@@ -152,7 +152,7 @@ export default function UsersRoles() {
     setNotice('');
     const enabled = selected.status === 'DISABLED';
     try {
-      accept(await setAccountEnabled(selected.userId, enabled), enabled ? 'Account enabled.' : 'Account disabled. Its existing tokens are rejected by the backend.');
+      accept(await setAccountEnabled(selected.userId, enabled), enabled ? 'Account enabled.' : 'Account disabled. Existing sessions can no longer access the system.');
     } catch (reason) { setError(errorMessage(reason)); }
     finally { setBusy(false); }
   }
@@ -237,7 +237,7 @@ export default function UsersRoles() {
                 </select></label>
                 {selectedRole?.name === 'STAFF' && <label>Staff specialty<select aria-label="Staff specialty" value={editor.specialtyId} onChange={(event) => { setEditor({ ...editor, specialtyId: event.target.value }); if (event.target.value && error === 'Please select a specialty') setError(''); }}>
                   <option value="">No specialty assigned</option>
-                  {specialties.map((specialty) => <option key={specialty.specialtyId} value={specialty.specialtyId}>{specialty.name} ({specialty.code})</option>)}
+                  {specialties.map((specialty) => <option key={specialty.specialtyId} value={specialty.specialtyId}>{specialty.name}</option>)}
                 </select></label>}
                 {lastAdmin && <p className={s.note}>This is the last active Administrator. Its role and active status must be preserved.</p>}
                 {self && !lastAdmin && <p className={s.note}>Changing your own role or disabling your account signs you out immediately.</p>}

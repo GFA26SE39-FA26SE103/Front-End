@@ -1,3 +1,4 @@
+import { displayStatus } from '../displayStatus';
 import { useEffect, useState } from 'react';
 import { getCheckoutRuntime, listCheckoutCounters, type CheckoutCounter, type CheckoutRuntime } from '../api/checkout';
 import type { ZoneRecord } from '../api/floors';
@@ -46,7 +47,7 @@ function CheckoutRuntimeContent({ zoneId }: { zoneId: string }) {
   const observations = new Map(runtime?.counters.map(counter => [counter.counterId, counter]));
   const stateLabel = runtime?.state === 'READY' ? 'Ready' : runtime?.state === 'NOT_ACTIVE' ? 'Not active' : 'Unavailable';
   return <>
-    {loading && <p role="status">Loading checkout runtime…</p>}
+    {loading && <p role="status">Loading checkout status…</p>}
     {error && <p role="alert">{error} {runtime && 'Showing last received data; it may be stale.'}</p>}
     {runtime && <>
       <div className={s.state}>
@@ -68,8 +69,8 @@ function CheckoutRuntimeContent({ zoneId }: { zoneId: string }) {
       <tbody>{counters.map(counter => {
         const observed = observations.get(counter.checkoutCounterId);
         return <tr key={counter.checkoutCounterId}>
-          <th scope="row">{counter.code} · {counter.name}</th><td>{counter.isEnabled ? 'Enabled' : 'Disabled'}</td>
-          <td>{observed?.disagreement ? 'Conflicting cameras' : observed?.presence ?? 'UNKNOWN'}</td><td>{count(observed?.queueCount)}</td>
+          <th scope="row">{counter.name}</th><td>{counter.isEnabled ? 'Enabled' : 'Disabled'}</td>
+          <td>{observed?.disagreement ? 'Conflicting cameras' : displayStatus(observed?.presence ?? 'UNKNOWN')}</td><td>{count(observed?.queueCount)}</td>
         </tr>;
       })}</tbody>
     </table></div>}

@@ -43,7 +43,7 @@ describe('Service health panel', () => {
   it('shows the four statuses with store time, open issues and recoveries', async () => {
     render(<ServiceHealthPanel />);
     const table = await screen.findByRole('table', { name: 'Service health' });
-    for (const status of ['HEALTHY', 'UNAVAILABLE', 'DEGRADED', 'UNKNOWN']) expect(within(table).getByText(status)).toBeInTheDocument();
+    for (const status of ['Healthy', 'Unavailable', 'Degraded', 'Unknown']) expect(within(table).getByText(status)).toBeInTheDocument();
     expect(within(table).getAllByText('11 Dec 2026, 5:05:00 PM')).toHaveLength(4);
     expect(screen.queryByText(/Reference|ref-1/)).not.toBeInTheDocument();
     const history = screen.getByRole('table', { name: 'Service issue history' });

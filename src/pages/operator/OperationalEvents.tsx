@@ -1,3 +1,4 @@
+import { displayStatus } from '../../displayStatus';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { getOperationalEvent, getEventEvidence, listEventZones, listOperationalEvents, type EventEvidence, type EventQuery, type EventZone, type OperationalEvent } from '../../api/operationalEvents';
@@ -16,7 +17,7 @@ function Layout({ workspace, detail, children, updatedAt }: { workspace: Workspa
   return workspace === 'manager' ? <ManagerLayout title={title} updatedAt={updatedAt}>{children}</ManagerLayout> : <OperatorLayout title={title} updatedAt={updatedAt}>{children}</OperatorLayout>;
 }
 function Badges({ event }: { event: OperationalEvent }) {
-  return <span className={s.badges}><Chip tone={event.priority === 'CRITICAL' ? 'danger' : event.priority === 'WARNING' ? 'warning' : 'neutral'}>{event.priority}</Chip><Chip tone={event.status === 'ACTIVE' ? 'primary' : 'neutral'}>{event.status === 'CLEARED' ? 'Cleared' : event.status === 'ACTIVE' ? 'Active' : event.status}</Chip></span>;
+  return <span className={s.badges}><Chip tone={event.priority === 'CRITICAL' ? 'danger' : event.priority === 'WARNING' ? 'warning' : 'neutral'}>{displayStatus(event.priority)}</Chip><Chip tone={event.status === 'ACTIVE' ? 'primary' : 'neutral'}>{event.status === 'CLEARED' ? 'Cleared' : event.status === 'ACTIVE' ? 'Active' : displayStatus(event.status)}</Chip></span>;
 }
 
 function Filters({ query, zones, onApply }: { query: EventQuery; zones: EventZone[]; onApply: (query: EventQuery) => void }) {
@@ -113,11 +114,11 @@ export function OperationalEventDetail({ workspace = 'operator' }: { workspace?:
       <Card><h3>Timeline · Vietnam time</h3><dl className={s.facts}><div><dt>Detected</dt><dd>{date(event.detectedAt)}</dd></div><div><dt>Last observed</dt><dd>{date(event.lastObservedAt)}</dd></div><div><dt>Cleared</dt><dd>{date(event.clearedAt)}</dd></div><div><dt>Last updated</dt><dd>{date(event.updatedAt)}</dd></div></dl></Card>
       <Card><h3>Detection evidence</h3>
         {visible.evidence?.length ? <div className={s.evidenceList}>{visible.evidence.map(frame => <div className={s.heading} key={frame.priority}>
-          <p><Chip tone={frame.priority === 'CRITICAL' ? 'danger' : 'warning'}>{frame.priority}</Chip> · {date(frame.capturedAt)}</p>
+          <p><Chip tone={frame.priority === 'CRITICAL' ? 'danger' : 'warning'}>{displayStatus(frame.priority)}</Chip> · {date(frame.capturedAt)}</p>
           <Button variant="secondary" onClick={() => setEvidenceOf(frame)}>View evidence</Button>
         </div>)}</div> : <p className={s.empty}>No captured evidence available.</p>}
       </Card>
-      <Card><h3>Linked tasks · {event.taskCount}</h3>{visible.tasks.length === 0 ? <p className={s.empty}>No linked tasks.</p> : <div className={s.tableWrap}><table className={s.table}><thead><tr><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Assignee</th><th scope="col">Created</th></tr></thead><tbody>{visible.tasks.map(task => <tr key={task.taskId}><th scope="row">{<Link to={`/${workspace}/tasks/${encodeURIComponent(task.taskId)}`} state={workspace === 'manager' ? { managerTaskReturn: location.pathname + location.search } : returnTo ? { recommendationReturn: returnTo } : undefined}>{task.title}</Link>}</th><td>{task.status}</td><td>{task.assigneeName || 'Unassigned'}</td><td>{date(task.createdAt)}</td></tr>)}</tbody></table></div>}{visible.hasMoreTasks && <p className={s.note}>Showing the 100 most recent linked tasks.</p>}</Card>
+      <Card><h3>Linked tasks · {event.taskCount}</h3>{visible.tasks.length === 0 ? <p className={s.empty}>No linked tasks.</p> : <div className={s.tableWrap}><table className={s.table}><thead><tr><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Assignee</th><th scope="col">Created</th></tr></thead><tbody>{visible.tasks.map(task => <tr key={task.taskId}><th scope="row">{<Link to={`/${workspace}/tasks/${encodeURIComponent(task.taskId)}`} state={workspace === 'manager' ? { managerTaskReturn: location.pathname + location.search } : returnTo ? { recommendationReturn: returnTo } : undefined}>{task.title}</Link>}</th><td>{displayStatus(task.status)}</td><td>{task.assigneeName || 'Unassigned'}</td><td>{date(task.createdAt)}</td></tr>)}</tbody></table></div>}{visible.hasMoreTasks && <p className={s.note}>Showing the 100 most recent linked tasks.</p>}</Card>
     </>}
     {visible && event && evidenceOf && <EventEvidenceDialog key={`${eventId}-${evidenceOf.priority}`} event={event} frame={evidenceOf} onClose={() => setEvidenceOf(undefined)} />}
   </div></Layout>;
@@ -136,7 +137,7 @@ function EventEvidenceDialog({ event, frame, onClose }: { event: OperationalEven
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [event.eventId, frame.priority, attempt]);
   return <Dialog title="Detection evidence" busy={false} onClose={onClose}>
-    <p className={s.note}>{event.cameraName} · {event.zoneName} · {frame.priority} · {date(frame.capturedAt)}</p>
+    <p className={s.note}>{event.cameraName} · {event.zoneName} · {displayStatus(frame.priority)} · {date(frame.capturedAt)}</p>
     {url && !failed ? <img className={s.evidenceFrame} src={url} alt={`${event.eventTypeName} detection frame`} onError={() => setFailed(true)} />
       : <p className={failed ? s.error : s.note} role={failed ? 'alert' : 'status'}>{failed ? 'Evidence unavailable. Try again.' : 'Loading evidence…'}</p>}
     <div className={s.heading}>{failed && <Button variant="secondary" onClick={() => { setUrl(''); setFailed(false); setAttempt(value => value + 1); }}>Retry evidence</Button>}<Button variant="secondary" onClick={onClose}>Close</Button></div>

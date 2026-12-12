@@ -250,7 +250,7 @@ describe('StoreLayout', () => {
   it('blocks floor creation when the default seed is missing or placement has unsaved changes', async () => {
     vi.mocked(listSupermarkets).mockResolvedValueOnce([]);
     const view = renderPage();
-    await screen.findByText(/default store seed is missing/i);
+    await screen.findByText(/No default store is configured/i);
     expect(screen.getByRole('button', { name: 'Create floor' })).toBeDisabled(); view.unmount();
     renderPage();
     fireEvent.keyDown(await screen.findByRole('button', { name: /place cam-01/i }), { key: 'ArrowRight' });
@@ -317,7 +317,7 @@ describe('StoreLayout', () => {
     await user.click(screen.getByRole('button', { name: 'Configure coverage' }));
 
     expect(await screen.findByRole('heading', { name: 'Camera coverage' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'Frozen aisle (FROZEN)' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Frozen aisle' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Ground floor.*Floor 1/ }));
     expect(await screen.findByRole('img', { name: /uploaded floor plan/i })).toHaveAttribute('src', 'blob:floor-map');
     expect(screen.queryByRole('heading', { name: 'Camera coverage' })).not.toBeInTheDocument();
@@ -355,7 +355,7 @@ describe('StoreLayout', () => {
       await user.click(screen.getByRole('button', { name: 'Configure coverage' }));
       await screen.findByRole('img', { name: 'Camera preview for CAM-01' });
       await user.selectOptions(screen.getByLabelText('Target zone'), zone.zoneId);
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Add another ROI to this zone' })).toBeEnabled());
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Add ROI' })).toBeEnabled());
       return user;
     };
 
@@ -627,7 +627,7 @@ describe('StoreLayout', () => {
 
     const usage = within(screen.getByRole('region', { name: 'Zone usage' }));
     expect(await usage.findByText('Crowd Density · Inactive')).toBeInTheDocument();
-    expect(usage.getByText('DRAFT')).toBeInTheDocument();
+    expect(usage.getByText('Draft')).toBeInTheDocument();
     expect(usage.getByText('Recent staff: Floor Staff A')).toBeInTheDocument();
     expect(usage.getByRole('link', { name: /view ai configuration/i })).toHaveAttribute('href', '/admin/ai-config?zoneId=zone-density');
 

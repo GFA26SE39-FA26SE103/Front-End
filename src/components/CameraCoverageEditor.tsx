@@ -145,7 +145,7 @@ function ZoneCoverageEditor({ camera, zones, onDirtyChange, onBusyChange }: Omit
         if (mapping) { edit(mapping); return; }
         const zoneId = e.target.value;
         discardThen(() => { setTarget(zoneId); setActive(''); setSelectedId(''); setDraft(emptyDraft()); setDirty(false); setError(''); setMessage(''); });
-      }}><option value="">Select a zone</option>{zones.map(z => <option key={z.zoneId} value={z.zoneId}>{z.name} ({z.code})</option>)}</select></label>
+      }}><option value="">Select a zone</option>{zones.map(z => <option key={z.zoneId} value={z.zoneId}>{z.name}</option>)}</select></label>
       {readOnly && <div className={s.monitoringLock} role="status">
         {monitoringStatus === 'active' ? <>Monitoring is active. Deactivate it before editing ROIs.{' '}
           <a href={`/admin/ai-config?zoneId=${encodeURIComponent(target)}`} onClick={openLink}>Open Monitoring rules</a></>
@@ -155,12 +155,11 @@ function ZoneCoverageEditor({ camera, zones, onDirtyChange, onBusyChange }: Omit
       <Button variant="secondary" disabled={!target || busy || loading || readOnly} onClick={() => {
         if (readOnly) return;
         discardThen(() => { setActive(target); setSelectedId(''); setDraft(emptyDraft()); setEditSession(n => n + 1); setDirty(false); setError(''); setMessage(''); });
-      }}>Add another ROI to this zone</Button>
+      }}>Add ROI</Button>
       <Button disabled={!target || !draft.complete || !dirty || busy || readOnly} onClick={() => void save()}>{busy ? 'Saving…' : 'Save ROI to zone'}</Button>
-      {!readOnly && <p className={s.hint}>{!target ? 'Select the zone you want this camera to monitor.'
-        : !draft.complete ? 'Place points on the camera image and select Finish shape to unlock Save.'
-          : dirty ? 'The shape is ready. Save it to link this area to the selected zone.'
-            : 'The saved ROI is shown on the camera image.'}</p>}
+      {!readOnly && (!target || draft.complete) && <p className={s.hint}>{!target ? 'Select the zone you want this camera to monitor.'
+        : dirty ? 'The shape is ready. Save it to link this area to the selected zone.'
+          : 'The saved ROI is shown on the camera image.'}</p>}
       <div className={s.mappingHeader}><strong>Mapped zones</strong><Chip tone="neutral">{mappings.length}</Chip></div>
       {loading ? <p className={s.muted}>Loading mappings…</p> : mappings.length === 0 ? <p className={s.muted}>No zones are mapped to this camera yet.</p>
         : <ul className={s.mappingList}>{mappings.map(mapping => {

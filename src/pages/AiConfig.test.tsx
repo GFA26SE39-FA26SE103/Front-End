@@ -124,7 +124,7 @@ describe('API-backed monitoring configuration', () => {
     expect(screen.queryByRole('complementary', { name: 'Response policy' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Review & activate' }));
     const review = await screen.findByRole('region', { name: 'Review & activate' });
-    expect(await within(review).findByText(/Create TT-01/)).toBeInTheDocument();
+    expect(await within(review).findByText(/Create task/)).toBeInTheDocument();
   });
 
   it('offers Congestion when the catalogue only supports people count', async () => {
@@ -196,7 +196,7 @@ describe('API-backed monitoring configuration', () => {
     const lower = await screen.findByRole('region', { name: 'Floor 1: Real floor' });
     expect(within(lower).getByText('Queue monitoring')).toBeInTheDocument();
     expect(within(lower).getByText('Long Queue')).toBeInTheDocument();
-    expect(within(lower).getByText('ACTIVE')).toBeInTheDocument();
+    expect(within(lower).getByText('Active')).toBeInTheDocument();
     const upper = screen.getByRole('region', { name: 'Floor 2: Upper floor' });
     expect(within(upper).getByText('Not configured')).toBeInTheDocument();
     expect(screen.queryByLabelText('Configuration name')).not.toBeInTheDocument();
@@ -245,7 +245,7 @@ describe('API-backed monitoring configuration', () => {
     expect(screen.getByLabelText('Overcrowding / Congestion enabled')).toBeEnabled();
     fireEvent.click(screen.getByLabelText('Overcrowding / Congestion enabled'));
     expect(screen.getByLabelText('Overcrowding / Congestion enabled')).toBeDisabled();
-    expect(screen.getByText('Legacy density trigger')).toBeInTheDocument();
+    expect(screen.getByText('Density-based trigger')).toBeInTheDocument();
     expect(screen.queryByLabelText('New people-count warning')).not.toBeInTheDocument();
     expect(writes).toHaveLength(0);
   });
@@ -370,7 +370,7 @@ describe('API-backed monitoring configuration', () => {
     await waitFor(() => expect(writes.some(r => r.path.endsWith('/activate'))).toBe(true));
     expect(writes.find(r => r.path.endsWith('/activate'))?.body).toEqual({ expectedUpdatedAt: '2026-10-03T01:00:00Z' });
     fireEvent.click(screen.getByRole('button', { name: '‹ All zones' }));
-    expect(await screen.findByText('ACTIVE')).toBeInTheDocument();
+    expect(await screen.findByText('Active')).toBeInTheDocument();
   });
 
   it('preserves draft input and never claims a failed save succeeded', async () => {

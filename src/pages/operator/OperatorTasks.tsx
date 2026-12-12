@@ -1,3 +1,4 @@
+import { displayStatus } from '../../displayStatus';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { recommendationReturnPath } from './recommendationNavigation';
@@ -22,11 +23,11 @@ function TaskStatusBadges({ task }: { task: OperationalTask }) {
     return <Chip tone="primary">Awaiting auto verification</Chip>;
   }
   return <>
-    <Chip tone={task.status === 'VERIFIED' ? 'success' : task.status === 'IN_PROGRESS' ? 'primary' : task.status === 'SUBMITTED' ? 'purple' : 'neutral'}>{labels[task.status] ?? task.status}</Chip>
+    <Chip tone={task.status === 'VERIFIED' ? 'success' : task.status === 'IN_PROGRESS' ? 'primary' : task.status === 'SUBMITTED' ? 'purple' : 'neutral'}>{labels[task.status] ?? displayStatus(task.status)}</Chip>
     {task.verificationMode && <Chip tone={task.verificationMode === 'AUTO' ? 'primary' : 'purple'}>{task.verificationMode} verification</Chip>}
   </>;
 }
-function Priority({ value }: { value: string }) { return <Chip tone={value === 'CRITICAL' ? 'danger' : value === 'HIGH' || value === 'WARNING' ? 'warning' : 'neutral'}>{value}</Chip>; }
+function Priority({ value }: { value: string }) { return <Chip tone={value === 'CRITICAL' ? 'danger' : value === 'HIGH' || value === 'WARNING' ? 'warning' : 'neutral'}>{displayStatus(value)}</Chip>; }
 const endReason: Record<string, string> = {
   REJECTED_TWICE: 'Re-dispatched after 2 rejections',
   REJECTED_AFTER_REASSIGNMENT: 'Replacement rejected · Operator must assign',
@@ -204,7 +205,7 @@ function TaskDetail({ taskId }: { taskId: string }) {
         <div className={s.detail}><div className={s.stack}>
           <Card><CardHeader title="Work instructions" /><p className={s.instructions}>{task.instructions || 'No additional instructions.'}</p><dl className={s.kv}>
             <dt>Origin</dt><dd>{source(task.origin)}</dd><dt>Source</dt><dd>{task.sourceCode}</dd><dt>Zone</dt><dd>{task.zoneName}</dd><dt>Camera</dt><dd>{task.cameraCode ?? '—'}</dd>
-            {task.raisedFrom && <><dt>Priority changed</dt><dd>{task.raisedFrom} → {task.priority}</dd></>}
+            {task.raisedFrom && <><dt>Priority changed</dt><dd>{displayStatus(task.raisedFrom)} → {displayStatus(task.priority)}</dd></>}
           </dl></Card>
           <Card><CardHeader title="Progress" /><ol className={s.timeline}>
             <li>Created · {date(task.createdAt)}</li><li>Assigned · {date(task.assignedAt)}</li><li>Accepted · {date(task.acceptedAt)}</li>
@@ -239,7 +240,7 @@ function TaskOffers({ taskId, onLoaded }: { taskId: string; onLoaded?: (ringOffe
     {!offers && !error && <p className={s.message} role="status">Loading offers…</p>}
     {offers?.length === 0 && <p className={s.message}>No Staff offers were sent for this Task.</p>}
     {!!offers?.length && <ol className={s.offerList}>{offers.map(offer => <li key={offer.offerId} className={s.offer}>
-      <div className={s.offerTitle}><strong>{offer.staffName ?? offer.staffUserId}</strong><Chip tone={offerTone(offer)}>{offer.status}</Chip></div>
+      <div className={s.offerTitle}><strong>{offer.staffName ?? offer.staffUserId}</strong><Chip tone={offerTone(offer)}>{displayStatus(offer.status)}</Chip></div>
       <p className={s.muted}>Wave {offer.waveNumber} · {offer.dispatchScope.replaceAll('_', ' ').toLowerCase()}</p>
       <dl className={s.offerFacts}><dt>Offered</dt><dd>{date(offer.createdAt)}</dd><dt>{offer.respondedAt ? 'Responded' : 'Expires'}</dt><dd>{date(offer.respondedAt ?? offer.expiresAt)}</dd></dl>
       {offer.closedReason && <p className={s.muted}>{offer.closedReason}</p>}

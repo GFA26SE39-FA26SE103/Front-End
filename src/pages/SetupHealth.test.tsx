@@ -44,7 +44,7 @@ describe('MF-01 setup dashboard', () => {
   it('loads a read-only setup summary without duplicating runtime camera health', async () => {
     show(); await screen.findByText('Checkout queue');
     expect(within(screen.getByRole('region', { name: 'Monitoring rules active' })).getByText('1 / 2')).toBeInTheDocument();
-    expect(within(screen.getByRole('table', { name: 'Zone monitoring configurations' })).getByText('ACTIVE')).toBeInTheDocument();
+    expect(within(screen.getByRole('table', { name: 'Zone monitoring configurations' })).getByText('Active')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View configuration' })).toHaveAttribute('href', '/admin/ai-config?zoneId=zone-1');
     expect(screen.getAllByRole('link', { name: 'Configure zone layout' })[0]).toHaveAttribute('href', '/admin/store-layout?floorId=floor-1&zoneId=zone-1');
     expect(screen.queryByRole('table', { name: 'Camera connectivity' })).not.toBeInTheDocument();
@@ -83,7 +83,7 @@ describe('MF-01 setup dashboard', () => {
     data.hasDefaultStore = false; data.floors = []; data.cameras = []; data.healthEvents = [];
     Object.keys(data.totals).forEach(key => { data.totals[key as keyof typeof data.totals] = 0; });
     data.steps.forEach(step => { step.completed = 0; step.total = 0; });
-    show(); await screen.findByText(/default store seed is missing/i);
+    show(); await screen.findByText(/No default store is configured/i);
     expect(screen.getByText(/No floors yet/)).toBeInTheDocument();
     expect(screen.queryByText('MONITORING ACTIVE')).not.toBeInTheDocument(); expect(calls.every(c => c.method === 'GET')).toBe(true);
   });

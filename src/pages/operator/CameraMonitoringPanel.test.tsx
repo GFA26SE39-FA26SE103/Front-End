@@ -43,13 +43,13 @@ describe('live monitoring and incidents', () => {
 
   it('does not imply the source is released while deactivation is pending', () => {
     render(<CameraMonitoringPanel state={{ ...state, runtime: { ...state.runtime!, state: 'STOPPING', reason: 'MONITORING_STOP_PENDING', zones: [] } }} />);
-    expect(screen.getByText(/Wait for STOPPED before reactivating/)).toBeInTheDocument();
+    expect(screen.getByText(/Wait until it stops before restarting playback/)).toBeInTheDocument();
   });
   it('shows each rule as one line with its reading and level, plus the queue dwell reason', () => {
     render(<CameraMonitoringPanel state={state} />);
     expect(screen.getByLabelText('Queue length 0 people, level Below thresholds')).toBeInTheDocument();
     expect(screen.queryByText(/People in ROI/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Waiting for 5s continuous dwell/)).toBeInTheDocument();
+    expect(screen.getByText(/Waiting for someone to stay in the queue area for 5 seconds/)).toBeInTheDocument();
     expect(screen.getByText('Warning').closest('p')).toHaveTextContent('Warning · 1 ≤ x < 2');
     expect(screen.getByText('Critical').closest('p')).toHaveTextContent('Critical · x ≥ 2');
     expect(screen.getByText('Leave Warning when x < 1')).toBeInTheDocument();
@@ -135,10 +135,10 @@ describe('live monitoring and incidents', () => {
     expect(screen.getByText(/AI created · not dispatched/)).toBeInTheDocument();
     expect(screen.getAllByText(/DEMO/).length).toBeGreaterThan(0);
     expect(screen.getByText(/Previous camera/)).toBeInTheDocument();
-    expect(screen.getByText('SLA HIGH')).toBeInTheDocument();
+    expect(screen.getByText('SLA High')).toBeInTheDocument();
     expect(screen.queryByText(/Policy snapshot/)).not.toBeInTheDocument();
     expect(screen.getByText((_, element) => element?.tagName === 'P' && element.textContent === 'Respond by 5 Nov 2026, 17:30 · Resolve by 5 Nov 2026, 18:00')).toBeInTheDocument();
-    expect(screen.queryByText('CRITICAL')).not.toBeInTheDocument();
+    expect(within(screen.getByText('Crowd incident').closest('article')!).queryByText(/^critical$/i)).not.toBeInTheDocument();
   });
   it('shows an explicit unavailable state instead of inventing SLA data', () => {
     render(<CameraMonitoringPanel state={{ ...state, feed: { ...state.feed!, items: [{ incidentId: 'i', zoneId: 'z', zoneName: 'Frozen', incidentCode: 'LONG_QUEUE', incidentName: 'Long queue', triggerCameraId: null, triggerCameraName: null, status: 'OPEN', title: 'Queue incident', createdAt: '2026-11-05T10:00:00Z', updatedAt: '2026-11-05T10:01:00Z', closedAt: null, slaPolicyId: null, slaPriorityCode: null, slaPolicyVersion: null, responseDeadlineAt: null, resolutionDeadlineAt: null, mitigatedAt: null, metricValue: 4, measurementMode: 'QUEUE_LENGTH', thresholdUnit: 'PEOPLE', videoSourceType: 'LIVE', isDemo: false }] } }} />);
@@ -150,14 +150,16 @@ describe('live monitoring and incidents', () => {
     const legacy = { ...state, runtime: { ...state.runtime!, zones: [{ ...state.runtime!.zones[0], rules: [{ ...state.runtime!.zones[0].rules[0], incidentId: 'incident-1', incidentSeverity: 'CRITICAL' }] }] } } as unknown as CameraMonitoringState;
     render(<CameraMonitoringPanel state={legacy} />);
     expect(screen.getByText('Open incident')).toBeInTheDocument();
-    expect(screen.queryByText('CRITICAL')).not.toBeInTheDocument();
+    // Rule details always include the Critical threshold, independent of the live level.
+    expect(screen.getByLabelText(/level Below thresholds/)).toBeInTheDocument();
+    expect(screen.queryAllByText(/^critical$/i).filter(label => !label.closest('details'))).toHaveLength(0);
   });
   it('distinguishes Draft and completed, cooldown and sustain pending', () => {
     render(<CameraMonitoringPanel state={{ ...state, runtime: { ...state.runtime!, state: 'COMPLETED', zones: [{ ...state.runtime!.zones[0], configurationStatus: 'DRAFT', peopleCount: null, queueCount: null, rules: [{ ...state.runtime!.zones[0].rules[0], reason: 'SUSTAIN_PENDING', metricValue: null, cooldownRemainingSec: 20, warningProgressMs: 500 }] }] } }} />);
     expect(screen.queryByText(/Deactivate → Activate|COMPLETED/)).not.toBeInTheDocument();
-    expect(screen.getByText('DRAFT')).toBeInTheDocument();
+    expect(screen.getByText('Draft')).toBeInTheDocument();
     expect(screen.getByText(/20s cooldown remaining/)).toBeInTheDocument();
-    expect(screen.getByText(/Waiting for sustain/)).toBeInTheDocument();
+    expect(screen.getByText(/Waiting for the reading to stay above the threshold/)).toBeInTheDocument();
   });
   it('requires a reason before the operator dismisses an open incident', async () => {
     vi.mocked(dismissIncident).mockResolvedValue({ incidentId: 'i', status: 'DISMISSED', reason: 'False alarm', closedAt: '2026-11-09T00:00:00Z', updatedAt: '2026-11-09T00:00:00Z' });

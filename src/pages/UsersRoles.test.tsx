@@ -177,7 +177,7 @@ describe('Users & Roles account integration', () => {
     await screen.findByRole('button', { name: 'Edit new@example.test' });
     await user.click(screen.getByRole('button', { name: 'Edit new@example.test' }));
     await user.click(screen.getByRole('button', { name: 'Disable account' }));
-    await screen.findByText('Account disabled. Its existing tokens are rejected by the backend.');
+    await screen.findByText('Account disabled. Existing sessions can no longer access the system.');
     await user.click(screen.getByRole('button', { name: 'Edit new@example.test' }));
     await screen.findByRole('button', { name: 'Enable account' });
     await user.click(screen.getByRole('button', { name: 'Enable account' }));

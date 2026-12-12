@@ -1,3 +1,4 @@
+import { displayStatus } from '../displayStatus';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
@@ -53,7 +54,7 @@ function Layout({ workspace, detail, children, updatedAt }: { workspace: Recomme
 
 function Status({ status }: { status: RecommendationStatus }) {
   return <Chip tone={status === 'ACCEPTED' ? 'success' : status === 'AVAILABLE' ? 'primary' : status === 'DEFERRED' ? 'warning' : 'neutral'}>
-    {statusLabels[status] ?? status}
+    {statusLabels[status] ?? displayStatus(status)}
   </Chip>;
 }
 
@@ -295,7 +296,7 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
         <dl className={s.facts}>
           <div><dt>Observation</dt><dd>{value.evidence.signal.metric.toLocaleString()} {value.evidence.signal.unit}</dd></div>
           <div><dt>Observed · Vietnam time</dt><dd>{date(value.evidence.observedAt)}</dd></div>
-          <div><dt>Alert level</dt><dd>{value.evidence.signal.alertLevel}</dd></div>
+          <div><dt>Alert level</dt><dd>{displayStatus(value.evidence.signal.alertLevel)}</dd></div>
           <div><dt>SLA priority</dt><dd>{value.evidence.signal.slaPriority ?? 'Unavailable'}</dd></div>
           <div><dt>Warning threshold</dt><dd>{value.evidence.signal.warningThreshold}</dd></div>
           <div><dt>Critical threshold</dt><dd>{value.evidence.signal.criticalThreshold}</dd></div>
@@ -346,14 +347,14 @@ function CurrentEvent({ eventId }: { eventId: string }) {
     {value && <>
       <p>{value.event.eventTypeName} · {value.event.zoneName} · {value.event.sourceCode}</p>
       <dl className={s.facts}>
-        <div><dt>Event status</dt><dd>{value.event.status}</dd></div>
-        <div><dt>Alert level</dt><dd>{value.event.priority}</dd></div>
+        <div><dt>Event status</dt><dd>{displayStatus(value.event.status)}</dd></div>
+        <div><dt>Alert level</dt><dd>{displayStatus(value.event.priority)}</dd></div>
         <div><dt>Latest recorded metric</dt><dd>{value.event.metricValue.toLocaleString()} ({value.event.measurementType})</dd></div>
         <div><dt>Last observed · Vietnam time</dt><dd>{date(value.event.lastObservedAt)}</dd></div>
       </dl>
       <h3 className={s.linkedTasks}>Linked tasks</h3>
       {value.tasks.length === 0 ? <p className={s.muted}>No tasks are linked to this event.</p> : <ul className={s.taskList}>
-        {value.tasks.map(task => <li key={task.taskId}><Link to={`/operator/tasks/${encodeURIComponent(task.taskId)}`} state={returnState}>{task.title}</Link> · {task.status}</li>)}
+        {value.tasks.map(task => <li key={task.taskId}><Link to={`/operator/tasks/${encodeURIComponent(task.taskId)}`} state={returnState}>{task.title}</Link> · {displayStatus(task.status)}</li>)}
       </ul>}
     </>}
     <Link className={s.sourceLink} to={`/operator/events/${encodeURIComponent(eventId)}`} state={returnState}>Open operational event</Link>

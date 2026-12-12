@@ -72,7 +72,7 @@ export function TaskTypeList({ tabs }: { tabs: ReactNode }) {
           const active = row.status === 'ACTIVE';
           const label = active ? 'Deactivate' : 'Activate';
           return <tr key={row.taskTypeId}>
-            <td><button className={s.name} type="button" onClick={() => open(row)}>{row.name}<small className={s.muted}>{row.code}</small></button></td>
+            <td><button className={s.name} type="button" onClick={() => open(row)}>{row.name}</button></td>
             <td>{row.requiredSpecialtyId === null ? 'Any specialty' : names.get(row.requiredSpecialtyId) ?? 'Unavailable'}</td>
             <td><Link className={s.policyLink} to="/admin/sla-policies?scope=task">Task SLA</Link></td>
             <td className={s.status}><Badge tone={active ? 'success' : 'neutral'}>{active ? 'Active' : 'Inactive'}</Badge></td>
@@ -92,7 +92,7 @@ export function TaskTypeList({ tabs }: { tabs: ReactNode }) {
           <label>Description<textarea maxLength={1000} disabled={busy} value={draft.description ?? ''} onChange={e => change({ description: e.target.value })} /></label>
           <label>Specialty<select disabled={busy} value={draft.requiredSpecialtyId ?? ''} onChange={e => change({ requiredSpecialtyId: e.target.value || null })}>
             <option value="">Any specialty</option>
-            {specialties.map(item => <option key={item.specialtyId} value={item.specialtyId}>{item.name} ({item.code})</option>)}
+            {specialties.map(item => <option key={item.specialtyId} value={item.specialtyId}>{item.name}</option>)}
           </select></label>
           {!editor.id && <p className={s.help}>Configure an active SLA after creation to make this type available for manual tasks. Operators verify completion.</p>}
         </>}

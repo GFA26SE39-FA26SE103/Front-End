@@ -406,7 +406,7 @@ export default function StoreLayout() {
         </div>
         {floorChangesBlocked && <p className={s.meta}>Finish the current camera or zone edits before changing floors.</p>}
         {loading ? <p className={s.state}>Loading floors…</p> : floors.length === 0 ? (
-          <Callout tone="warning" icon="alert-warning">{stores[0] ? 'No floors yet. Create the first floor, then upload its floor plan.' : 'The default store seed is missing. Ask the backend team to restore it before creating floors.'}</Callout>
+          <Callout tone="warning" icon="alert-warning">{stores[0] ? 'No floors yet. Create the first floor, then upload its floor plan.' : 'No default store is configured. Contact support before adding floors.'}</Callout>
         ) : (
           <div className={s.floorList} aria-label="Floors">
             {floors.map((floor) => (

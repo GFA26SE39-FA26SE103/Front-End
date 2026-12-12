@@ -1,3 +1,4 @@
+import { displayStatus } from '../displayStatus';
 import { useEffect, useState } from 'react';
 import { getZoneUsage, type ZoneUsage } from '../api/floors';
 import s from './ZoneEditorOverlay.module.css';
@@ -28,7 +29,7 @@ export function ZoneUsageSummary({ zoneId }: { zoneId: string }) {
         <>
           {monitoring && (
             <div className={s.monitoringUsage}>
-              <p><strong>{monitoring.name}</strong> <span className={s.usageStatus}>{monitoring.status}</span></p>
+              <p><strong>{monitoring.name}</strong> <span className={s.usageStatus}>{displayStatus(monitoring.status)}</span></p>
               {monitoring.rules.length > 0 && <ul>
                 {monitoring.rules.map(rule => <li key={rule.ruleId}>{rule.name} · {monitoring.status !== 'ACTIVE' ? 'Inactive' : rule.enabled ? 'Enabled' : 'Disabled'}</li>)}
               </ul>}

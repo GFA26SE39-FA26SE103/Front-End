@@ -380,7 +380,7 @@ describe('Cameras registration', () => {
     await user.click(screen.getByRole('button', { name: 'More actions ⋯' }));
     await user.click(screen.getByRole('menuitem', { name: 'Deactivate camera' }));
     const confirmation = screen.getByRole('dialog');
-    expect(confirmation).toHaveTextContent('health will become UNKNOWN');
+    expect(confirmation).toHaveTextContent('stop health checks');
     await user.click(within(confirmation).getByRole('button', { name: 'Deactivate camera' }));
 
     await screen.findByText('Reactivate this camera to edit or preview it.');
@@ -461,7 +461,7 @@ describe('Cameras registration', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Could not connect to camera');
-    expect(alert).toHaveTextContent('AUTHENTICATION_FAILED');
+    expect(alert).not.toHaveTextContent('AUTHENTICATION_FAILED');
     expect(within(alert).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(within(alert).getByRole('button', { name: 'Edit connection' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Stop preview' })).not.toBeInTheDocument();
@@ -490,7 +490,7 @@ describe('Cameras registration', () => {
 
     await user.click(screen.getByRole('button', { name: 'Start preview' }));
 
-    await waitFor(() => expect(screen.getByText('STREAM_UNAVAILABLE')).toBeInTheDocument(), { timeout: 4_000 });
+    await waitFor(() => expect(screen.getByText('Preview could not read the camera source')).toBeInTheDocument(), { timeout: 4_000 });
     expect(screen.getByText('Preview unavailable')).toBeInTheDocument();
     expect(screen.queryByText('LIVE FEED')).not.toBeInTheDocument();
 
@@ -499,7 +499,7 @@ describe('Cameras registration', () => {
     await user.click(screen.getByRole('row', { name: /CAM-RUNTIME-FAIL/i }));
 
     expect(screen.getByText('Preview unavailable')).toBeInTheDocument();
-    expect(screen.getByText('STREAM_UNAVAILABLE')).toBeInTheDocument();
+    expect(screen.getByText('Preview could not read the camera source')).toBeInTheDocument();
     expect(screen.queryByText('Configured')).not.toBeInTheDocument();
   });
 
@@ -589,7 +589,7 @@ describe('Cameras registration', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Re-test source' }));
 
     expect(await screen.findByText('Source test failed')).toBeInTheDocument();
-    expect(screen.getByText('TIMEOUT')).toBeInTheDocument();
+    expect(screen.getByText('The camera did not respond in time.')).toBeInTheDocument();
     expect(calls).toContain(`POST /api/cameras/${cameraId}/connection/test`);
     expect(calls).not.toContain(`GET /api/cameras/${cameraId}/preview`);
   });

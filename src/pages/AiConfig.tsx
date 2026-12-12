@@ -1,3 +1,4 @@
+import { displayStatus } from '../displayStatus';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AdminLayout } from '../components/AdminLayout';
@@ -119,13 +120,13 @@ function responseLabel(summary: PolicySummary, level: PolicyPriority) {
   if (policy.issues.some(issue => issue !== 'CONFIGURATION_NOT_ACTIVE' && issue !== 'RULE_DISABLED')) return 'Needs attention';
   return level === 'WARNING'
     ? (policy.action.targetRoleCode === 'MANAGER' ? 'Notify Managers' : 'Notify Operators')
-    : `Create ${policy.action.taskTypeCode ?? 'Task'}`;
+    : policy.action.title ? `Create task: ${policy.action.title}` : 'Create task';
 }
 
 function RuleResponses({ summary }: { summary: PolicySummary }) {
   return <div className={s.ruleResponses}>
-    <span><strong>WARNING</strong> · {responseLabel(summary, 'WARNING')}</span>
-    <span><strong>CRITICAL</strong> · {responseLabel(summary, 'CRITICAL')}</span>
+    <span><strong>Warning</strong> · {responseLabel(summary, 'WARNING')}</span>
+    <span><strong>Critical</strong> · {responseLabel(summary, 'CRITICAL')}</span>
   </div>;
 }
 export default function AiConfig() {
@@ -206,7 +207,7 @@ function Overview({ floors, summaries, types, missingZone, floorId, onFloorChang
         const summary = summaries[z.zoneId];
         const saved = summary && summary !== 'error' ? summary : null;
         return <button key={z.zoneId} type="button" className={s.zoneCard} aria-label={'View rules for ' + z.name} onClick={() => onOpen(z.zoneId)}>
-          <div className={s.head}><span className={s.zoneCode}><i style={{ background: z.colorHex ?? 'var(--color-primary)' }} />{z.code}</span><Chip tone={summary === 'error' ? 'danger' : statusTone(saved?.status)}>{summary === 'error' ? 'Load failed' : saved?.status ?? 'Not configured'}</Chip></div>
+          <div className={s.head}><span className={s.zoneCode}><i style={{ background: z.colorHex ?? 'var(--color-primary)' }} /></span><Chip tone={summary === 'error' ? 'danger' : statusTone(saved?.status)}>{summary === 'error' ? 'Load failed' : saved ? displayStatus(saved.status) : 'Not configured'}</Chip></div>
           <h3>{z.name}</h3><p className={s.configName}>{saved?.name ?? (summary === 'error' ? 'Configuration unavailable' : 'No monitoring configuration yet')}</p>
           {summary === 'error' ? <p className={s.error}>Could not load this configuration. Open its detail to retry.</p> : saved ? <><p className={s.help}>Confidence: {saved.confidenceThreshold} · {saved.rules.length} operational event {saved.rules.length === 1 ? 'rule' : 'rules'}</p><div className={s.ruleTags}>{saved.rules.map(r => <span key={r.eventTypeId}>{ruleName(r, types)}{!r.enabled ? ' · Disabled' : ''}</span>)}</div>{!saved.rules.length && <p className={s.help}>No operational event rules saved. Edit to add one.</p>}</> : null}
           <span className={s.cardLink}>View rules →</span>
@@ -443,7 +444,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
       <div className={s.head}>
         <div>
           <h2 ref={detailHeading} tabIndex={-1} className={s.title}>{showForm ? (config ? 'Edit configuration' : 'Create configuration') + ' · ' + zone.name : zone.name}</h2>
-          <p className={s.sub}>{floorName} · {zone.code} · Zone {zone.status}</p>
+          <p className={s.sub}>{floorName} · {displayStatus(zone.status)}</p>
         </div>
         {!loading && !loadFailed && <Chip tone={statusTone(config?.status)}>{config?.status ?? 'NOT CONFIGURED'}</Chip>}
       </div>
@@ -458,7 +459,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
           <dl className={s.facts}>
             <div><dt>Configuration name</dt><dd>{config.name}</dd></div>
             <div><dt>Detection confidence</dt><dd>{config.confidenceThreshold}</dd></div>
-            <div><dt>Status</dt><dd>{config.status}</dd></div>
+            <div><dt>Status</dt><dd>{displayStatus(config.status)}</dd></div>
             <div><dt>Last saved</dt><dd>{formatTime(config.updatedAt)}</dd></div>
           </dl>
           <div className={s.activation}>
@@ -477,7 +478,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
               <span role="cell">{band(r.criticalThreshold, r.criticalExitThreshold, unitName(r.thresholdUnit))}</span>
               <span role="cell">{r.sustainSec}s</span>
               <span role="cell">{r.cooldownSec}s</span>
-              <span role="cell"><Chip tone={needsPeopleCount(r) ? 'warning' : r.enabled && active ? 'success' : 'neutral'}>{needsPeopleCount(r) ? 'Legacy density trigger' : r.enabled ? active ? 'Enabled' : 'Enabled when active' : 'Disabled'}</Chip></span>
+              <span role="cell"><Chip tone={needsPeopleCount(r) ? 'warning' : r.enabled && active ? 'success' : 'neutral'}>{needsPeopleCount(r) ? 'Density-based trigger' : r.enabled ? active ? 'Enabled' : 'Enabled when active' : 'Disabled'}</Chip></span>
               <div role="cell">{r.ruleId && <>
                 <RuleResponses summary={policies[r.ruleId]} />
                 <button type="button" className={s.responsePolicyLink} disabled={busy} aria-expanded={policyRuleId === r.ruleId}
@@ -528,7 +529,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
           const parameters = mode === 'CHECKOUT_CAPACITY' ? checkoutParameters(r) : {};
           return <section key={r.eventTypeId} className={s.rule}>
             <div className={s.head}><h3>{label}</h3><Button variant="secondary" className={s.deleteButton} disabled={locked} onClick={() => setRuleToRemove(r)}>Remove {label}</Button></div>
-            {mode === 'CROWD_DENSITY' && <strong>Legacy density trigger</strong>}
+            {mode === 'CROWD_DENSITY' && <strong>Density-based trigger</strong>}
             {mode === 'CROWD_DENSITY' && <p className={s.missingBox}>Remove this rule and add Congestion using people count.</p>}
             {!supported && mode !== 'CROWD_DENSITY' && <p className={s.help}>This measurement mode is unavailable.</p>}
             {!supported && checkoutMode && zone.zoneType !== 'CHECKOUT' && <p className={s.help}>{label} only applies to checkout zones. Use Overcrowding / Congestion for other areas.</p>}
@@ -592,7 +593,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
 
     {review && !showForm && <section className={`${s.panel} ${s.review}`} id="configuration-review" aria-labelledby="configuration-review-title">
       <h2 className={s.title} id="configuration-review-title">Review & activate</h2>
-      <p>Zone: {review.zone.name} · Configuration: {review.configuration.name} · {review.configuration.status}</p>
+      <p>Zone: {review.zone.name} · Configuration: {review.configuration.name} · {displayStatus(review.configuration.status)}</p>
       <ul>{review.configuration.rules.map(r => <li key={r.eventTypeId}>{ruleName(r, types)}: {r.enabled ? 'Enabled' : 'Disabled'} · {modeLabel(ruleMode(r, types))} · warning {band(r.warningThreshold, r.warningExitThreshold, '')}, critical {band(r.criticalThreshold, r.criticalExitThreshold, unitName(r.thresholdUnit))} · sustain {r.sustainSec}s · cooldown {r.cooldownSec}s
         {r.enabled && r.ruleId && <RuleResponses summary={policies[r.ruleId]} />}
       </li>)}</ul>
@@ -607,7 +608,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
         <Button variant="secondary" disabled={!c.ready || busy} onClick={() => setPreviewCameraId(id => id === c.cameraId ? null : c.cameraId)}>{previewCameraId === c.cameraId ? 'Stop zone preview: ' : 'Preview zone: '}{c.code}</Button>
       </div>)}
       {previewCameraId && <div className={s.zonePreview}><AnnotatedPreview cameraId={previewCameraId} zoneId={zoneId} regions={previewRegions} enabled /></div>}
-      <ul>{review.issues.map((i, n) => <li key={n} className={s.error}><strong>{i.code}: </strong><span>{i.message}</span></li>)}</ul>
+      <ul>{review.issues.map((i, n) => <li key={n} className={s.error}>{i.message}</li>)}</ul>
       {review.warnings.map(w => <p key={w} className={s.help}>{w}</p>)}
       <Button disabled={busy || dirty || active || !review.canActivate || densityBlocked || needsThresholdUpdate} onClick={() => void changeActive(true)}>Activate configuration</Button>
     </section>}

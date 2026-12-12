@@ -1,3 +1,4 @@
+import { displayStatus } from '../displayStatus';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminLayout } from '../components/AdminLayout';
@@ -53,7 +54,7 @@ export default function SetupHealth() {
       {error && <div className={s.alert} role="alert">{error}{data && <p>Showing the last successful snapshot. Status may have changed.</p>}<Button variant="secondary" disabled={refreshing} onClick={() => setRefreshKey(k => k + 1)}>Retry loading setup</Button></div>}
       {!data && refreshing && <p role="status">Loading floors, zones and configurations…</p>}
       {data && <>
-        {!data.hasDefaultStore && <div className={s.alert} role="alert">The default store seed is missing. Ask the backend team to restore the default store before setting up floors.</div>}
+        {!data.hasDefaultStore && <div className={s.alert} role="alert">No default store is configured. Contact support before adding floors.</div>}
         <div className={s.stats}>
           <Stat label="Floor & zone structure" value={data.totals.floorCount + ' floors · ' + data.totals.zoneCount + ' zones'} />
           <Stat label="Monitoring rules active" value={data.totals.activeConfigurationCount + ' / ' + data.totals.zoneCount} />
@@ -82,7 +83,7 @@ export default function SetupHealth() {
               {zones.map(({ floor, zone }) => <tr key={zone.zoneId}>
                 <td><span className={s.muted}>Floor {floor.floorNumber} · {floor.name}</span><strong>{zone.name}</strong></td>
                 <td><strong>{zone.configuration?.name ?? 'Not configured'}</strong><span className={s.muted}>{zone.configuration ? zone.configuration.ruleCount + ' rules · ' + (zone.configuration.status === 'ACTIVE' ? zone.configuration.enabledRuleCount : 0) + ' active' : 'No saved monitoring rules'}</span></td>
-                <td><Chip tone={tone(zone.configuration?.status ?? '')}>{zone.configuration?.status ?? 'NOT CONFIGURED'}</Chip></td>
+                <td><Chip tone={tone(zone.configuration?.status ?? '')}>{displayStatus(zone.configuration?.status ?? 'Not configured')}</Chip></td>
                 <td><strong className={zone.setupReady ? s.ready : s.needs}>{zone.setupReady ? (zone.canActivate ? 'Ready for review' : 'Setup valid') : 'Needs setup'}</strong><Requirements zone={zone} /></td>
                 <td><div className={s.rowActions}><Link className={s.linkButton} to={aiLink(zone.zoneId)}>{zone.canActivate ? 'Review configuration' : zone.configuration ? 'View configuration' : 'Configure monitoring'}</Link><Link className={s.linkButton} to={layoutLink(floor.floorId, zone.zoneId)}>Configure zone layout</Link></div></td>
               </tr>)}

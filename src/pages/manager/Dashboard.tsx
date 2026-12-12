@@ -1,3 +1,4 @@
+import { displayStatus } from '../../displayStatus';
 import { Link } from 'react-router-dom';
 import { getManagerDashboard, type ManagerDashboard } from '../../api/dashboard';
 import { ManagerLayout } from '../../components/ManagerLayout';
@@ -44,7 +45,7 @@ function Snapshot({ data }: { data: ManagerDashboard }) {
           : <><div className={s.tableWrap}><table aria-label="Tasks needing attention"><thead><tr><th>Task</th><th>Staff</th><th>Status</th></tr></thead>
             <tbody>{data.attentionTasks.map(task => <tr key={task.taskId}>
               <td><Link to={`/manager/tasks/${encodeURIComponent(task.taskId)}`} state={{ managerTaskReturn: '/manager/dashboard' }}>{task.title}</Link><p className={s.muted}>{task.zoneName}</p></td>
-              <td>{task.assigneeName ?? 'Unassigned'}</td><td><span>{statuses[task.status] ?? task.status}</span>
+              <td>{task.assigneeName ?? 'Unassigned'}</td><td><span>{statuses[task.status] ?? displayStatus(task.status)}</span>
                 {(task.responseOverdue || task.resolutionOverdue) && <div className={s.badges}><Chip tone="danger">{task.responseOverdue && task.resolutionOverdue ? 'Response & resolution overdue' : task.responseOverdue ? 'Response overdue' : 'Resolution overdue'}</Chip></div>}</td>
             </tr>)}</tbody></table></div>
             <p className={s.footnote}>Showing {data.attentionTasks.length} of {count(summary.tasksNeedingAttention)}. Overdue first.</p></>}
@@ -55,7 +56,7 @@ function Snapshot({ data }: { data: ManagerDashboard }) {
         <p className={s.muted}>Latest reported health. {count(cameras.inactive)} inactive.</p>
         {!cameraList.length ? <p className={s.empty}>{data.cameras ? 'No cameras configured.' : cameras.active ? 'No camera issues reported.' : 'No active cameras configured.'}</p>
           : <ul className={s.cameraList}>{cameraList.map(camera => <li key={camera.cameraId}>
-            <div className={s.cameraHeading}><Link to={`/manager/floor-map?floor=${encodeURIComponent(camera.floorId)}&camera=${encodeURIComponent(camera.cameraId)}`}>{cameraName(camera)}</Link><Chip tone={camera.status === 'INACTIVE' ? 'neutral' : camera.healthStatus === 'ONLINE' ? 'success' : camera.healthStatus === 'OFFLINE' ? 'danger' : 'warning'}>{camera.status === 'INACTIVE' ? 'Inactive' : health[camera.healthStatus] ?? camera.healthStatus}</Chip></div>
+            <div className={s.cameraHeading}><Link to={`/manager/floor-map?floor=${encodeURIComponent(camera.floorId)}&camera=${encodeURIComponent(camera.cameraId)}`}>{cameraName(camera)}</Link><Chip tone={camera.status === 'INACTIVE' ? 'neutral' : camera.healthStatus === 'ONLINE' ? 'success' : camera.healthStatus === 'OFFLINE' ? 'danger' : 'warning'}>{camera.status === 'INACTIVE' ? 'Inactive' : health[camera.healthStatus] ?? displayStatus(camera.healthStatus)}</Chip></div>
             <p className={s.muted}>{camera.floorName}{cameraCode(camera) && ` · ${cameraCode(camera)}`}</p><p className={s.muted}>Last seen: {camera.lastSeenAt ? date(camera.lastSeenAt, data.timeZone) : 'Not available'}</p>
             {camera.isPlaced === false && <p className={s.muted}>Not placed on floor plan</p>}
           </li>)}</ul>}
@@ -67,7 +68,7 @@ function Snapshot({ data }: { data: ManagerDashboard }) {
         : <div className={s.tableWrap}><table aria-label="Recent open issues"><thead><tr><th>Issue</th><th>Zone</th><th>Type</th><th>Since</th></tr></thead>
           <tbody>{data.openIssues.map(issue => <tr key={`${issue.kind}-${issue.id}`}>
             <td><Link to={issue.kind === 'EVENT' ? `/manager/events/${encodeURIComponent(issue.id)}` : `/manager/incidents?incidentId=${encodeURIComponent(issue.id)}`}>{issue.title}</Link></td>
-            <td>{issue.zoneName}</td><td><div className={s.badges}><span>{issue.kind === 'EVENT' ? 'Event' : 'Incident'}</span>{issue.alertLevel && <Chip tone={issue.alertLevel === 'CRITICAL' ? 'danger' : 'warning'}>{issue.alertLevel}</Chip>}</div></td><td>{date(issue.since, data.timeZone)}</td>
+            <td>{issue.zoneName}</td><td><div className={s.badges}><span>{issue.kind === 'EVENT' ? 'Event' : 'Incident'}</span>{issue.alertLevel && <Chip tone={issue.alertLevel === 'CRITICAL' ? 'danger' : 'warning'}>{displayStatus(issue.alertLevel)}</Chip>}</div></td><td>{date(issue.since, data.timeZone)}</td>
           </tr>)}</tbody></table></div>}
       {!!data.openIssues.length && <p className={s.footnote}>Showing {data.openIssues.length} of {count(summary.activeEvents + summary.openIncidents)} open issues.</p>}
     </Card>

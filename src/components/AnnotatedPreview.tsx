@@ -294,7 +294,7 @@ function stateLabel(state: ViewState, errorCode: string | null): string {
   if (state === 'unauthorized') return 'Session expired';
   if (state === 'error') {
     if (errorCode === 'AI_RECORDED_VIDEO_INVALID') return 'AI could not open the uploaded recording.';
-    if (errorCode === 'AI_RECORDED_VIDEO_DOWNLOAD_FAILED') return 'AI could not download the recording from the backend.';
+    if (errorCode === 'AI_RECORDED_VIDEO_DOWNLOAD_FAILED') return 'Unable to load the recording. Please try again.';
     return 'AI preview stopped after a camera error';
   }
   if (state === 'unavailable') {

@@ -160,7 +160,7 @@ describe('SLA policy administration', () => {
     page();
     fireEvent.click(await screen.findByRole('button', { name: 'Long Queue' }));
     expect(screen.getByText('Create the policy first to configure who is notified at the warning milestone and at breach.')).toBeInTheDocument();
-    expect(within(screen.getByLabelText('Priority')).getAllByRole('option').map(option => option.textContent)).toEqual(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']);
+    expect(within(screen.getByLabelText('Priority')).getAllByRole('option').map(option => option.textContent)).toEqual(['Low', 'Medium', 'High', 'Critical']);
     fireEvent.change(screen.getByLabelText('Resolution target (seconds)'), { target: { value: '60' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create SLA policy' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Resolution target cannot be shorter');
@@ -223,7 +223,7 @@ describe('SLA policy administration', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Task types' }));
     expect(await screen.findByText('Eligible staff · Cleaner')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Clean Affected Area' }));
-    expect(screen.getByText(/Restart or redeploy the backend/)).toBeInTheDocument();
+    expect(screen.getByText(/Staff eligibility settings are currently unavailable/)).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Eligible staff' })).not.toBeInTheDocument();
   });
 

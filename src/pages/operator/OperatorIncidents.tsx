@@ -1,3 +1,4 @@
+import { displayStatus } from '../../displayStatus';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AI_DETECTION, dismissIncident, getIncidentEvidence, listIncidents, type IncidentRow, type IncidentState } from '../../api/incidents';
@@ -43,9 +44,9 @@ export default function OperatorIncidents() {
                 {row.detection.hasEvidence && <>{' '}<Button variant="secondary" onClick={() => setEvidenceOf(row)}>View evidence</Button></>}
               </p>}
               {row.tasks.length > 0 && <ul className={s.muted}>{row.tasks.map(task => <li key={task.taskId}><Link className={s.taskLink} to={`/operator/tasks/${encodeURIComponent(task.taskId)}`}>{task.title}</Link>
-                {' '}· {task.status.replaceAll('_', ' ').toLowerCase()}{task.isMandatory ? ' · mandatory' : ''}{task.isMitigation ? ' · mitigation' : ''}{task.assigneeName ? ` · ${task.assigneeName}` : ''}</li>)}</ul>}</td>
+                {' '}· {displayStatus(task.status)}{task.isMandatory ? ' · mandatory' : ''}{task.isMitigation ? ' · mitigation' : ''}{task.assigneeName ? ` · ${task.assigneeName}` : ''}</li>)}</ul>}</td>
             <td>{row.zoneName}</td>
-            <td><Chip tone={statusTone(row)}>{row.status}</Chip></td>
+            <td><Chip tone={statusTone(row)}>{displayStatus(row.status)}</Chip></td>
             <td>{row.mandatoryTasks === 0 ? '—' : `${row.verifiedMandatoryTasks}/${row.mandatoryTasks} verified`}</td>
             <td>{row.mitigatedAt ? <Chip tone="success">{date(row.mitigatedAt)}</Chip>
               : row.tasks.some(task => task.isMitigation) ? <span className={s.muted}>Not yet · after the mitigation task is verified</span>

@@ -303,7 +303,7 @@ export default function Cameras() {
           protocol: tested.protocol,
           lastChecked: tested.lastTestedAt,
           errorCode: tested.lastTestMessage ?? tested.lastTestResult ?? 'CONNECTION_TEST_FAILED',
-          message: 'The camera did not return a usable frame.',
+          message: tested.lastTestMessage === 'TIMEOUT' ? 'The camera did not respond in time.' : 'The camera did not return a usable frame.',
           actionableError: true,
         });
         return false;
@@ -486,7 +486,6 @@ export default function Cameras() {
           {previewFailure && (
             <div className={s.connectionError} role="alert">
               <strong>Preview could not read the camera source</strong>
-              <span>{previewFailure.errorCode}</span>
               <p>{previewFailure.message}</p>
               {previewFailure.actionableError && <div className={s.errorActions}>
                 <Button variant="secondary" onClick={() => void startPreview(camera)}>Retry</Button>
@@ -499,7 +498,6 @@ export default function Cameras() {
             && (connection.actionableError || connection.errorCode === 'SESSION_EXPIRED') && (
             <div className={s.connectionError} role="alert">
               <strong>Could not connect to camera</strong>
-              <span>{connection.errorCode ?? 'CONNECTION_TEST_FAILED'}</span>
               {connection.message && <p>{connection.message}</p>}
               {connection.actionableError && <div className={s.errorActions}>
                   <Button variant="secondary" onClick={() => void startPreview(camera)}>Retry</Button>
@@ -551,7 +549,7 @@ export default function Cameras() {
       )}
       {camera && editorOpen && <CameraEditor camera={camera.record} floorLabel={camera.floorLabel} onClose={() => setEditorOpen(false)} onSaved={saved} />}
       {camera && lifecycleConfirmOpen && <Dialog title="Deactivate camera?" busy={lifecycleBusy} onClose={() => { setLifecycleConfirmOpen(false); setLifecycleError(''); }}>
-        <p className={s.dialogText}>Deactivate <strong>{camera.code}</strong>? Its connection will be disabled and health will become UNKNOWN.</p>
+        <p className={s.dialogText}>Deactivate <strong>{camera.code}</strong>? This will disable its connection and stop health checks.</p>
         <p className={s.dialogText}>Camera metadata, source configuration, zone mappings, health events and incident history are retained. You can reactivate it later.</p>
         {lifecycleError && <p className={s.errorBanner} role="alert">{lifecycleError}</p>}
         <div className={s.dialogActions}><Button variant="secondary" data-autofocus disabled={lifecycleBusy} onClick={() => setLifecycleConfirmOpen(false)}>Cancel</Button><Button className={s.confirmDeactivate} disabled={lifecycleBusy} onClick={() => void changeLifecycle(camera, 'INACTIVE')}>{lifecycleBusy ? 'Deactivating…' : 'Deactivate camera'}</Button></div>

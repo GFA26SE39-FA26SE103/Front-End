@@ -1,3 +1,4 @@
+import { displayStatus } from '../../displayStatus';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/client';
@@ -173,7 +174,7 @@ export default function SlaPolicies() {
             <div className={s.filters}>
               <SearchBox value={query} onChange={value => { setQuery(value.slice(0,160)); setChosenPage(1); }} placeholder="Search type" width={210} height={36} />
               <Select value={priority} onChange={value => { setPriority(value); setChosenPage(1); }} ariaLabel="Filter by priority" height={36}
-                options={[{ value: 'ALL', label: 'All priorities' }, ...slaPriorities.map(value => ({ value, label: value }))]} />
+                options={[{ value: 'ALL', label: 'All priorities' }, ...slaPriorities.map(value => ({ value, label: displayStatus(value) }))]} />
               <Select value={status} onChange={value => { setStatus(value); setChosenPage(1); }} ariaLabel="Filter by policy status" height={36}
                 options={[{ value: 'ALL', label: 'All statuses' }, { value: 'ACTIVE', label: 'Active' }, { value: 'DISABLED', label: 'Disabled' },
                   { value: 'MISSING', label: 'Not configured' }, { value: 'ATTENTION', label: 'Needs attention' }]} />
@@ -189,9 +190,9 @@ export default function SlaPolicies() {
               <td><button type="button" className={s.link} onClick={() => choose(row)}>{row.name}</button>
                 {row.specialty && <small className={s.muted}>Eligible staff · {row.specialty}</small>}
               </td>
-              <td>{row.policy ? <Chip tone={row.policy.priorityCode === 'CRITICAL' ? 'danger' : row.policy.priorityCode === 'HIGH' ? 'warning' : 'neutral'}>{row.policy.priorityCode}</Chip> : '—'}</td>
+              <td>{row.policy ? <Chip tone={row.policy.priorityCode === 'CRITICAL' ? 'danger' : row.policy.priorityCode === 'HIGH' ? 'warning' : 'neutral'}>{displayStatus(row.policy.priorityCode)}</Chip> : '—'}</td>
               <td>{row.policy ? duration(row.policy.responseTargetSec) : '—'}</td><td>{row.policy ? duration(row.policy.resolutionTargetSec) : '—'}</td>
-              <td>{row.issues.length === 0 ? <Chip tone="success">Active</Chip> : row.issues.map(issue => <Chip key={issue} tone={issue === 'POLICY_DISABLED' ? 'neutral' : 'warning'}>{issueLabels[issue] ?? issue}</Chip>)}</td>
+              <td>{row.issues.length === 0 ? <Chip tone="success">Active</Chip> : row.issues.map(issue => <Chip key={issue} tone={issue === 'POLICY_DISABLED' ? 'neutral' : 'warning'}>{issueLabels[issue] ?? displayStatus(issue)}</Chip>)}</td>
               <td className={s.actions}><Button variant="secondary" onClick={() => choose(row)} aria-label={`${row.policy ? 'Edit' : 'Configure'} ${row.name} SLA policy`}>
                 {row.policy ? 'Edit' : 'Configure'}</Button>
                 {row.policy && <Button variant="secondary" onClick={() => setHistoryOf(row.id)} aria-label={`Version history of ${row.name} SLA policy`}>History</Button>}</td>
@@ -208,7 +209,7 @@ export default function SlaPolicies() {
           {notice && <p className={s.success} role="status">{notice}</p>}
           <fieldset className={s.form} disabled={busy}>
             <label>Priority<select data-autofocus value={draft.priorityCode} onChange={event => setDraft(d => ({ ...d, priorityCode: event.target.value as SlaPriority }))}>
-              {slaPriorities.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+              {slaPriorities.map(value => <option key={value} value={value}>{displayStatus(value)}</option>)}</select></label>
             <div className={s.toggleRow}><span>Policy</span>
               <Toggle on={draft.isEnabled} label="Policy enabled" disabled={busy} onChange={isEnabled => setDraft(d => ({ ...d, isEnabled }))} />
               <span>{draft.isEnabled ? 'Enabled' : 'Disabled'}</span></div>
@@ -219,7 +220,7 @@ export default function SlaPolicies() {
           {chosen.policy ? <EscalationEditor key={`${chosen.policy.policyId}:${chosen.policy.version}`} policyId={chosen.policy.policyId}
             onSaved={async () => { await reload(); setNotice('Escalation saved.'); }} />
             : <p className={s.muted}>Create the policy first to configure who is notified at the warning milestone and at breach.</p>}
-          {chosen.rule && rows?.rulesUnavailable && <p className={s.error} role="alert">Eligible staff cannot be edited: the backend does not offer this setting yet. Restart or redeploy the backend.</p>}
+          {chosen.rule && rows?.rulesUnavailable && <p className={s.error} role="alert">Staff eligibility settings are currently unavailable. Try again later.</p>}
           {chosen.rule && !rows?.rulesUnavailable && <SpecialtyEditor key={`${chosen.rule.taskTypeId}:${chosen.rule.requiredSpecialtyId ?? 'any'}`} rule={chosen.rule}
             specialties={rows?.specialties ?? []} onSaved={async () => { await reload(); setNotice('Eligible staff updated.'); }} />}
         </Dialog>}

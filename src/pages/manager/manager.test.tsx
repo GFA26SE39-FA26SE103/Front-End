@@ -460,7 +460,7 @@ describe('Manager console', () => {
     expect(screen.queryByRole('checkbox', { name: 'Checkout' })).not.toBeInTheDocument();
     expect(screen.queryByText('Old storage')).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('radio', { name: /Hoàng Lan.*Floor Staff \(SPC-02\)/ }));
+    await userEvent.click(screen.getByRole('radio', { name: /Hoàng Lan.*Floor Staff/ }));
     await userEvent.selectOptions(zone, 'z-c');
     await userEvent.click(screen.getByRole('button', { name: 'Add as draft' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Hoàng Lan added as a draft');

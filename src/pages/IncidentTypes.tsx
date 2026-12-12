@@ -1,3 +1,4 @@
+import { displayStatus } from '../displayStatus';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../api/client';
@@ -62,7 +63,7 @@ function PolicyLink({ type, policies }: { type: CatalogueType; policies: Inciden
   const [policy] = matches;
   const label = matches.length > 1 ? 'Multiple incident SLAs'
     : !policy ? 'Missing incident SLA'
-      : policy.isEnabled ? `${policy.priorityCode} · Active` : 'Incident SLA disabled';
+      : policy.isEnabled ? `${displayStatus(policy.priorityCode)} · Active` : 'Incident SLA disabled';
   return <Link className={s.policyLink} to="/admin/sla-policies?scope=incident" aria-label={`${label} for ${type.name}`}>{label}</Link>;
 }
 
@@ -154,7 +155,7 @@ export default function IncidentTypes() {
     }).catch(cause => {
       if (!controller.signal.aborted) {
         setEventLoadError(cause instanceof ApiError && cause.status === 404
-          ? 'Operational event type management is unavailable on this backend version.'
+          ? 'Operational event types are currently unavailable.'
           : problem(cause));
       }
     });
@@ -179,7 +180,7 @@ export default function IncidentTypes() {
     setFallDraft(undefined); setFallError('');
     if (type?.code === FALLEN_PERSON) {
       void getFallDetection().then(status => { setFall(status); setFallDraft(toFallDraft(status)); })
-        .catch(() => setFallError('Fall detection settings are unavailable on this backend.'));
+        .catch(() => setFallError('Fall detection settings are currently unavailable.'));
     }
     setEditor(type ? {
       existing: type, code: type.code, name: type.name, description: type.description ?? '',
@@ -312,7 +313,6 @@ export default function IncidentTypes() {
             return <tr key={typeId(type)} aria-busy={updatingType === typeId(type)}>
               <td><button type="button" className={s.name} onClick={() => setSelected(typeId(type))}>
                 {type.name}
-                {isEvent && <small className={s.muted}>{type.code}</small>}
               </button></td>
               {isEvent && <td className={s.muted}>{type.measurementType}</td>}
               <td><PolicyLink type={type} policies={policies} /></td>
@@ -338,7 +338,7 @@ export default function IncidentTypes() {
     {chosen && <Card className={s.drawer}>
       <CardHeader title={chosen.name} />
       {chosen.description && <p className={s.help}>{chosen.description}</p>}
-      {'eventTypeId' in chosen ? <p className={s.help}>Measurement: {chosen.measurementType}</p>
+      {'eventTypeId' in chosen ? <p className={s.help}>Measurement: {displayStatus(chosen.measurementType ?? 'Not specified')}</p>
         : <p className={s.help}>Before photo: {chosen.requiresBeforePhoto ? 'Required' : 'Not required'}</p>}
       {chosen.code === FALLEN_PERSON && fall && <p className={s.help}>Fall detection: {fall.enabled ? 'On' : 'Off'} · lying {fall.sustainSeconds} s · clear {fall.clearSeconds} s · confidence {fall.minConfidencePercent}%</p>}
       <p className={s.help}><PolicyLink type={chosen} policies={policies} /></p>
@@ -359,7 +359,7 @@ export default function IncidentTypes() {
             <option value="QUEUE_LENGTH" /><option value="CROWD_DENSITY" />
             <option value="WAITING_TIME" /><option value="CHECKOUT_CAPACITY" />
           </datalist>
-          {!editor.existing && <p className={s.help}>New types start inactive. You can activate a type when the backend supports its code and measurement.</p>}
+          {!editor.existing && <p className={s.help}>New types start inactive. Activation requires a supported event code and measurement.</p>}
         </>}
         <label>Description<textarea maxLength={1000} disabled={busy} value={editor.description}
           onChange={event => setEditor({ ...editor, description: event.target.value })} /></label>

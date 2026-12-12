@@ -81,9 +81,9 @@ describe('Response policy administration', () => {
     expect(within(warningGroup).queryByRole('textbox')).not.toBeInTheDocument();
 
     const critical = screen.getByRole('group', { name: 'CRITICAL policy' });
-    await within(critical).findByRole('option', { name: 'TT-04 — Congestion assistance' });
-    expect(within(critical).getByRole('option', { name: 'TT-03 — Redirect customer flow' })).toBeInTheDocument();
-    expect(within(critical).queryByRole('option', { name: /TT-01/ })).not.toBeInTheDocument();
+    await within(critical).findByRole('option', { name: 'Congestion assistance' });
+    expect(within(critical).getByRole('option', { name: 'Redirect customer flow' })).toBeInTheDocument();
+    expect(within(critical).queryByRole('option', { name: 'Queue assistance' })).not.toBeInTheDocument();
     expect(within(critical).getByText('Not configured')).toBeInTheDocument();
     fireEvent.change(within(critical).getByLabelText('Task type (required when enabled)'), { target: { value: 'TT-04' } });
     expect(within(critical).queryByRole('textbox')).not.toBeInTheDocument();
@@ -115,8 +115,8 @@ describe('Response policy administration', () => {
     fireEvent.click(within(warningGroup).getByRole('button', { name: 'Save warning notification' }));
     await screen.findByText('Warning notification saved.');
     const critical = screen.getByRole('group', { name: 'CRITICAL policy' });
-    await within(critical).findByRole('option', { name: 'TT-01 — Queue assistance' });
-    expect(within(critical).getByRole('option', { name: 'TT-04 — Saved, unavailable for this event' })).toBeDisabled();
+    await within(critical).findByRole('option', { name: 'Queue assistance' });
+    expect(within(critical).getByRole('option', { name: 'Saved, unavailable for this event' })).toBeDisabled();
     fireEvent.change(within(critical).getByLabelText('Task type (required when enabled)'), { target: { value: 'TT-01' } });
     fireEvent.click(within(critical).getByRole('button', { name: 'Save critical task dispatch' }));
     await screen.findByText('Critical task dispatch saved.');
@@ -144,7 +144,7 @@ describe('Response policy administration', () => {
   it('validates critical TaskType before sending a request', async () => {
     show();
     const critical = await screen.findByRole('group', { name: 'CRITICAL policy' });
-    await within(critical).findByRole('option', { name: 'TT-01 — Queue assistance' });
+    await within(critical).findByRole('option', { name: 'Queue assistance' });
     fireEvent.click(within(critical).getByRole('button', { name: 'Save critical task dispatch' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Select an available task type');
     expect(requests.filter(r => r.method === 'PUT')).toHaveLength(0);
@@ -169,7 +169,7 @@ describe('Response policy administration', () => {
     expect(screen.getByRole('button', { name: 'Save warning notification' })).toBeEnabled();
     failCatalog = false;
     fireEvent.click(within(critical).getByRole('button', { name: 'Retry task types' }));
-    await within(critical).findByRole('option', { name: 'TT-01 — Queue assistance' });
+    await within(critical).findByRole('option', { name: 'Queue assistance' });
     fireEvent.change(within(critical).getByRole('combobox'), { target: { value: 'TT-01' } });
     expect(within(critical).getByText('Help customers move through the checkout queue.')).toBeInTheDocument();
   });
@@ -199,7 +199,7 @@ describe('Response policy administration', () => {
     failSave = true;
     show();
     const critical = await screen.findByRole('group', { name: 'CRITICAL policy' });
-    await within(critical).findByRole('option', { name: 'TT-01 — Queue assistance' });
+    await within(critical).findByRole('option', { name: 'Queue assistance' });
     fireEvent.change(within(critical).getByLabelText('Task type (required when enabled)'), { target: { value: 'TT-01' } });
     fireEvent.click(within(critical).getByRole('button', { name: 'Save critical task dispatch' }));
 

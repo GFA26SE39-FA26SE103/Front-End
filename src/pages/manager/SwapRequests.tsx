@@ -1,3 +1,4 @@
+import { displayStatus } from '../../displayStatus';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -52,7 +53,7 @@ function checkMessage(message: string) {
 const needsAssignment = (r: SwapRequest) => r.status === 'PENDING_MANAGER' && !r.target;
 const statusOf = (r: SwapRequest) => needsAssignment(r)
   ? { label: 'Manager assignment needed', tone: 'warning' as const }
-  : STATUS[r.status] ?? { label: r.status, tone: 'neutral' as const };
+  : STATUS[r.status] ?? { label: displayStatus(r.status), tone: 'neutral' as const };
 const shiftLine = (shift: SwapShift) => `${longDayLabel(shift.workDate)} · ${shift.shiftName}`;
 const zonesOf = (shift: SwapShift) => shift.zones.map((z) => z.zoneName).join(', ') || 'No zone';
 const title = (r: SwapRequest) => r.type === 'COVER'
@@ -123,7 +124,7 @@ export function SwapRequests() {
                           <div className={s.swapTitle}>{r.requester.fullName} / {r.target?.fullName ?? 'Unassigned colleague'}</div>
                           <div className={s.muted}>
                             {r.targetRespondedAt ? `Accepted ${dateTime(r.targetRespondedAt)}` : `Sent ${dateTime(r.createdAt)}`}
-                            {r.reasonCode ? ` · ${REASONS[r.reasonCode] ?? r.reasonCode}` : ''}
+                            {r.reasonCode ? ` · ${REASONS[r.reasonCode] ?? displayStatus(r.reasonCode)}` : ''}
                           </div>
                         </div>
                         <Badge tone={statusOf(r).tone}>{statusOf(r).label}</Badge>
@@ -236,7 +237,7 @@ export function SwapRequestDetail() {
                   <div>
                     <h2 className={s.reviewTitle}>{r.requester.fullName} ↔ {r.target?.fullName ?? 'Covering staff'}</h2>
                     <p className={s.reviewMeta}>
-                      {r.reasonCode ? REASONS[r.reasonCode] ?? r.reasonCode : 'No reason'} · Submitted {dateTime(r.createdAt)}
+                      {r.reasonCode ? REASONS[r.reasonCode] ?? displayStatus(r.reasonCode) : 'No reason'} · Submitted {dateTime(r.createdAt)}
                       {r.note ? ` · “${r.note}”` : ''}
                     </p>
                   </div>
@@ -281,7 +282,7 @@ export function SwapRequestDetail() {
                   <ul className={s.ruleList}>
                     {/* Per-person rules (overlap, availability, hours) appear once for each Staff member. */}
                     {(showChecks ? r.checks : failing).map((c, i) => (
-                      <li key={`${c.code}-${i}`} className={c.passed ? s.pass : s.fail}><b>{CHECK_NAMES[c.code] ?? c.code.toLowerCase().replaceAll('_', ' ')}:</b> {checkMessage(c.message)}</li>
+                      <li key={`${c.code}-${i}`} className={c.passed ? s.pass : s.fail}><b>{CHECK_NAMES[c.code] ?? displayStatus(c.code)}:</b> {checkMessage(c.message)}</li>
                     ))}
                   </ul>
                 )}

@@ -240,8 +240,8 @@ export function ResponsePolicyEditor({ ruleId, eventTypeId, onSaved, compact = f
                 <label htmlFor="response-task-type">Task type (required when enabled)</label>
                 <select id="response-task-type" required={draft.policyEnabled} disabled={taskPickerDisabled} value={draft.taskTypeCode} onChange={event => update(priority, { taskTypeCode: event.target.value })} aria-describedby="response-task-type-help">
                   <option value="">{taskTypesLoading ? 'Loading task types…' : 'Select a task type'}</option>
-                  {draft.taskTypeCode && !availableTaskTypes.some(type => type.code === draft.taskTypeCode) && <option value={draft.taskTypeCode} disabled>{draft.taskTypeCode} — {taskTypesLoading ? 'Loading…' : 'Saved, unavailable for this event'}</option>}
-                  {availableTaskTypes.map(type => <option key={type.taskTypeId} value={type.code}>{type.code} — {type.name}</option>)}
+                  {draft.taskTypeCode && !availableTaskTypes.some(type => type.code === draft.taskTypeCode) && <option value={draft.taskTypeCode} disabled>{taskTypesLoading ? 'Loading…' : 'Saved, unavailable for this event'}</option>}
+                  {availableTaskTypes.map(type => <option key={type.taskTypeId} value={type.code}>{type.name}</option>)}
                 </select>
                 <span id="response-task-type-help" className={s.help}>{availableTaskTypes.find(type => type.code === draft.taskTypeCode)?.description || 'Choose a task type for this event. It determines the required Staff specialty.'}</span>
                 {taskTypesError && <div className={s.catalogError} role="alert"><span>Could not load task types. {taskTypesError}</span><Button variant="secondary" onClick={() => { setTaskTypesLoading(true); setTaskTypesError(''); setCatalogReload(value => value + 1); }}>Retry task types</Button></div>}

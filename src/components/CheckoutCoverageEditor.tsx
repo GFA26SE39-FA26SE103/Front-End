@@ -309,7 +309,7 @@ function CheckoutSession({ camera, zones, onDirtyChange, onBusyChange }: Checkou
         <label className={z.field}>Checkout zone
           <select value={zoneId} disabled={busy} onChange={e => select(e.target.value, '')}>
             <option value="">Select a checkout zone</option>
-            {availableZones.map(zone => <option key={zone.zoneId} value={zone.zoneId}>{zone.name} ({zone.code})</option>)}
+            {availableZones.map(zone => <option key={zone.zoneId} value={zone.zoneId}>{zone.name}</option>)}
           </select>
         </label>
         {availableZones.length === 0 && <p className={z.muted}>Create a CHECKOUT zone on this camera's floor first.</p>}

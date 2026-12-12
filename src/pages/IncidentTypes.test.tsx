@@ -171,7 +171,7 @@ it('routes the camera event and missing staff incident policy to their own SLA t
 
   fireEvent.click(screen.getByRole('button', { name: /^Checkout Capacity Issue/ }));
   expect(screen.getByRole('heading', { name: 'Checkout Capacity Issue' })).toBeInTheDocument();
-  expect(screen.getByText('Measurement: CHECKOUT_CAPACITY')).toBeInTheDocument();
+  expect(screen.getByText('Measurement: Checkout capacity')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
   expect(screen.queryByRole('heading', { name: 'Checkout Capacity Issue' })).not.toBeInTheDocument();
 });
@@ -231,7 +231,7 @@ it('keeps staff incident types available when the backend lacks the operational 
   fetchEventApi.mockResolvedValueOnce(new Response(null, { status: 404 }));
   render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
   openEvents();
-  expect(await screen.findByRole('alert')).toHaveTextContent('unavailable on this backend version');
+  expect(await screen.findByRole('alert')).toHaveTextContent('currently unavailable');
   expect(screen.getByRole('button', { name: 'Add operational event type' })).toBeDisabled();
   expect(screen.queryByRole('button', { name: /^Checkout Capacity Issue/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: 'Staff incident types' }));

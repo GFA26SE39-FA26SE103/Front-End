@@ -85,8 +85,8 @@ it('distinguishes a successful empty store from unavailable data', async () => {
 it('never adds an Incident severity from an Event alert level', async () => {
   show();
   const issues = await screen.findByRole('table', { name: 'Recent open issues' });
-  expect(within(issues).getAllByText('CRITICAL')).toHaveLength(1);
-  expect(within(screen.getByRole('row', { name: /Liquid spill/ })).queryByText('CRITICAL')).not.toBeInTheDocument();
+  expect(within(issues).getAllByText('Critical')).toHaveLength(1);
+  expect(within(screen.getByRole('row', { name: /Liquid spill/ })).queryByText('Critical')).not.toBeInTheDocument();
 });
 
 it('shows registered online and inactive cameras by their saved names, including the recording source', async () => {

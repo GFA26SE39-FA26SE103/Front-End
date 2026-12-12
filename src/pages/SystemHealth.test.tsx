@@ -42,7 +42,7 @@ describe('System health', () => {
     render(<MemoryRouter><SystemHealth /></MemoryRouter>);
     const table = await screen.findByRole('table', { name: 'Camera health' });
     expect(within(table).getByText('CAM-01')).toBeInTheDocument();
-    expect(within(table).getByText('OFFLINE')).toBeInTheDocument();
+    expect(within(table).getByText('Offline')).toBeInTheDocument();
     expect(within(table).getByText('Not ready')).toBeInTheDocument();
     expect(within(table).getByText('Investigate camera connectivity.')).toBeInTheDocument();
     expect(within(table).queryByText(/Processing:/)).not.toBeInTheDocument();
@@ -67,9 +67,9 @@ describe('System health', () => {
 
   it('checks a real configured camera and reloads server health', async () => {
     render(<MemoryRouter><SystemHealth /></MemoryRouter>);
-    await screen.findByText('OFFLINE');
+    await screen.findByText('Offline');
     fireEvent.click(screen.getByRole('button', { name: 'Check health' }));
-    await screen.findByText('ONLINE');
+    await screen.findByText('Online');
     expect(within(screen.getByRole('table', { name: 'Camera health' })).getByText('Ready')).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Camera status' })).getByText('Healthy')).toBeInTheDocument();
     expect(calls).toEqual([

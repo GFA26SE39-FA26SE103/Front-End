@@ -1,3 +1,4 @@
+import { displayStatus } from '../displayStatus';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { readServiceHealth, runServiceChecks, type ServiceHealthView } from '../api/serviceHealth';
 import { CAMERA_HEALTH_POLL_MS } from '../api/setup';
@@ -53,10 +54,10 @@ export default function ServiceHealthPanel() {
       <div className={s.tableWrap}><table aria-label="Service health"><thead><tr>
         <th>Service</th><th>Status</th><th>Last check (store time)</th><th>Response</th><th>Details</th>
       </tr></thead><tbody>{data.services.map(check => <tr key={check.service}>
-        <td>{check.service}</td><td><Chip tone={check.status === 'HEALTHY' ? 'success' : check.status === 'UNAVAILABLE' ? 'danger' : check.status === 'DEGRADED' ? 'warning' : 'neutral'}>{check.status}</Chip></td>
+        <td>{check.service}</td><td><Chip tone={check.status === 'HEALTHY' ? 'success' : check.status === 'UNAVAILABLE' ? 'danger' : check.status === 'DEGRADED' ? 'warning' : 'neutral'}>{displayStatus(check.status)}</Chip></td>
         <td>{check.checkedAt ? storeTime(check.checkedAt) : 'Awaiting first check'}</td>
         <td>{check.responseMs === null ? '—' : check.responseMs + ' ms'}</td>
-        <td>{check.severity} · {check.summary}</td>
+        <td>{displayStatus(check.severity)} · {check.summary}</td>
       </tr>)}</tbody></table></div>
       <h3>Service issues and recoveries</h3>
       {!data.historyAvailable ? <p role="alert">Service issue history is temporarily unavailable.</p>

@@ -1,3 +1,4 @@
+import { displayStatus } from '../../displayStatus';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../../api/client';
@@ -179,7 +180,7 @@ export default function Analytics() {
             </div></div> : <p className={s.chartEmpty}>No {metric === 'events' ? 'events detected' : metric === 'incidents' ? 'incidents' : 'tasks created'} in this period.</p>}
             <details className={s.dailyData}><summary>View daily data</summary><div className={s.tableScroll}><table><caption>Daily records</caption><thead><tr><th scope="col">Date</th><th scope="col">Events</th><th scope="col">Incidents</th><th scope="col">Tasks</th></tr></thead><tbody>{days.map(day => <tr key={day.date}><th scope="row">{day.date}</th><td>{number(day.summary.events.total)}</td><td>{number(day.summary.incidents.total)}</td><td>{number(day.summary.tasks.total)}</td></tr>)}</tbody></table></div></details>
           </Card>
-          <Card><h2>Task progress</h2><div className={s.statuses}>{entries.map(([status, count]) => <div key={status}><div className={s.statusLabel}><span>{statusLabels[status] ?? status}</span><strong>{number(count)}</strong></div><div className={s.statusTrack}><div className={status === 'VERIFIED' ? s.verifiedBar : s.statusBar} style={{ width: `${summary.tasks.total ? count / summary.tasks.total * 100 : 0}%` }} /></div></div>)}</div></Card>
+          <Card><h2>Task progress</h2><div className={s.statuses}>{entries.map(([status, count]) => <div key={status}><div className={s.statusLabel}><span>{statusLabels[status] ?? displayStatus(status)}</span><strong>{number(count)}</strong></div><div className={s.statusTrack}><div className={status === 'VERIFIED' ? s.verifiedBar : s.statusBar} style={{ width: `${summary.tasks.total ? count / summary.tasks.total * 100 : 0}%` }} /></div></div>)}</div></Card>
         </div>
 
         <div className={s.recommendationHeader}><Link to={`/manager/recommendations?${new URLSearchParams({ from: period.from, to: period.to, ...(period.zoneId ? { zoneId: period.zoneId } : {}) })}`}>Find improvements from this data →</Link></div>
