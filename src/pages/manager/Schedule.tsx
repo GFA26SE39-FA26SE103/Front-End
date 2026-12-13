@@ -439,6 +439,18 @@ function PublishDialog({ from, to, blocker, onClose, onDone }: {
   );
 }
 
+// Staff options contain failed check descriptions, some phrased as passing conditions.
+function assignmentBlocker({ problems, fullName }: StaffOption) {
+  const reasons = problems.map(text => text.startsWith(fullName + ' ') ? text.slice(fullName.length + 1) : text);
+  if (reasons.includes('is already on this shift.')) return 'Already assigned to this shift.';
+  if (reasons.some(text => text.startsWith('has no other shift overlapping '))) return 'Overlaps another shift.';
+  if (reasons.some(text => text.startsWith('is not marked unavailable during '))) return 'Marked unavailable.';
+  if (reasons.some(text => text.includes('same assigned specialty'))) return 'Specialty mismatch.';
+  if (reasons.some(text => text.includes('/8 hours on '))) return 'Exceeds 8 hours per day.';
+  if (reasons.some(text => text.includes('/48 hours that week') || text.includes('limit 48 h'))) return 'Exceeds 48 hours per week.';
+  return problems[0] || 'Unavailable for this shift.';
+}
+
 /** Adds a Staff member to a shift, or changes the person or Zone of an existing one. */
 function AssignmentDialog({ shiftId, workDate, title, now, deadline, zones, coverage = [], initialZoneId, assignment, backLabel = 'Back to roster', onSwap, onClose, onDone }: {
   now: Date; deadline: string;
@@ -593,8 +605,9 @@ function AssignmentDialog({ shiftId, workDate, title, now, deadline, zones, cove
                   <span className={s.optionName}>{o.fullName}</span>
                   {o.specialtyName === null && <span className={s.optionNote}> · No specialty assigned</span>}
                   {o.specialtyName && <span className={s.optionNote}> · {o.specialtyName}</span>}
-                  <span className={s.optionNote}> · {o.weeklyHoursAfter} / 48 h{(!replacing || o.eligible) && ` · ${o.weeklyHoursAfter <= 40 ? 'recommended' : 'high workload'}`}</span>
-                  {o.problems.map((p) => <span key={p} className={s.optionProblem} style={{ display: 'block' }}>{p}</span>)}
+                  {o.eligible
+                    ? <span className={s.optionNote}> · {o.weeklyHoursAfter} / 48 h · {o.weeklyHoursAfter <= 40 ? 'recommended' : 'high workload'}</span>
+                    : <span className={s.optionProblem} style={{ display: 'block' }}>{assignmentBlocker(o)}</span>}
                 </span>
               </label>
             ))}

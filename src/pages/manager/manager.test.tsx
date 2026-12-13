@@ -508,6 +508,9 @@ describe('Manager console', () => {
     const options: StaffOption[] = [
       { userId: 'u-lan', fullName: 'Hoàng Lan', eligible: true, weeklyHoursAfter: 16, problems: [], specialtyName: 'Floor Staff', specialtyCode: 'SPC-02' },
       { userId: 'u-duc', fullName: 'Minh Đức', eligible: false, weeklyHoursAfter: 52, problems: ['Would work 52 h that week (limit 48 h).'], specialtyName: null, specialtyCode: null },
+      { userId: 'u-b', fullName: 'Cashier B', specialtyName: 'Cashier', specialtyCode: 'SPC-01', eligible: false, weeklyHoursAfter: 40,
+        problems: ['Cashier B is already on this shift.', 'Cashier B has no other shift overlapping Morning Shift 2026-12-25.',
+          'Cashier B would work 12/8 hours on 2026-12-25. Overtime is not allowed.'] },
     ];
     routes['GET /api/schedule/staff-options'] = () => json(options);
     routes['POST /api/schedule/assignments'] = (call) => json({ ...scheduleWith().assignments[0], userId: call.body!.userId, fullName: 'Hoàng Lan' });
@@ -520,7 +523,11 @@ describe('Manager console', () => {
     const blocked = await screen.findByRole('radio', { name: /Minh Đức/ });
     expect(blocked).toBeDisabled();
     expect(blocked).toHaveAccessibleName(/No specialty assigned/);
-    expect(screen.getByText('Would work 52 h that week (limit 48 h).')).toBeInTheDocument();
+    expect(screen.getByText('Exceeds 48 hours per week.')).toBeVisible();
+    const assigned = screen.getByRole('radio', { name: /Cashier B/ });
+    expect(assigned).toBeDisabled();
+    expect(assigned).toHaveAccessibleName(/Already assigned to this shift/);
+    expect(assigned).not.toHaveAccessibleName(/recommended|overlap|hours|2026/i);
     const zone = screen.getByRole('combobox', { name: 'Zone' });
     expect(zone).toHaveValue('z-b');
     expect(screen.getByRole('option', { name: 'Choose a zone' })).toBeDisabled();
@@ -582,7 +589,7 @@ describe('Manager console', () => {
     await userEvent.click(swap.getByRole('button', { name: 'Cancel' }));
 
     await userEvent.click(screen.getByRole('button', { name: 'Assign replacement' }));
-    expect(await screen.findByRole('radio', { name: /Cleaner A.*same assigned specialty/ })).toBeDisabled();
+    expect(await screen.findByRole('radio', { name: /Cleaner A.*Specialty mismatch/ })).toBeDisabled();
     await userEvent.click(await screen.findByRole('radio', { name: /Hoàng Lan/ }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Manager assignment reason (required)' }), 'Coverage needed');
     await userEvent.click(screen.getByRole('button', { name: 'Assign cover' }));
