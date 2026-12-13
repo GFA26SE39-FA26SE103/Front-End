@@ -2,7 +2,7 @@ import { listFloors, listSupermarkets, listZones } from '../../api/floors';
 import { getStaffOptions, listWorkShifts } from '../../api/planning';
 import { isoDate, weekStart } from './dates';
 
-export type StoreZone = { zoneId: string; name: string; floorId?: string; floorName?: string; floorNumber?: number };
+export type StoreZone = { zoneId: string; name: string; zoneType: string | null; floorId?: string; floorName?: string; floorNumber?: number };
 export type Person = { userId: string; fullName: string };
 
 /** Every active Zone of the store (all floors), for choosing where a Staff member works. */
@@ -12,7 +12,7 @@ export async function listStoreZones(signal?: AbortSignal): Promise<StoreZone[]>
   const floors = await listFloors(stores[0].supermarketId, signal);
   return (await Promise.all(floors.map(async (floor) => (await listZones(floor.floorId, signal))
     .filter((zone) => zone.status === 'ACTIVE')
-    .map((zone) => ({ zoneId: zone.zoneId, name: zone.name, floorId: floor.floorId, floorName: floor.name, floorNumber: floor.floorNumber }))))).flat();
+    .map((zone) => ({ zoneId: zone.zoneId, name: zone.name, zoneType: zone.zoneType, floorId: floor.floorId, floorName: floor.name, floorNumber: floor.floorNumber }))))).flat();
 }
 
 /** Active Staff accounts. The planning API lists every one of them as a staff option for any shift. */

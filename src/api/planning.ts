@@ -14,7 +14,7 @@ export type AssignmentStatus = 'DRAFT' | 'SCHEDULED' | 'CANCELLED';
 export type ScheduledShift = {
   shiftAssignmentId: string; userId: string; fullName: string; shiftId: string; shiftName: string; workDate: string;
   startsAt: string; endsAt: string; status: AssignmentStatus | string; checkInAt: string | null; zones: ShiftZone[];
-  editable: boolean; pendingSwapRequestId: string | null; updatedAt: string;
+  editable: boolean; pendingSwapRequestId: string | null; updatedAt: string; checkoutOnly?: boolean;
 };
 export type ZoneCoverage = {
   workDate: string; shiftId: string; shiftName: string; zoneId: string; zoneName: string;

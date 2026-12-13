@@ -481,11 +481,16 @@ function AssignmentDialog({ shiftId, workDate, title, now, deadline, zones, cove
   }, [shiftId, workDate, assignment?.shiftAssignmentId, locked, showStaff]);
 
   const replacing = published && showReplacement;
+  const targetZone = zones.find(zone => zone.zoneId === (replacing ? assignment.zones[0]?.zoneId : zoneId));
+  const outsideCheckout = targetZone && targetZone.zoneType !== 'CHECKOUT';
   const sorted = (options ?? []).filter((option) => !replacing || option.userId !== assignment.userId)
+    .map(option => outsideCheckout && option.eligible && (option.specialtyCode === 'SPC-01' || option.specialtyCode === 'CASHIER')
+      ? { ...option, eligible: false, problems: ['Cashiers can only be assigned to checkout zones.'] }
+      : option)
     .sort((a, b) => Number(b.eligible) - Number(a.eligible) || a.fullName.localeCompare(b.fullName));
   const chosen = sorted.find((o) => o.userId === userId);
   const canSave = replacing ? chosen?.eligible && userId !== assignment.userId && reason.trim().length > 0
-    : !showStaff || chosen?.eligible;
+    : showStaff ? chosen?.eligible : !(assignment?.checkoutOnly && outsideCheckout);
   const coverageByZone = new Map(coverage.map((zone) => [zone.zoneId, zone]));
   const orderedZones = [...zones].sort((a, b) => Number(!!coverageByZone.get(b.zoneId)?.belowMinimum) - Number(!!coverageByZone.get(a.zoneId)?.belowMinimum) || a.name.localeCompare(b.name));
   const zonePicker = !replacing && <label>
@@ -494,7 +499,7 @@ function AssignmentDialog({ shiftId, workDate, title, now, deadline, zones, cove
       <option value="" disabled>Choose a zone</option>
       {orderedZones.map((zone) => {
         const current = coverageByZone.get(zone.zoneId);
-        return <option key={zone.zoneId} value={zone.zoneId}>{zone.name}{current ? ` — ${current.planned}/${current.minStaff} · ${current.belowMinimum ? 'Needs staff' : 'Covered'}` : ''}{zone.floorName ? ` · ${zone.floorName}` : ''}</option>;
+        return <option key={zone.zoneId} value={zone.zoneId} disabled={!showStaff && assignment?.checkoutOnly && zone.zoneType !== 'CHECKOUT'}>{zone.name}{current ? ` — ${current.planned}/${current.minStaff} · ${current.belowMinimum ? 'Needs staff' : 'Covered'}` : ''}{zone.floorName ? ` · ${zone.floorName}` : ''}</option>;
       })}
     </select>
     {zones.length === 0 && <span className={s.note}>No active zones. The Administrator sets them up in Store layout.</span>}
@@ -590,6 +595,7 @@ function AssignmentDialog({ shiftId, workDate, title, now, deadline, zones, cove
           </>
         )}
         {zonePicker}
+        {!showStaff && assignment?.checkoutOnly && <p className={s.note}>Cashiers can only be assigned to checkout zones.</p>}
         {showStaff && (
         <fieldset className={s.fieldset}>
           <legend>{replacing ? 'Replacement staff member' : 'Staff member'}</legend>

@@ -57,8 +57,8 @@ function storeRoutes() {
   routes['GET /api/supermarkets'] = () => json([{ supermarketId: 'store-1', code: 'S1', name: 'Central' }]);
   routes['GET /api/supermarkets/store-1/floors'] = () => json([{ floorId: 'f-1' }]);
   routes['GET /api/floors/f-1/zones'] = () => json([
-    { zoneId: 'z-b', floorId: 'f-1', code: 'B', name: 'Checkout', status: 'ACTIVE' },
-    { zoneId: 'z-c', floorId: 'f-1', code: 'C', name: 'Produce', status: 'ACTIVE' },
+    { zoneId: 'z-b', floorId: 'f-1', code: 'B', name: 'Checkout', zoneType: 'CHECKOUT', status: 'ACTIVE' },
+    { zoneId: 'z-c', floorId: 'f-1', code: 'C', name: 'Produce', zoneType: 'STORE_AISLE', status: 'ACTIVE' },
     { zoneId: 'z-x', floorId: 'f-1', code: 'X', name: 'Old storage', status: 'INACTIVE' },
   ]);
 }
@@ -506,6 +506,7 @@ describe('Manager console', () => {
     routes['GET /api/shifts'] = () => json([morning]);
     routes['GET /api/swap-requests'] = () => json([]);
     const options: StaffOption[] = [
+      { userId: 'u-cash', fullName: 'Cashier A', eligible: true, weeklyHoursAfter: 16, problems: [], specialtyName: 'Cashier', specialtyCode: 'SPC-01' },
       { userId: 'u-lan', fullName: 'Hoàng Lan', eligible: true, weeklyHoursAfter: 16, problems: [], specialtyName: 'Floor Staff', specialtyCode: 'SPC-02' },
       { userId: 'u-duc', fullName: 'Minh Đức', eligible: false, weeklyHoursAfter: 52, problems: ['Would work 52 h that week (limit 48 h).'], specialtyName: null, specialtyCode: null },
       { userId: 'u-b', fullName: 'Cashier B', specialtyName: 'Cashier', specialtyCode: 'SPC-01', eligible: false, weeklyHoursAfter: 40,
@@ -534,8 +535,13 @@ describe('Manager console', () => {
     expect(screen.queryByRole('checkbox', { name: 'Checkout' })).not.toBeInTheDocument();
     expect(screen.queryByText('Old storage')).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('radio', { name: /Hoàng Lan.*Floor Staff/ }));
+    const cashier = screen.getByRole('radio', { name: /^Cashier A\b/ });
+    await userEvent.click(cashier);
+    expect(cashier).toBeChecked();
     await userEvent.selectOptions(zone, 'z-c');
+    expect(cashier).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add as draft' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('radio', { name: /Hoàng Lan.*Floor Staff/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Add as draft' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Hoàng Lan added as a draft');
     expect(calls.find((c) => c.method === 'POST')).toMatchObject({
