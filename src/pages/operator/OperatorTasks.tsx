@@ -207,7 +207,7 @@ function TaskDetail({ taskId }: { taskId: string }) {
           : ringOffersSent === false
             ? 'no eligible Staff member was checked in within the dispatch rings, so no offer was sent.'
             : 'every eligible Staff member in the dispatch rings declined or let the offer expire.'} Assign the task manually; it is assigned only after the Staff member accepts.</p>}
-        {task.eventClearedAt && <p className={s.info}>The source event cleared at {date(task.eventClearedAt)}. Work already accepted remains with its assignee until the task workflow is completed.</p>}
+        {task.eventClearedAt && <p className={s.info}>The source event cleared at {date(task.eventClearedAt)}.</p>}
         <div className={s.detail}><div className={s.stack}>
           <Card><CardHeader title="Work instructions" /><p className={s.instructions}>{task.instructions || 'No additional instructions.'}</p><dl className={s.kv}>
             <dt>Task ID</dt><dd>{taskId}</dd><dt>Origin</dt><dd>{source(task.origin)}</dd><dt>Source</dt><dd>{task.sourceCode}</dd><dt>Zone</dt><dd>{task.zoneName}</dd>
@@ -222,7 +222,7 @@ function TaskDetail({ taskId }: { taskId: string }) {
           <dl className={s.kv}><dt>Status</dt><dd>{labels[task.status] ?? displayStatus(task.status)}</dd><dt>Staff</dt><dd>{task.assigneeName ?? 'Unassigned'}</dd><dt>Method</dt><dd>{assignmentMethod(task)}</dd><dt>Verification</dt><dd>{task.verificationMode ? `${task.verificationMode}${task.verificationMethod ? ` · ${task.verificationMethod.replaceAll('_', ' ').toLowerCase()}` : ''}` : '—'}</dd><dt>Updated</dt><dd>{date(task.updatedAt)}</dd></dl>
           {!!task.rejectionCount && <div className={s.badges}><AssignmentFlags task={task} /></div>}
           {canAssign && ['OFFERED', 'ACCEPTED'].includes(task.status) ? <Button disabled={!!error} onClick={() => setAssigning(true)}>{task.assigneeUserId ? 'Reassign task' : 'Assign task'}</Button>
-            : <p className={s.muted}>{!canAssign ? 'Assignment actions require an Operator account.' : 'Assignment is available for offered or accepted tasks before work starts.'}</p>}
+            : !canAssign && <p className={s.muted}>Assignment actions require an Operator account.</p>}
         </Card><TaskOffers taskId={task.taskId} onLoaded={setRingOffersSent} /></div></div>
         {assigning && <AssignDialog key={task.taskId} task={task} onClose={() => setAssigning(false)} onConflict={refresh} onSaved={saved => {
           setAssigning(false);

@@ -186,7 +186,7 @@ describe('Operator Task Board', () => {
   it('keeps an event-cleared in-progress task active and prevents reassignment', async () => {
     vi.mocked(getTask).mockResolvedValue({ ...task, status: 'IN_PROGRESS', assigneeUserId: 'staff-1', assigneeName: 'Linh', eventClearedAt: '2026-10-25T04:10:00Z' });
     page('/operator/tasks/task-1');
-    expect(await screen.findByText(/The source event cleared/)).toHaveTextContent('Work already accepted remains');
+    expect(await screen.findByText(/The source event cleared/)).not.toHaveTextContent('Work already accepted remains');
     expect(screen.getByText('In progress')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reassign task' })).not.toBeInTheDocument();
   });

@@ -148,9 +148,9 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
           {floors?.length === 0 && <p className={s.muted}>No floors configured yet.</p>}
         </div>
 
-        <Overline>ZONE COVERAGE</Overline>
-        <ul className={s.legend} aria-label="Zone coverage legend">
-          {([['covered', 'Online'], ['degraded', 'Partly online'], ['offline', 'Offline'], ['uncovered', 'Unmapped / inactive']] as const).map(([status, label]) => (
+        <Overline>ZONE MONITORING</Overline>
+        <ul className={s.legend} aria-label="Zone monitoring legend">
+          {([['covered', 'Monitored'], ['degraded', 'Partially monitored'], ['offline', 'Monitoring unavailable'], ['uncovered', 'Not configured / Inactive']] as const).map(([status, label]) => (
             <li key={status}><span className={`${s.swatch} ${s[`swatch-${COVERAGE[status].tone}`]}`} />{label}</li>
           ))}
         </ul>

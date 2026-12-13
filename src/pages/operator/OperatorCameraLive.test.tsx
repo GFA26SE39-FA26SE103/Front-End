@@ -115,6 +115,10 @@ describe('OperatorCameraLive', () => {
     expect(screen.queryByRole('button', { name: 'Watch recording' })).not.toBeInTheDocument();
     expect(screen.queryByText('Source')).not.toBeInTheDocument();
     expect(await screen.findByTestId('floor-minimap')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse minimap' }));
+    expect(screen.queryByTestId('floor-minimap')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand minimap' }));
+    expect(screen.getByTestId('floor-minimap')).toBeVisible();
     const zoneRows = screen.getAllByText(/Checkout|Aisles/);
     expect(zoneRows.length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText('Fresh food')).not.toBeInTheDocument();

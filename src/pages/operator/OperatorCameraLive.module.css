@@ -26,20 +26,49 @@
   border-radius: 14px;
 }
 
-.minimap {
+.mapBounds {
   position: absolute;
-  right: 16px;
-  bottom: 16px;
-  width: 250px;
-  padding: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 10px;
-  background: rgba(17, 21, 27, 0.92);
-  color: #e6e8ee;
+  inset: 12px;
+  pointer-events: none;
 }
 
+.minimap {
+  position: absolute;
+  pointer-events: auto;
+  box-sizing: border-box;
+  width: min(250px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.minimap:has(button[aria-expanded="false"]) { width: max-content; padding: 2px; }
+.mapHeader { display: flex; align-items: center; }
+.mapHeader button {
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--color-primary);
+  min-width: 32px;
+  min-height: 32px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.minimapTitle:active { cursor: grabbing; }
+
 .minimapTitle {
-  margin-bottom: 8px;
+  flex: 1;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+  margin: 0;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.4px;
@@ -47,7 +76,7 @@
 }
 
 .minimapTitle span {
-  color: #969daa;
+  color: var(--color-text-muted);
   font-weight: 500;
   text-transform: none;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getCamera, type CameraRecord } from '../../api/cameras';
 import type { FloorRecord, ZoneRecord } from '../../api/floors';
@@ -30,6 +30,56 @@ import { CameraMonitoringPanel } from './CameraMonitoringPanel';
 // Same fallback colour as the Admin ROI editor, so a zone looks the same in both places.
 const ROI_COLOR = '#3B82F6';
 
+
+const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
+
+function Minimap({ floor, children }: { floor: string; children: ReactNode }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [{ x, y }, setPosition] = useState({ x: 100, y: 100 });
+  const drag = useRef<{ id: number; left: number; top: number; width: number; height: number } | null>(null);
+
+  // Use percentages of free space so resizing the video keeps the map inside it.
+  return <div className={s.mapBounds}>
+    <div className={s.minimap} style={{
+      left: `${x}%`, top: `${y}%`, transform: `translate(-${x}%, -${y}%)`,
+    }}>
+      <div className={s.mapHeader}>
+        {!collapsed && <div className={s.minimapTitle} tabIndex={0} role="group"
+          aria-label="Move minimap with arrow keys"
+          onKeyDown={event => {
+            const step = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, -5], ArrowDown: [0, 5] }[event.key];
+            if (!step) return;
+            event.preventDefault();
+            setPosition({ x: clampPercent(x + step[0]), y: clampPercent(y + step[1]) });
+          }}
+          onPointerDown={event => {
+            if (event.button !== 0 || !event.isPrimary) return;
+            const panel = event.currentTarget.closest<HTMLElement>(`.${s.minimap}`);
+            const bounds = panel?.parentElement;
+            if (!panel || !bounds) return;
+            const width = bounds.clientWidth - panel.offsetWidth;
+            const height = bounds.clientHeight - panel.offsetHeight;
+            drag.current = { id: event.pointerId, left: event.clientX - width * x / 100, top: event.clientY - height * y / 100, width, height };
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={event => {
+            const start = drag.current;
+            if (!start || start.id !== event.pointerId) return;
+            setPosition({
+              x: start.width > 0 ? clampPercent(100 * (event.clientX - start.left) / start.width) : x,
+              y: start.height > 0 ? clampPercent(100 * (event.clientY - start.top) / start.height) : y,
+            });
+          }}
+          onLostPointerCapture={() => { drag.current = null; }}>
+          <span aria-hidden="true">⠿</span> {floor} <span>· minimap</span>
+        </div>}
+        <button type="button" aria-expanded={!collapsed} aria-label={collapsed ? 'Expand minimap' : 'Collapse minimap'}
+          onClick={() => setCollapsed(!collapsed)}>{collapsed ? 'Map' : '−'}</button>
+      </div>
+      {!collapsed && children}
+    </div>
+  </div>;
+}
 
 export default function OperatorCameraLive({ workspace = 'operator' }: { workspace?: LiveWorkspace }) {
   const { cameraId = '' } = useParams();
@@ -149,8 +199,7 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
             : <AnnotatedPreview cameraId={cameraId} enabled={live && Boolean(camera)} regions={regions}
                 restartKey={aiRestartKey} monitoringReplayAvailable={canReplay} />}
           {!showReplay && map.status === 'ready' && details && camera && (
-            <div className={s.minimap}>
-              <p className={s.minimapTitle}>{floor?.name ?? 'Floor'} <span>· minimap</span></p>
+            <Minimap floor={floor?.name ?? 'Floor'}>
               <FloorPlanView
                 compact
                 mapUrl={map.url}
@@ -168,7 +217,7 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
                   {zones.map((zone) => zone.name).join(', ')}
                 </p>
               )}
-            </div>
+            </Minimap>
           )}
         </div>
         <div className={s.controls}>
