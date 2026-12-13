@@ -6,7 +6,7 @@ import { AdminLayout } from '../components/AdminLayout';
 import { getSetupOverview } from '../api/setup';
 import { useConfirm } from '../components/ConfirmDialog';
 import { Dialog } from '../components/Dialog';
-import { Button, Chip, type Tone } from '../components/ui';
+import { Button, Chip, Toggle, type Tone } from '../components/ui';
 import { ApiError } from '../api/client';
 import { listFloors, listSupermarkets, listZones, type ZoneRecord } from '../api/floors';
 import { deleteMonitoring, getMonitoring, listMonitoringEventTypes, reviewMonitoring, saveMonitoring, setMonitoringActive, type MonitoringEventType, type MonitoringConfiguration, type MonitoringReview, type MonitoringRule } from '../api/monitoring';
@@ -539,7 +539,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
                       const error = showRequiredThresholds || r[key].trim() ? errors[key] : undefined;
                       const errorId = `${r.eventTypeId}-${key}-error`;
                       return <label key={key} className={s.field}>
-                        {isExit ? 'Leave level when' : 'Reach level when'} {unitName(r.thresholdUnit)} {isExit ? '<' : '≥'}
+                        {isExit ? 'Exit when' : 'Enter when'} {unitName(r.thresholdUnit)} {isExit ? '<' : '≥'}
                         <input aria-label={`${label} ${level.toLowerCase()}${isExit ? ' exit' : ''}`}
                           aria-invalid={Boolean(error) || undefined} aria-describedby={error ? errorId : undefined}
                           type="number" min="0" step={r.thresholdUnit === 'PEOPLE' ? '1' : '.0001'} required
@@ -553,12 +553,16 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
             </div>
             <fieldset disabled={locked} className={s.fields}>
               <label className={s.field}>Sustain time (seconds)<input aria-label={label + ' sustain time'} type="number" min="0" step="1" value={r.sustainSec} onChange={e => changeRule(r.eventTypeId, { sustainSec: e.target.value })} /></label>
-              <label className={s.field}>Cooldown (seconds)<input aria-label={label + ' cooldown'} type="number" min="0" step="1" value={r.cooldownSec} onChange={e => changeRule(r.eventTypeId, { cooldownSec: e.target.value })} /></label>
               {(mode === 'CROWD_DENSITY' || mode === 'PEOPLE_COUNT' || checkoutMode) && supported && <label className={s.field}>Clear duration (seconds)
                 <input aria-label={label + ' clear duration'} type="number" min="1" max="86400" step="1" value={r.clearDurationSec}
                   onChange={e => changeRule(r.eventTypeId, { clearDurationSec: e.target.value })} />
               </label>}
-              <label className={s.check}><input type="checkbox" aria-label={label + ' enabled'} checked={r.enabled} disabled={!r.enabled && (!supported || t?.status !== 'ACTIVE')} onChange={e => changeRule(r.eventTypeId, { enabled: e.target.checked })} />Enabled</label>
+              <label className={s.field}>Event cooldown (seconds)<input aria-label={label + ' cooldown'} type="number" min="0" step="1" value={r.cooldownSec} onChange={e => changeRule(r.eventTypeId, { cooldownSec: e.target.value })} /></label>
+              <label className={s.check}>
+                <Toggle label={label + ' enabled'} on={r.enabled} disabled={!r.enabled && (!supported || t?.status !== 'ACTIVE')}
+                  onChange={enabled => changeRule(r.eventTypeId, { enabled })} />
+                Enabled
+              </label>
             </fieldset>
             {mode === 'CHECKOUT_CAPACITY' && <fieldset disabled={locked} className={s.fields}>
               <label className={s.field}>Minimum queue (people)

@@ -134,7 +134,8 @@ describe('Response policy administration', () => {
     expect(within(warningGroup).queryByLabelText('Warning recipient')).not.toBeInTheDocument();
     expect(within(warningGroup).queryByText('Notify', { exact: true })).not.toBeInTheDocument();
     expect(within(warningGroup).getByText(/Notify the Operator/)).toBeInTheDocument();
-    expect(within(warningGroup).getByRole('checkbox', { name: 'Enable warning notification' })).toBeChecked();
+    expect(within(warningGroup).getByRole('switch', { name: 'Enable warning notification' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Enable critical task dispatch' })).toBeInTheDocument();
     fireEvent.click(within(warningGroup).getByRole('button', { name: 'Save warning notification' }));
     await screen.findByText('Warning notification saved.');
     expect(requests.filter(r => r.method === 'PUT')).toHaveLength(1);

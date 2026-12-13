@@ -324,7 +324,7 @@ it('adds and edits a staff incident type through the catalogue actions', async (
   fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Other issue' } });
   expect(mappingWrite).toHaveBeenCalledWith('/api/incident-types/other/task-types', ['custom']);
   expect(await form.findByRole('checkbox', { name: /Check aisle/ })).toBeChecked();
-  fireEvent.click(form.getByLabelText('Require before photo'));
+  fireEvent.click(form.getByRole('switch', { name: 'Require before photo' }));
   fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
 
   expect(await screen.findByRole('button', { name: 'Edit Other issue' })).toBeVisible();

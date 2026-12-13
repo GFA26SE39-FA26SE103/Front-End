@@ -758,6 +758,17 @@ describe('Manager console', () => {
     });
   });
 
+  it('toggles work shift status without submitting the form', async () => {
+    routes['GET /api/shifts'] = () => json([morning]);
+    show('/manager/shifts', <WorkShifts />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Morning' }));
+    const toggle = within(screen.getByRole('dialog')).getByRole('switch', { name: /^Active/ });
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(calls.some(c => c.method === 'PUT')).toBe(false);
+  });
+
   it('uses weekly Work Shift language and only accepts four-hour shifts', async () => {
     routes['GET /api/shifts'] = () => json([morning]);
     routes['POST /api/shifts'] = (call) => json(template('t-new', String(call.body!.name), String(call.body!.startTime), String(call.body!.endTime)));

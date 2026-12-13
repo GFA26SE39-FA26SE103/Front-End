@@ -261,7 +261,11 @@ describe('API-backed monitoring configuration', () => {
     show(); fireEvent.click(await screen.findByRole('button', { name: 'Edit configuration' }));
     expect(screen.queryByLabelText('Overcrowding / Congestion unit')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Overcrowding / Congestion enabled')).toBeEnabled();
-    fireEvent.click(screen.getByLabelText('Overcrowding / Congestion enabled'));
+    const toggle = screen.getByRole('switch', { name: 'Overcrowding / Congestion enabled' });
+    expect(toggle).toHaveAttribute('type', 'button');
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
     expect(screen.getByLabelText('Overcrowding / Congestion enabled')).toBeDisabled();
     expect(screen.getByText('Density-based trigger')).toBeInTheDocument();
     expect(screen.queryByLabelText('New people-count warning')).not.toBeInTheDocument();

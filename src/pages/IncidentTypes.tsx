@@ -15,7 +15,7 @@ import { getTaskTypeMapping, listTaskTypes, saveTaskTypeMapping, type MappingSco
 import { TaskTypeList } from './admin/TaskTypeList';
 import { AdminLayout } from '../components/AdminLayout';
 import { Dialog } from '../components/Dialog';
-import { Badge, Button, Card, CardHeader, SearchBox, Segmented } from '../components/ui';
+import { Badge, Button, Card, CardHeader, SearchBox, Segmented, Toggle } from '../components/ui';
 import s from './IncidentTypes.module.css';
 
 type StaffType = Pick<IncidentType, 'incidentTypeId' | 'code' | 'name' | 'description' | 'requiresBeforePhoto' | 'status'>;
@@ -364,8 +364,11 @@ export default function IncidentTypes() {
         </>}
         <label>Description<textarea maxLength={1000} disabled={busy} value={editor.description}
           onChange={event => setEditor({ ...editor, description: event.target.value })} /></label>
-        {!cameraEvents && <label className={s.check}><input type="checkbox" disabled={busy} checked={editor.requiresBeforePhoto}
-          onChange={event => setEditor({ ...editor, requiresBeforePhoto: event.target.checked })} /> Require before photo</label>}
+        {!cameraEvents && <label className={s.check}>
+          <Toggle label="Require before photo" disabled={busy} on={editor.requiresBeforePhoto}
+            onChange={requiresBeforePhoto => setEditor({ ...editor, requiresBeforePhoto })} />
+          Require before photo
+        </label>}
         {editor.existing?.code === FALLEN_PERSON
           ? <p className={s.help}>Applicable task type: Respond to Fallen Person (required).</p>
           : <TaskPicker scope={cameraEvents ? 'operational-event-types' : 'incident-types'} busy={busy}

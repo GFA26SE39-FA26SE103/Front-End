@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { copyWorkShiftWeek, createWorkShift, listWorkShifts, updateWorkShift, type WorkShift } from '../../api/planning';
 import { Dialog } from '../../components/Dialog';
 import { ManagerLayout } from '../../components/ManagerLayout';
-import { Badge, Button, Card, CardHeader, Select } from '../../components/ui';
+import { Badge, Button, Card, CardHeader, Select, Toggle } from '../../components/ui';
 import { addDays, clock, longDayLabel, problem, weekStart } from './dates';
 import { ALLOWED_HOURS, shiftHours } from './planningData';
 import { useLoad } from './useLoad';
@@ -155,7 +155,7 @@ function WorkShiftDialog({ workShift, week, onClose, onDone }: { workShift: Work
         {timesLocked && <p className={s.error} role="alert">Shift times are locked while Staff are assigned.</p>}
         {workShift && (
           <label className={s.checkRow}>
-            <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} disabled={busy} />
+            <Toggle label="Active (inactive shifts take no new assignments)" on={active} onChange={setActive} disabled={busy} />
             Active (inactive shifts take no new assignments)
           </label>
         )}

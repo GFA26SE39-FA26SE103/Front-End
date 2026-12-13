@@ -10,7 +10,7 @@ import {
   type ResponsePolicy,
 } from '../../api/responsePolicies';
 import { AdminLayout } from '../../components/AdminLayout';
-import { Button, Card, Chip } from '../../components/ui';
+import { Button, Card, Chip, Toggle } from '../../components/ui';
 import s from './ResponsePolicies.module.css';
 
 const priorities: PolicyPriority[] = ['WARNING', 'CRITICAL'];
@@ -219,6 +219,9 @@ export function ResponsePolicyEditor({ ruleId, eventTypeId, onBusyChange, compac
         {priorities.map((priority) => {
           const draft = drafts[priority];
           const working = busy === priority;
+          const toggleLabel = compact
+            ? priority === 'WARNING' ? 'Notify operators' : 'Create task'
+            : priority === 'WARNING' ? 'Enable warning notification' : 'Enable critical task dispatch';
           const issues = draft.issues.filter(issue => issue !== 'CONFIGURATION_NOT_ACTIVE');
           return <Card className={`${s.policy} ${priority === 'WARNING' ? s.warning : s.critical}`} key={priority}>
             <fieldset aria-label={`${priority} policy`} disabled={Boolean(busy) || needsReload || !hasPolicy}>
@@ -232,9 +235,10 @@ export function ResponsePolicyEditor({ ruleId, eventTypeId, onBusyChange, compac
                           : <Chip tone="success">{priority === 'WARNING' ? 'Notification ready' : 'Task dispatch ready'}</Chip>}
               </div>
 
-              <label className={s.toggle}><input type="checkbox" checked={draft.policyEnabled} onChange={(event) => update(priority, { policyEnabled: event.target.checked })} />{compact
-                ? priority === 'WARNING' ? 'Notify operators' : 'Create task'
-                : priority === 'WARNING' ? 'Enable warning notification' : 'Enable critical task dispatch'}</label>
+              <label className={s.toggle}>
+                <Toggle label={toggleLabel} on={draft.policyEnabled} onChange={policyEnabled => update(priority, { policyEnabled })} />
+                {toggleLabel}
+              </label>
               {priority === 'CRITICAL' && <div className={s.taskFields}>
               <div className={s.taskTypeField}>
                 <label htmlFor="response-task-type">{compact ? 'Task type' : 'Task type (required when enabled)'}</label>
