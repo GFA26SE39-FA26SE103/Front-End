@@ -45,6 +45,18 @@ describe('desktop notification inbox', () => {
     });
   });
 
+  it.each(['inbox', 'toast'])('opens the created task from the Operator %s, even with a source incident', async (source) => {
+    items = [{ ...note('created-1', 'New task', 'TASK_CREATED'), incidentId: 'incident-1' }];
+    show('OPERATOR', source === 'toast' ? '?notification=created-1' : '');
+    if (source === 'inbox') {
+      const link = await screen.findByRole('link', { name: 'View task: New task' });
+      expect(link).toHaveAttribute('href', '/operator/tasks/task-1');
+      await userEvent.click(link);
+    }
+    expect(await screen.findByText('Task detail destination')).toBeVisible();
+    expect(posts).toEqual(['/api/me/notifications/created-1/read']);
+  });
+
   it('offers a retry only when the inbox failed to load', async () => {
     vi.mocked(globalThis.fetch).mockResolvedValueOnce(json({ detail: 'Inbox unavailable' }, 503));
     show('OPERATOR');
