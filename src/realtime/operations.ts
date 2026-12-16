@@ -2,10 +2,10 @@ import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import { apiResourceUrl } from '../api/client';
 import { loadSession, type AuthSession } from '../auth/session';
 
-export type RealtimeEvent = 'tasks' | 'notifications' | 'resync' | 'connection';
+export type RealtimeEvent = 'tasks' | 'notifications' | 'events' | 'incidents' | 'camera' | 'resync' | 'connection';
 export type RealtimeConnection = {
-  start(): Promise<void>; stop(): Promise<void>; invoke(method: string): Promise<unknown>;
-  on(name: string, handler: () => void): void;
+  start(): Promise<void>; stop(): Promise<void>; invoke(method: string, ...args: unknown[]): Promise<unknown>;
+  on(name: string, handler: (cameraId?: string) => void): void;
   onclose(handler: () => void): void; onreconnecting(handler: () => void): void; onreconnected(handler: () => void): void;
 };
 const buildConnection = (token: () => string): RealtimeConnection => new HubConnectionBuilder()
@@ -15,6 +15,9 @@ const buildConnection = (token: () => string): RealtimeConnection => new HubConn
 /** One reference-counted connection. Messages invalidate existing REST loaders, never patch business state. */
 export function createRealtimeClient(getSession = loadSession, build = buildConnection) {
   const listeners = new Set<(event: RealtimeEvent) => void>();
+  const cameras = new Map<string, number>();
+  const readyCameras = new Set<string>();
+  let joinCamera: ((id: string) => Promise<void>) | undefined;
   let socket: RealtimeConnection | undefined;
   let key = '';
   let online = false;
@@ -32,6 +35,7 @@ export function createRealtimeClient(getSession = loadSession, build = buildConn
     generation++;
     clearTimeout(retry); clearTimeout(expiry); clearInterval(heartbeat);
     const previous = socket; socket = undefined;
+    readyCameras.clear(); joinCamera = undefined;
     setOnline(false);
     if (previous) void previous.stop().catch(() => {});
   }
@@ -50,6 +54,15 @@ export function createRealtimeClient(getSession = loadSession, build = buildConn
     const connection = build(() => identity(getSession()) === next ? getSession()!.accessToken : '');
     socket = connection;
     const valid = () => socket === connection && generation === epoch && identity(getSession()) === next;
+    joinCamera = async id => {
+      if (!valid() || !online || !cameras.has(id) || readyCameras.has(id)) return;
+      try {
+        await connection.invoke('WatchCamera', id);
+        if (!valid()) return;
+        if (!cameras.has(id)) { await connection.invoke('UnwatchCamera', id); return; }
+        readyCameras.add(id); emit('resync');
+      } catch { /* Unauthorized/unavailable subscriptions retain REST polling. */ }
+    };
     let validating = false;
     async function validate(resync = false) {
       if (!valid() || validating) return;
@@ -59,6 +72,7 @@ export function createRealtimeClient(getSession = loadSession, build = buildConn
         if (!valid()) return;
         setOnline(true); failures = 0;
         if (resync) emit('resync');
+        for (const id of cameras.keys()) void joinCamera?.(id);
       } catch {
         if (!valid()) return;
         stop(); scheduleRetry();
@@ -66,7 +80,10 @@ export function createRealtimeClient(getSession = loadSession, build = buildConn
     }
     connection.on('TasksChanged', () => { if (valid()) emit('tasks'); });
     connection.on('NotificationsChanged', () => { if (valid()) emit('notifications'); });
-    connection.onreconnecting(() => { if (valid()) setOnline(false); });
+    connection.on('EventsChanged', () => { if (valid()) emit('events'); });
+    connection.on('IncidentsChanged', () => { if (valid()) emit('incidents'); });
+    connection.on('CameraRuntimeChanged', id => { if (valid() && id && readyCameras.has(id)) emit('camera'); });
+    connection.onreconnecting(() => { if (valid()) { readyCameras.clear(); setOnline(false); } });
     connection.onreconnected(() => { if (valid()) void validate(true); });
     connection.onclose(() => { if (valid()) { stop(); scheduleRetry(); } });
     expiry = setTimeout(() => { stop(); key = ''; check(); }, Math.min(Math.max(1, Date.parse(session.expiresAt) - Date.now()), 2147483647));
@@ -79,6 +96,18 @@ export function createRealtimeClient(getSession = loadSession, build = buildConn
   function visible() { check(); if (document.visibilityState !== 'hidden') emit('resync'); }
   return {
     connected: () => online,
+    cameraReady: (id: string) => online && readyCameras.has(id),
+    watchCamera(id: string) {
+      if (!cameras.has(id) && cameras.size >= 16) return () => {};
+      cameras.set(id, (cameras.get(id) ?? 0) + 1);
+      void joinCamera?.(id);
+      return () => {
+        const remaining = (cameras.get(id) ?? 1) - 1;
+        if (remaining > 0) { cameras.set(id, remaining); return; }
+        cameras.delete(id); readyCameras.delete(id);
+        if (online) void socket?.invoke('UnwatchCamera', id).catch(() => {});
+      };
+    },
     subscribe(listener: (event: RealtimeEvent) => void) {
       listeners.add(listener);
       if (listeners.size === 1) {
@@ -108,3 +137,7 @@ export const subscribeRealtime = (listener: (event: RealtimeEvent) => void): (()
   import.meta.env.MODE === 'test' || import.meta.env.VITE_REALTIME_ENABLED === 'false' ? () => {} : client.subscribe(listener);
 export const isRealtimeConnected = client.connected;
 export const REALTIME_RECONCILE_MS = 30000;
+
+export const watchRealtimeCamera = (id: string): (() => void) =>
+  import.meta.env.MODE === 'test' || import.meta.env.VITE_REALTIME_ENABLED === 'false' ? () => {} : client.watchCamera(id);
+export const isRealtimeCameraReady = client.cameraReady;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { isRealtimeConnected, REALTIME_RECONCILE_MS, subscribeRealtime } from '../../realtime/operations';
+import { isRealtimeConnected, isRealtimeCameraReady, watchRealtimeCamera, REALTIME_RECONCILE_MS, subscribeRealtime } from '../../realtime/operations';
 import type { Tone } from '../../components/ui';
 import { getCameraIncidents, getCameraMonitoringRuntime, type CameraMonitoringRuntime, type IncidentFeed } from '../../api/monitoringRuntime';
 import { getOperationalEvent, listOperationalEvents, type EventDetail, type OperationalEvent } from '../../api/operationalEvents';
@@ -58,7 +58,12 @@ export function useCameraMonitoring(cameraId: string, enabled = true, pollInterv
     const controller = new AbortController();
     const message = (e: unknown) => e instanceof Error ? e.message : 'Monitoring request failed.';
     const warmupSince = new Map<string, number>();
+    let loading = false, queued = false;
+    let pushTimer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
+      if (!active) return;
+      if (loading) { queued = true; return; }
+      clearTimeout(timer); loading = true;
       const [runtime, feed, events] = await Promise.allSettled([
         getCameraMonitoringRuntime(cameraId, controller.signal),
         workspace === 'admin' ? getCameraIncidents(cameraId, { limit: 20 }, controller.signal) : null,
@@ -80,10 +85,19 @@ export function useCameraMonitoring(cameraId: string, enabled = true, pollInterv
         events: events.status === 'fulfilled' ? events.value : previous.cameraId === cameraId ? previous.events : null,
         eventsError: events.status === 'fulfilled' ? '' : message(events.reason),
       }));
-      timer = setTimeout(() => void poll(), Math.max(20, pollInterval));
+      loading = false;
+      timer = setTimeout(() => void poll(), queued ? 100 : isRealtimeCameraReady(cameraId) ? 5000 : Math.max(20, pollInterval));
+      queued = false;
     };
+    const unsubscribe = subscribeRealtime(event => {
+      if (!['camera', 'events', 'incidents', 'resync', 'connection'].includes(event)) return;
+      if (loading) { queued = true; return; }
+      if (pushTimer !== undefined) return;
+      pushTimer = setTimeout(() => { pushTimer = undefined; void poll(); }, 100);
+    });
+    const unwatch = watchRealtimeCamera(cameraId);
     void poll();
-    return () => { active = false; controller.abort(); if (timer !== undefined) clearTimeout(timer); };
+    return () => { active = false; controller.abort(); clearTimeout(timer); clearTimeout(pushTimer); unwatch(); unsubscribe(); };
   }, [cameraId, enabled, pollInterval, workspace]);
 
   // Task status changes slowly, so it is refreshed on its own, slower timer and only while events are active.

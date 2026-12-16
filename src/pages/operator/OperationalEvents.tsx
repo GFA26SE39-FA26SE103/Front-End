@@ -55,7 +55,7 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
       from: values.get('from') || undefined, to: values.get('to') || undefined, page: Number(values.get('page') || 1), pageSize: 20 };
   }, [search]);
   const load = useCallback((signal: AbortSignal) => listOperationalEvents(query, signal), [query]);
-  const { data, error, refresh } = useTaskPolling(load);
+  const { data, error, refresh } = useTaskPolling(load, false, 'events');
   const visible = error ? undefined : data;
   const [zones, setZones] = useState<EventZone[]>([]);
   const [zoneError, setZoneError] = useState('');
@@ -104,7 +104,7 @@ export function OperationalEventDetail({ workspace = 'operator' }: { workspace?:
   const location = useLocation();
   const returnTo = workspace === 'operator' ? recommendationReturnPath(location.state) : undefined;
   const load = useCallback((signal: AbortSignal) => getOperationalEvent(eventId, signal), [eventId]);
-  const { data, error, refresh } = useTaskPolling(load);
+  const { data, error, refresh } = useTaskPolling(load, false, 'events');
   const visible = error ? undefined : data;
   const event = visible?.event;
   const scroll = useHistoryScroll<HTMLDivElement>();

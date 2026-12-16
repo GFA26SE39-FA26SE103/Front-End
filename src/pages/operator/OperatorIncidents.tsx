@@ -28,7 +28,7 @@ export default function OperatorIncidents() {
   const [target, setTarget] = useState<IncidentRow>();
   const [notice, setNotice] = useState('');
   const load = useCallback((signal: AbortSignal) => listIncidents(state, signal), [state]);
-  const { data: incidents, error, refresh } = useTaskPolling(load, !!target);
+  const { data: incidents, error, refresh } = useTaskPolling(load, !!target, 'incidents');
   const board = useBoard(incidents, 'Incident', true);
   const canDismiss = loadSession()?.user.role === 'OPERATOR';
   return <OperatorLayout title="Incidents">
@@ -93,7 +93,7 @@ function IncidentPage({ id }: { id: string }) {
   const [confirm, setConfirm] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const load = useCallback((signal: AbortSignal) => getIncident(id, signal), [id]);
-  const { data, error, checkedAt, refresh } = useTaskPolling(load, confirm);
+  const { data, error, checkedAt, refresh } = useTaskPolling(load, confirm, 'incidents');
   return <OperatorLayout title="Incident details" updatedAt={error ? undefined : checkedAt?.toISOString()}>
     <div ref={scroll} className={list.page}>
       <div className={list.heading}>

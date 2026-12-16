@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isRealtimeConnected, REALTIME_RECONCILE_MS, subscribeRealtime } from '../../realtime/operations';
 
-export function useTaskPolling<T>(load: (signal: AbortSignal) => Promise<T>, paused = false, realtimeTasks = false) {
+export function useTaskPolling<T>(load: (signal: AbortSignal) => Promise<T>, paused = false, realtimeTasks: boolean | 'events' | 'incidents' = false) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{ load: typeof load; data?: T; error: string; checkedAt?: Date }>({ load, error: '' });
   useEffect(() => {
@@ -47,7 +47,7 @@ export function useTaskPolling<T>(load: (signal: AbortSignal) => Promise<T>, pau
     }
     document.addEventListener('visibilitychange', visibilityChanged);
     const unsubscribe = realtimeTasks ? subscribeRealtime(event => {
-      if (event !== 'tasks' && event !== 'resync' && event !== 'connection') return;
+      if (event !== 'tasks' && event !== realtimeTasks && event !== 'resync' && event !== 'connection') return;
       if (loading) { queued = true; return; }
       if (pushTimer !== undefined) return;
       pushTimer = setTimeout(() => { pushTimer = undefined; void poll(); }, 100);

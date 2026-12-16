@@ -175,7 +175,7 @@ function IncidentList() {
     next.set('page', String(value));
     setParams(next);
   }
-  const { data, error, refresh } = useTaskPolling(loadIncidents, false);
+  const { data, error, refresh } = useTaskPolling(loadIncidents, false, 'incidents');
   const zones = useMemo(() => [...new Map((data ?? []).map(row => [row.zoneId, row.zoneName])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [data]);
   const visible = useMemo(() => (data ?? []).filter(row => {
     const day = localDay(row.createdAt);

@@ -1,15 +1,39 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCameraIncidents, getCameraMonitoringRuntime } from '../../api/monitoringRuntime';
+import { isRealtimeCameraReady, subscribeRealtime, watchRealtimeCamera, type RealtimeEvent } from '../../realtime/operations';
 import { listOperationalEvents } from '../../api/operationalEvents';
 import { monitoringStatus, summarizeEventTasks, useCameraMonitoring } from './useCameraMonitoring';
+vi.mock('../../realtime/operations', () => ({ isRealtimeConnected: vi.fn(() => false), isRealtimeCameraReady: vi.fn(() => false), subscribeRealtime: vi.fn(() => () => {}), watchRealtimeCamera: vi.fn(() => () => {}), REALTIME_RECONCILE_MS: 30000 }));
 vi.mock('../../api/monitoringRuntime', () => ({ getCameraIncidents: vi.fn(), getCameraMonitoringRuntime: vi.fn() }));
 vi.mock('../../api/operationalEvents', () => ({ listOperationalEvents: vi.fn() }));
 const runtime = { cameraId: 'a', state: 'STOPPED', reason: 'NO_ACTIVE_CONFIGURATION', zones: [], errorCode: null, videoSourceType: null, sessionId: null, sourceElapsedMs: null, observedAt: null, isStale: false, annotationContext: null };
 const feed = { items: [], hasMore: false, nextCreatedAt: null, nextIncidentId: null };
 describe('camera monitoring polling', () => {
-  beforeEach(() => { vi.mocked(getCameraMonitoringRuntime).mockResolvedValue(runtime as Awaited<ReturnType<typeof getCameraMonitoringRuntime>>); vi.mocked(getCameraIncidents).mockResolvedValue(feed); vi.mocked(listOperationalEvents).mockResolvedValue({ items: [{ eventId: 'e', cameraId: 'a' }, { eventId: 'x', cameraId: 'b' }], totalCount: 2, page: 1, pageSize: 100, generatedAt: '', timeZone: '' } as unknown as Awaited<ReturnType<typeof listOperationalEvents>>); });
+  beforeEach(() => { vi.mocked(isRealtimeCameraReady).mockReturnValue(false); vi.mocked(subscribeRealtime).mockImplementation(() => () => {}); vi.mocked(getCameraMonitoringRuntime).mockResolvedValue(runtime as Awaited<ReturnType<typeof getCameraMonitoringRuntime>>); vi.mocked(getCameraIncidents).mockResolvedValue(feed); vi.mocked(listOperationalEvents).mockResolvedValue({ items: [{ eventId: 'e', cameraId: 'a' }, { eventId: 'x', cameraId: 'b' }], totalCount: 2, page: 1, pageSize: 100, generatedAt: '', timeZone: '' } as unknown as Awaited<ReturnType<typeof listOperationalEvents>>); });
   afterEach(() => vi.useRealTimers());
+  it('coalesces runtime hints, reconciles at 5 seconds and restores fast polling on disconnect', async () => {
+    vi.useFakeTimers();
+    let listener!: (event: RealtimeEvent) => void;
+    const unsubscribe = vi.fn(), unwatch = vi.fn();
+    vi.mocked(subscribeRealtime).mockImplementation(callback => { listener = callback; return unsubscribe; });
+    vi.mocked(watchRealtimeCamera).mockReturnValueOnce(unwatch);
+    vi.mocked(isRealtimeCameraReady).mockReturnValue(true);
+    const { unmount } = renderHook(() => useCameraMonitoring('a'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(getCameraMonitoringRuntime).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(getCameraMonitoringRuntime).toHaveBeenCalledTimes(1);
+    await act(async () => { listener('camera'); listener('camera'); await vi.advanceTimersByTimeAsync(100); });
+    expect(getCameraMonitoringRuntime).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(getCameraMonitoringRuntime).toHaveBeenCalledTimes(3);
+    vi.mocked(isRealtimeCameraReady).mockReturnValue(false);
+    await act(async () => { listener('connection'); await vi.advanceTimersByTimeAsync(100); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(getCameraMonitoringRuntime).toHaveBeenCalledTimes(5);
+    unmount(); expect(unwatch).toHaveBeenCalledOnce(); expect(unsubscribe).toHaveBeenCalledOnce();
+  });
   it('polls monitoring without the incident feed in the operator camera view', async () => {
     vi.mocked(getCameraIncidents).mockClear();
     vi.mocked(listOperationalEvents).mockResolvedValueOnce({ items: [], totalCount: 0, page: 1, pageSize: 100, generatedAt: '', timeZone: '' });

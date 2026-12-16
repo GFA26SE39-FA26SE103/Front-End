@@ -3,7 +3,7 @@ import type { AuthSession } from '../auth/session';
 import { createRealtimeClient, type RealtimeConnection } from './operations';
 
 function connection() {
-  const handlers = new Map<string, () => void>();
+  const handlers = new Map<string, (id?: string) => void>();
   let closed = () => {};
   let reconnecting = () => {};
   let reconnected = () => {};
@@ -13,7 +13,7 @@ function connection() {
     onclose: handler => { closed = handler; }, onreconnecting: handler => { reconnecting = handler; },
     onreconnected: handler => { reconnected = handler; },
   };
-  return { value, emit: (name: string) => handlers.get(name)?.(), closed: () => closed(), reconnecting: () => reconnecting(), reconnected: () => reconnected() };
+  return { value, emit: (name: string, id?: string) => handlers.get(name)?.(id), closed: () => closed(), reconnecting: () => reconnecting(), reconnected: () => reconnected() };
 }
 const session = (): AuthSession => ({ accessToken: 'test-token', expiresAt: new Date(Date.now() + 600_000).toISOString(),
   user: { userId: 'user-1', role: 'OPERATOR', status: 'ACTIVE', roleId: 'role', email: 'a@test', fullName: 'A' } });
@@ -31,6 +31,8 @@ describe('operations realtime', () => {
     expect(build).toHaveBeenCalledTimes(1);
     expect(client.connected()).toBe(true);
     expect(events).toHaveBeenCalledWith('resync');
+    socket.emit('EventsChanged'); expect(events).toHaveBeenCalledWith('events');
+    socket.emit('IncidentsChanged'); expect(events).toHaveBeenCalledWith('incidents');
     socket.emit('TasksChanged');
     expect(events).toHaveBeenCalledWith('tasks');
     socket.emit('NotificationsChanged');
@@ -42,6 +44,36 @@ describe('operations realtime', () => {
     expect(client.connected()).toBe(true);
     a(); expect(socket.value.stop).not.toHaveBeenCalled();
     b(); expect(socket.value.stop).toHaveBeenCalledTimes(1);
+  });
+  it('authorizes camera watches, rejoins after reconnect and filters stale camera hints', async () => {
+    vi.useFakeTimers();
+    const socket = connection();
+    const client = createRealtimeClient(session, () => socket.value);
+    const events = vi.fn();
+    const dispose = client.subscribe(events);
+    const unwatch = client.watchCamera('camera-a');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(socket.value.invoke).toHaveBeenCalledWith('WatchCamera', 'camera-a');
+    expect(client.cameraReady('camera-a')).toBe(true);
+    events.mockClear(); socket.emit('CameraRuntimeChanged', 'other-camera');
+    expect(events).not.toHaveBeenCalled();
+    socket.emit('CameraRuntimeChanged', 'camera-a'); expect(events).toHaveBeenCalledWith('camera');
+    socket.reconnecting(); expect(client.cameraReady('camera-a')).toBe(false);
+    socket.reconnected(); await vi.advanceTimersByTimeAsync(0);
+    expect(vi.mocked(socket.value.invoke).mock.calls.filter(call => call[0] === 'WatchCamera')).toHaveLength(2);
+    unwatch(); expect(client.cameraReady('camera-a')).toBe(false);
+    expect(socket.value.invoke).toHaveBeenCalledWith('UnwatchCamera', 'camera-a');
+    events.mockClear(); socket.emit('CameraRuntimeChanged', 'camera-a'); expect(events).not.toHaveBeenCalled();
+    dispose();
+  });
+  it('keeps runtime polling when camera subscription is rejected without breaking tasks', async () => {
+    vi.useFakeTimers(); const socket = connection();
+    vi.mocked(socket.value.invoke).mockImplementation(async method => { if (method === 'WatchCamera') throw new Error('Forbidden'); });
+    const client = createRealtimeClient(session, () => socket.value);
+    const dispose = client.subscribe(() => {}), unwatch = client.watchCamera('camera-a');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.connected()).toBe(true); expect(client.cameraReady('camera-a')).toBe(false);
+    unwatch(); dispose();
   });
   it('retries initial failure and never accepts callbacks after logout', async () => {
     vi.useFakeTimers();
