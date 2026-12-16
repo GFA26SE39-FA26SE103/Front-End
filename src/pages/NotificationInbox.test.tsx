@@ -5,6 +5,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveSession } from '../auth/session';
 import type { NotificationItem } from '../api/notifications';
 import { AdminNotifications, ManagerNotifications, OperatorNotifications } from './NotificationInbox';
+import { useNotificationFeed } from '../components/notificationFeed';
+
+const transport = vi.hoisted(() => ({ listeners: new Set<(event: string) => void>() }));
+vi.mock('../realtime/operations', () => ({
+  isRealtimeConnected: () => false, REALTIME_RECONCILE_MS: 30000,
+  subscribeRealtime: (listener: (event: string) => void) => {
+    transport.listeners.add(listener); return () => transport.listeners.delete(listener);
+  },
+}));
+function FeedProbe() {
+  const { unread } = useNotificationFeed(true);
+  return <output aria-label="Shared unread">{unread}</output>;
+}
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 const note = (id: string, title: string, type = 'TASK_NEEDS_ASSIGNMENT'): NotificationItem => ({ notificationId: id, type, title, message: `${title} message`, severity: 'WARNING', taskId: 'task-1', eventId: 'event-1', createdAt: '2026-10-28T08:00:00Z', readAt: null });
@@ -12,7 +25,7 @@ let items: NotificationItem[];
 let posts: string[];
 let failRead: boolean;
 
-function show(role: 'MANAGER' | 'OPERATOR' | 'ADMIN', query = '') {
+function show(role: 'MANAGER' | 'OPERATOR' | 'ADMIN', query = '', sharedFeed = false) {
   saveSession({ accessToken: 'test-token', expiresAt: '2099-01-01T00:00:00Z', user: { userId: role, email: `${role}@test`, fullName: role, roleId: role, role, status: 'ACTIVE' } }, false);
   const root = role.toLowerCase();
   render(<MemoryRouter initialEntries={[`/${root}/notifications${query}`]}><Routes>
@@ -26,10 +39,20 @@ function show(role: 'MANAGER' | 'OPERATOR' | 'ADMIN', query = '') {
     <Route path="/manager/tasks/:taskId" element={<p>Manager task destination</p>} />
     <Route path="/manager/incidents" element={<p>Manager incident destination</p>} />
     <Route path="/manager/dashboard" element={<p>Manager dashboard destination</p>} />
-  </Routes></MemoryRouter>);
+  </Routes>{sharedFeed && <FeedProbe />}</MemoryRouter>);
 }
 
 describe('desktop notification inbox', () => {
+  it('shares one initial fetch and one refresh per hint with the layout feed', async () => {
+    show('OPERATOR', '', true);
+    await screen.findByText('Task needs assignment');
+    expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledTimes(1);
+    items = [note('n-3', 'New incoming task'), ...items];
+    act(() => transport.listeners.forEach(listener => listener('notifications')));
+    await screen.findByText('New incoming task');
+    expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText('Shared unread')).toHaveTextContent('3');
+  });
   it('does not overlap or discard a slow request when fallback ticks', async () => {
     vi.useFakeTimers();
     let finish: (response: Response) => void = () => {};
@@ -44,6 +67,7 @@ describe('desktop notification inbox', () => {
     } finally { vi.useRealTimers(); }
   });
   beforeEach(() => {
+    transport.listeners.clear();
     posts = []; failRead = false;
     items = [note('n-1', 'Task needs assignment'), note('n-2', 'Shift published', 'SHIFT_PUBLISHED')];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {

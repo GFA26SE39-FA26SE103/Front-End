@@ -18,7 +18,7 @@ describe('notification feed', () => {
     const feed = createNotificationFeed(fetchItems, () => 'user-1');
 
     await feed.refresh();
-    expect(feed.getSnapshot()).toEqual({ unread: 1, toasts: [] });
+    expect(feed.getSnapshot()).toMatchObject({ unread: 1, toasts: [] });
 
     await feed.refresh();
     expect(feed.getSnapshot().unread).toBe(2);
@@ -35,7 +35,7 @@ describe('notification feed', () => {
     await feed.refresh();
     user = 'user-2';
     await feed.refresh();
-    expect(feed.getSnapshot()).toEqual({ unread: 2, toasts: [] });
+    expect(feed.getSnapshot()).toMatchObject({ unread: 2, toasts: [] });
   });
 
   it('refreshes again when a read completes while the previous poll is in flight', async () => {
@@ -51,4 +51,30 @@ describe('notification feed', () => {
     expect(fetchItems).toHaveBeenCalledTimes(2);
     expect(feed.getSnapshot().unread).toBe(0);
   });
+  it('shares the fallback timer and aborts when the last consumer leaves', async () => {
+    vi.useFakeTimers();
+    const fetchItems = vi.fn().mockResolvedValue([item('a')]);
+    const feed = createNotificationFeed(fetchItems, () => 'user-1');
+    const leaveA = feed.subscribe(() => {});
+    const leaveB = feed.subscribe(() => {});
+    await Promise.resolve();
+    expect(fetchItems).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(fetchItems).toHaveBeenCalledTimes(2);
+    leaveA();
+    leaveB();
+    expect(fetchItems.mock.calls[1][0].aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(fetchItems).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps acknowledged rows read when an older snapshot arrives', async () => {
+    const feed = createNotificationFeed(async () => [item('a')], () => 'user-1');
+    await feed.refresh();
+    feed.acknowledge(['a'], '2026-12-01T00:00:00Z');
+    await feed.refresh();
+    expect(feed.getSnapshot().unread).toBe(0);
+    expect(feed.getSnapshot().items[0].readAt).toBe('2026-12-01T00:00:00Z');
+  });
+
 });
