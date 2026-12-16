@@ -7,6 +7,9 @@ import { getFallDetection, setFallDetectionParameters } from '../api/monitoringR
 import { listSlaPolicies } from '../api/slaPolicies';
 import IncidentTypes from './IncidentTypes';
 
+// Freshness has its own transport/snapshot suite; these tests own exact CRUD request sequences.
+vi.mock('../realtime/ConfigFreshnessNotice', () => ({ ConfigFreshnessNotice: () => null }));
+
 vi.mock('../api/monitoring', () => ({
   createIncidentType: vi.fn(),
   listIncidentTypes: vi.fn(),

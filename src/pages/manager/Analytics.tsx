@@ -13,6 +13,7 @@ import { ManagerLayout } from '../../components/ManagerLayout';
 import { Dialog } from '../../components/Dialog';
 import { Button, Card } from '../../components/ui';
 import s from './Analytics.module.css';
+import { observeRealtimeRefresh } from '../../realtime/refresh';
 
 type Result = { key: string; data?: { overview: AnalyticsOverview; trends: AnalyticsTrends; zones: AnalyticsZones }; error?: string };
 type Draft = { from: string; to: string; zoneId: string };
@@ -75,7 +76,7 @@ export default function Analytics() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void Promise.all([
+    const refresh = () => Promise.all([
       getAnalyticsOverview(query, controller.signal), getAnalyticsTrends(query, controller.signal), getAnalyticsZones(query, controller.signal),
     ]).then(([overview, trends, zones]) => {
       if (controller.signal.aborted) return;
@@ -85,10 +86,10 @@ export default function Analytics() {
     }).catch((reason: unknown) => {
       if (!controller.signal.aborted) {
         setResult({ key, error: errorMessage(reason) });
-        controller.abort();
       }
     });
-    return () => controller.abort();
+    const stop = observeRealtimeRefresh(refresh, ['manager'], 30000);
+    return () => { stop(); controller.abort(); };
   }, [key, query]);
 
   function apply(event: FormEvent) {

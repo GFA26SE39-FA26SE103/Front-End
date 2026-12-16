@@ -7,6 +7,7 @@ import { listTaskTypes, saveTaskType, type TaskType, type TaskTypeWrite } from '
 import { Dialog } from '../../components/Dialog';
 import { Badge, Button, Card, SearchBox } from '../../components/ui';
 import s from '../IncidentTypes.module.css';
+import { ConfigFreshnessNotice } from '../../realtime/ConfigFreshnessNotice';
 
 type Editor = { id?: string; draft: TaskTypeWrite; toggle?: boolean };
 const problem = (error: unknown) => error instanceof Error ? error.message : 'Could not update the task catalogue.';
@@ -58,6 +59,8 @@ export function TaskTypeList({ tabs }: { tabs: ReactNode }) {
   }
 
   return <Card className={s.list}>
+    <ConfigFreshnessNotice scope="task-types" baseline={rows ? { rows, specialties } : undefined} busy={busy}
+      read={async signal => { const [rows, specialties] = await Promise.all([listTaskTypes(signal), listStaffSpecialties(signal)]); return { rows, specialties }; }} />
     <div className={s.toolbar}>
       {tabs}
       <div className={s.actions}>

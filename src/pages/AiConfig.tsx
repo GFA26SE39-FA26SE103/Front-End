@@ -1,4 +1,5 @@
 import { displayStatus } from '../displayStatus';
+import { ConfigFreshnessNotice } from '../realtime/ConfigFreshnessNotice';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AnnotatedPreview } from '../components/AnnotatedPreview';
@@ -436,6 +437,8 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
   }
 
   return <div>
+    <ConfigFreshnessNotice scope={'monitoring:' + zoneId} baseline={loading ? undefined : config}
+      read={signal => loadConfig(zoneId, signal)} busy={busy || policyBusy} />
     {confirmDialog}
     <div className={s.column}>
     <button type="button" className={s.back} disabled={busy} onClick={() => guardDiscard(dirty, 'Your unsaved changes to this configuration will be lost.', onBack)}>‹ All zones</button>

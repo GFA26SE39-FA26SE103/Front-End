@@ -1,6 +1,7 @@
 import { Pager } from '../components/Pager';
 import { useTablePage } from '../components/useTablePage';
 import { displayStatus } from '../displayStatus';
+import { ConfigFreshnessNotice } from '../realtime/ConfigFreshnessNotice';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../api/client';
@@ -288,6 +289,8 @@ export default function IncidentTypes() {
   const tabs = <Segmented value={category} options={categories} onChange={switchCategory} />;
   if (category === 'TASK') return <AdminLayout title="Event, incident & task types"><TaskTypeList tabs={tabs} /></AdminLayout>;
   return <AdminLayout title="Event, incident & task types">
+    <ConfigFreshnessNotice scope={category} baseline={cameraEvents ? eventTypes : staff} busy={busy}
+      read={signal => cameraEvents ? listOperationalEventTypes(signal) : loadStaffCatalogue(signal)} />
     <Card className={s.list}>
       <div className={s.toolbar}>
         {tabs}

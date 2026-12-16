@@ -16,7 +16,7 @@ export type RecommendationChange = Pick<RecommendationSettings, 'revision' | 'mo
 };
 
 const path = '/api/admin/settings/recommendations';
-export const loadAiSettings = () => apiFetch<RecommendationSettings>(path);
+export const loadAiSettings = (signal?: AbortSignal) => apiFetch<RecommendationSettings>(path, { signal });
 export const loadTextModels = (apiKey: string | undefined, useDefaultKey: boolean, signal: AbortSignal) =>
   apiFetch<string[]>(path + '/models', { method: 'POST', body: JSON.stringify({ apiKey, useDefaultKey }), signal, timeoutMs: 15000 });
 export const testAiSettings = (change: RecommendationChange) =>

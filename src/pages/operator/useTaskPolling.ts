@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isRealtimeConnected, REALTIME_RECONCILE_MS, subscribeRealtime } from '../../realtime/operations';
 
-export function useTaskPolling<T>(load: (signal: AbortSignal) => Promise<T>, paused = false, realtimeTasks: boolean | 'events' | 'incidents' = false) {
+export function useTaskPolling<T>(load: (signal: AbortSignal) => Promise<T>, paused = false, realtimeTasks: boolean | 'events' | 'incidents' | 'manager' = false) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{ load: typeof load; data?: T; error: string; checkedAt?: Date }>({ load, error: '' });
   useEffect(() => {

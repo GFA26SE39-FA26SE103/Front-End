@@ -17,6 +17,8 @@ import { Icon } from '../components/Icon';
 import { Dialog } from '../components/Dialog';
 import { Button, Card, Chip } from '../components/ui';
 import s from './Recommendations.module.css';
+import { observeRealtimeRefresh } from '../realtime/refresh';
+import { useConfigFreshness } from '../realtime/useConfigFreshness';
 
 const statusLabels: Record<RecommendationStatus, string> = {
   AVAILABLE: 'Needs review', DEFERRED: 'Review later', ACCEPTED: 'Accepted', DISMISSED: 'Not accepted', EXPIRED: 'Expired',
@@ -154,18 +156,21 @@ function HistoricalEvidenceCard({ evidence, records }: { evidence: HistoricalRec
   </div>;
 }
 
-function useResource<T>(load: (signal: AbortSignal) => Promise<T>) {
+function useResource<T>(load: (signal: AbortSignal) => Promise<T>, live = false, paused = false) {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ load: typeof load; revision: number; value?: T; error?: string }>();
   useEffect(() => {
     const controller = new AbortController();
-    void load(controller.signal).then(value => {
+    const refresh = () => load(controller.signal).then(value => {
       if (!controller.signal.aborted) setResult({ load, revision, value });
     }).catch((error: unknown) => {
       if (!controller.signal.aborted) setResult({ load, revision, error: message(error) });
     });
-    return () => controller.abort();
-  }, [load, revision]);
+    let stop = () => {};
+    if (live && !paused) stop = observeRealtimeRefresh(refresh, ['recommendations'], 30000);
+    else void refresh();
+    return () => { stop(); controller.abort(); };
+  }, [load, revision, live, paused]);
   const current = result?.load === load && result.revision === revision ? result : undefined;
   return { value: current?.value, error: current?.error, refresh: () => setRevision(value => value + 1),
     replace: (value: T) => setResult(previous => previous?.load === load && previous.revision === revision
@@ -195,7 +200,7 @@ function ManagerRecommendations() {
   const zoneLoad = useCallback((signal: AbortSignal) => listEventZones(signal), []);
   const zones = useResource(zoneLoad);
   const load = useCallback((signal: AbortSignal) => listRecommendations('manager', page, status, signal, draft.zoneId || undefined), [page, status, draft.zoneId]);
-  const { value, error, refresh } = useResource(load);
+  const { value, error, refresh } = useResource(load, true);
   useEffect(() => () => request.current?.abort(), []);
   function update(next: typeof draft) { setDraft(next); setGenerated(null); setGenerationError(''); setPage(1); }
   async function generate(event: FormEvent) {
@@ -288,7 +293,12 @@ function Detail({ workspace, id }: { workspace: RecommendationWorkspace; id: str
   const fromNotifications = workspace === 'operator' && params.get('from') === 'notifications';
   const load = useCallback((signal: AbortSignal) => getRecommendation(workspace, id, signal), [workspace, id]);
   const { value, error, refresh, replace } = useResource(load);
+  const stale = useConfigFreshness('recommendation:' + workspace + ':' + id,
+    value ? [value.recommendationId, value.status, value.reviewedAt] : undefined,
+    async signal => { const saved = await load(signal); return [saved.recommendationId, saved.status, saved.reviewedAt]; },
+    false, 'recommendations');
   return <Layout workspace={workspace} detail>
+    {stale && <p role="status">This recommendation has changed. Refresh before reviewing it. Your current input has been kept.</p>}
     <div className={s.toolbar}><Link className={nav.back} to={fromNotifications ? '/operator/notifications' : path(workspace)}>{fromNotifications ? '← Back to Notifications' : '← Recommendations'}</Link><Button variant="secondary" onClick={refresh}>Refresh</Button></div>
     {error && <p className={s.error} role="alert">{error}</p>}
     {!value && !error && <p role="status">Loading recommendation…</p>}

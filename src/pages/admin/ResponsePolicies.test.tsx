@@ -5,6 +5,9 @@ import { saveSession } from '../../auth/session';
 import type { ResponsePolicy } from '../../api/responsePolicies';
 import ResponsePolicies from './ResponsePolicies';
 
+// Keep the CRUD fixture's exact request counts separate from freshness metadata reads.
+vi.mock('../../realtime/ConfigFreshnessNotice', () => ({ ConfigFreshnessNotice: () => null }));
+
 const ruleId = '6288c2c2-1bda-40fb-9e63-72e94c8d8167';
 const actionId = '11111111-1111-1111-1111-111111111111';
 const policyId = '22222222-2222-2222-2222-222222222222';

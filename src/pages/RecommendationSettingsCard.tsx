@@ -3,6 +3,7 @@ import { TextModelPicker } from './TextModelPicker';
 import { loadTextModels, loadAiSettings, saveAiSettings, testAiSettings, type RecommendationSettings } from '../api/recommendationSettings';
 import { Button, Card, CardHeader } from '../components/ui';
 import s from './NotificationCenter.module.css';
+import { ConfigFreshnessNotice } from '../realtime/ConfigFreshnessNotice';
 
 // Exact IDs keep specialist variants and dated snapshots out of the picker.
 const preferredModels = [
@@ -87,6 +88,7 @@ function SettingsForm({ initial }: { initial: RecommendationSettings }) {
     } finally { setBusy(null); }
   }
   return <div className={s.settingsBody}>
+    <ConfigFreshnessNotice scope="recommendation-settings" baseline={saved} read={loadAiSettings} busy={busy !== null} />
     <div className={s.aiFields}>
       <TextModelPicker models={models} value={effectiveModel ?? ''} disabled={!!busy}
         onChange={m => { clear(); setModel(m === saved.defaultModel ? null : m); }} />

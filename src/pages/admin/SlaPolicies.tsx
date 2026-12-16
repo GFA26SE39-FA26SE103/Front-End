@@ -1,4 +1,5 @@
 import { displayStatus } from '../../displayStatus';
+import { ConfigFreshnessNotice } from '../../realtime/ConfigFreshnessNotice';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/client';
@@ -167,6 +168,7 @@ export default function SlaPolicies() {
   }
 
   return <AdminLayout title="SLA policies">
+    <ConfigFreshnessNotice scope="sla-policies" baseline={rows} read={loadRows} busy={busy} />
     <div className={s.page}>
         <Card className={s.list}>
           <div className={s.toolbar}>

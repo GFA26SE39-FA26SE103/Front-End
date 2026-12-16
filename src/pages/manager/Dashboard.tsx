@@ -14,7 +14,7 @@ const count = (value: number) => value.toLocaleString('en-GB');
 const date = (value: string, timeZone: string) => new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 
 export default function Dashboard() {
-  const { data, error, refresh } = useTaskPolling(getManagerDashboard);
+  const { data, error, refresh } = useTaskPolling(getManagerDashboard, false, 'manager');
   return <ManagerLayout title="Dashboard" updatedAt={error ? undefined : data?.asOf} timeZone={data?.timeZone}>
     <div className={s.page}>
       <div className={s.heading}><div><h2>Current operations</h2></div>

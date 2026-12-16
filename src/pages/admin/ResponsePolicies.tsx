@@ -12,6 +12,7 @@ import {
 import { AdminLayout } from '../../components/AdminLayout';
 import { Button, Card, Chip, Toggle } from '../../components/ui';
 import s from './ResponsePolicies.module.css';
+import { ConfigFreshnessNotice } from '../../realtime/ConfigFreshnessNotice';
 
 const priorities: PolicyPriority[] = ['WARNING', 'CRITICAL'];
 
@@ -96,6 +97,7 @@ export function ResponsePolicyEditor({ ruleId, eventTypeId, onBusyChange, compac
   const [taskTypesLoading, setTaskTypesLoading] = useState(true);
   const [taskTypesError, setTaskTypesError] = useState('');
   const [catalogReload, setCatalogReload] = useState(0);
+  const [savedPolicies, setSavedPolicies] = useState<ResponsePolicy[]>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -132,6 +134,7 @@ export function ResponsePolicyEditor({ ruleId, eventTypeId, onBusyChange, compac
       if (controller.signal.aborted) return;
       setResolvedEventId(eventTypeId ?? eventPolicies.find(row => row.policy?.policyId === policyId)?.eventTypeId);
       const next = { WARNING: emptyDraft(), CRITICAL: emptyDraft() };
+      setSavedPolicies(policies);
       for (const policy of policies) {
         if (policy.eventPriority in next) next[policy.eventPriority] = fromPolicy(policy);
       }
@@ -199,6 +202,8 @@ export function ResponsePolicyEditor({ ruleId, eventTypeId, onBusyChange, compac
         CRITICAL: { ...current.CRITICAL, version: saved.version, policyId: saved.policyId },
         [priority]: fromPolicy(saved),
       }));
+      // Advance the canonical baseline without replacing the other level's unsaved draft.
+      setSavedPolicies(await listResponsePolicies(ruleId).catch(() => undefined));
       setNotice(`${priority === 'WARNING' ? 'Warning notification' : 'Critical task dispatch'} saved.`);
     } catch (reason) {
       setNeedsReload(true);
@@ -208,6 +213,8 @@ export function ResponsePolicyEditor({ ruleId, eventTypeId, onBusyChange, compac
   }
 
   return <div className={`${s.page} ${compact ? s.compact : ''}`}>
+    <ConfigFreshnessNotice scope={'response:' + ruleId} baseline={savedPolicies}
+      read={signal => listResponsePolicies(ruleId, signal)} busy={busy !== null} />
 
       {!ruleId && <div className={s.feedback} role="alert"><p>Open response policies from a monitoring rule.</p></div>}
       {loadError && !loading && <div className={s.feedback} role="alert"><p>{loadError}</p><Button variant="secondary" onClick={retry}>Reload</Button></div>}

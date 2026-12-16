@@ -35,6 +35,9 @@ describe('operations realtime', () => {
     socket.emit('IncidentsChanged'); expect(events).toHaveBeenCalledWith('incidents');
     socket.emit('HealthChanged'); expect(events).toHaveBeenCalledWith('health');
     socket.emit('WorkforceChanged'); expect(events).toHaveBeenCalledWith('workforce');
+    socket.emit('ManagerChanged'); expect(events).toHaveBeenCalledWith('manager');
+    socket.emit('RecommendationsChanged'); expect(events).toHaveBeenCalledWith('recommendations');
+    socket.emit('ConfigChanged'); expect(events).toHaveBeenCalledWith('config');
     socket.emit('TasksChanged');
     expect(events).toHaveBeenCalledWith('tasks');
     socket.emit('NotificationsChanged');
