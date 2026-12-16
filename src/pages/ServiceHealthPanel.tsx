@@ -4,6 +4,7 @@ import { readServiceHealth, runServiceChecks, type ServiceHealthView } from '../
 import { CAMERA_HEALTH_POLL_MS } from '../api/setup';
 import { Button, Chip } from '../components/ui';
 import s from './SetupHealth.module.css';
+import { observeRealtimeRefresh } from '../realtime/refresh';
 
 // The API includes the configured store offset. Preserve it even on a remote administrator's device.
 const storeDateTime = new Intl.DateTimeFormat('en-GB', {
@@ -23,8 +24,9 @@ export default function ServiceHealthPanel() {
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
   const request = useRef<AbortController | null>(null);
-  const refresh = useCallback(async (manual: boolean) => {
-    if (request.current && !manual) return;
+  const queued = useRef(false);
+  const refresh = useCallback(async function refresh(manual: boolean) {
+    if (request.current && !manual) { queued.current = true; return; }
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
@@ -35,14 +37,16 @@ export default function ServiceHealthPanel() {
     } catch {
       if (!controller.signal.aborted) setError(manual ? 'Could not complete service checks.' : 'Service status could not be refreshed.');
     } finally {
-      if (request.current === controller) { request.current = null; setChecking(false); }
+      if (request.current === controller) {
+        request.current = null; setChecking(false);
+        if (queued.current && !controller.signal.aborted) { queued.current = false; void refresh(false); }
+      }
     }
   }, []);
 
   useEffect(() => {
-    void refresh(false);
-    const timer = window.setInterval(() => { if (!document.hidden) void refresh(false); }, CAMERA_HEALTH_POLL_MS);
-    return () => { window.clearInterval(timer); request.current?.abort(); request.current = null; };
+    const stop = observeRealtimeRefresh(() => refresh(false), ['health'], CAMERA_HEALTH_POLL_MS);
+    return () => { stop(); queued.current = false; request.current?.abort(); request.current = null; };
   }, [refresh]);
 
   return <section className={s.panel}>

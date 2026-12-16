@@ -79,7 +79,7 @@ export default function Schedule() {
       listStoreZones(signal),
     ]);
     return { schedule, workShifts, zones };
-  }, week);
+  }, week, { topic: 'workforce', paused: (editing !== null && editing.kind !== 'roster') || !!search.get('request') });
 
   const refresh = (message = '', next: Editing | null = null) => {
     setEditing(next);
@@ -93,7 +93,7 @@ export default function Schedule() {
     if (!hasChanges) return null;
     const requests = await listSwapRequests('PENDING_MANAGER,PENDING_PEER', signal);
     return new Map(requests.map(request => [request.swapRequestId, request]));
-  });
+  }, undefined, { topic: 'workforce', paused: editing !== null || !!search.get('request') });
   const activeZoneIds = new Set(data?.zones.map((zone) => zone.zoneId) ?? []);
   const inactiveZones = [...new Map(assignments
     .flatMap((assignment) => assignment.zones)

@@ -123,7 +123,8 @@ export function SwapRequests() {
   const [notice, setNotice] = useState('');
   const [pages, setPages] = useState<Record<string, number>>({});
   const page = pages[tab] ?? 1;
-  const { data, error } = useLoad(`${tab}|${page}|${reload}`, signal => getSwapPage(tab, page, PAGE_SIZE, signal));
+  const { data, error } = useLoad(`${tab}|${page}|${reload}`, signal => getSwapPage(tab, page, PAGE_SIZE, signal),
+    `${tab}|${page}`, { topic: 'workforce', paused: showDirectSwap || !!params.get('request') });
   const requests = data?.items;
   return (
     <ManagerLayout title="Shift changes"

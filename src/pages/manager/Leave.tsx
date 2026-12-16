@@ -16,7 +16,8 @@ export default function Leave() {
   const [actionError, setActionError] = useState('');
   const [adding, setAdding] = useState(false);
   const [reload, setReload] = useState(0);
-  const { data: rows, error: loadError } = useLoad(`${from}|${to}|${reload}`, (signal) => listUnavailability(from, to, signal));
+  const { data: rows, error: loadError } = useLoad(`${from}|${to}|${reload}`, (signal) => listUnavailability(from, to, signal),
+    `${from}|${to}`, { topic: 'workforce', paused: adding });
   const error = actionError || loadError;
   const { confirm, confirmDialog } = useConfirm();
 

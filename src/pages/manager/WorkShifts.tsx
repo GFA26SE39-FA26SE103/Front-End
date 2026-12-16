@@ -20,7 +20,8 @@ export default function WorkShifts() {
   const [reload, setReload] = useState(0);
   const to = addDays(week, 6);
   const { data: workShifts, error } = useLoad(`${week}|${reload}`,
-    async (signal) => [...await listWorkShifts(week, signal)].sort((a, b) => a.startTime.localeCompare(b.startTime)));
+    async (signal) => [...await listWorkShifts(week, signal)].sort((a, b) => a.startTime.localeCompare(b.startTime)),
+    week, { topic: 'workforce', paused: editing !== null || periodOpen || copying });
   const visibleWorkShifts = workShifts?.filter((shift) => statusFilter === 'ALL' || shift.status === statusFilter);
   const statusOptions = [
     { value: 'ALL' as const, label: `All${workShifts ? ` (${workShifts.length})` : ''}` },

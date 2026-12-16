@@ -1,9 +1,17 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveSession } from '../auth/session';
 import type { SetupOverview } from '../api/setup';
 import SystemHealth from './SystemHealth';
+
+const transport = vi.hoisted(() => ({ listeners: new Set<(event: string) => void>() }));
+vi.mock('../realtime/operations', () => ({
+  isRealtimeConnected: () => false, REALTIME_RECONCILE_MS: 30000,
+  subscribeRealtime: (listener: (event: string) => void) => {
+    transport.listeners.add(listener); return () => transport.listeners.delete(listener);
+  },
+}));
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const overview = (): SetupOverview => ({
@@ -19,6 +27,7 @@ describe('System health', () => {
   let calls: { path: string; method: string }[];
 
   beforeEach(() => {
+    transport.listeners.clear();
     data = overview(); calls = [];
     saveSession({ accessToken: 'admin-token', expiresAt: '2099-01-01T00:00:00Z', user: { userId: 'admin', email: 'admin@test.example', fullName: 'Admin', roleId: 'role', role: 'ADMIN', status: 'ACTIVE' } }, true);
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -38,7 +47,7 @@ describe('System health', () => {
   });
 
   it('renders live camera health from the API without mock infrastructure metrics', async () => {
-    const timer = vi.spyOn(window, 'setInterval');
+    const timer = vi.spyOn(window, 'setTimeout');
     render(<MemoryRouter><SystemHealth /></MemoryRouter>);
     const table = await screen.findByRole('table', { name: 'Camera health' });
     expect(within(table).getByRole('link')).toHaveAttribute('href', '/admin/cameras?cameraId=camera-1');
@@ -78,5 +87,14 @@ describe('System health', () => {
       { path: '/api/setup/overview', method: 'GET' },
     ]);
     expect(screen.queryByText(/Unresolved camera alerts/)).not.toBeInTheDocument();
+  });
+
+  it('refreshes camera health on a server hint without waiting for the polling interval', async () => {
+    render(<MemoryRouter><SystemHealth /></MemoryRouter>);
+    await screen.findByText('Offline');
+    data = { ...data, cameras: data.cameras.map(camera => ({ ...camera, healthStatus: 'ONLINE' })) };
+    act(() => transport.listeners.forEach(listener => listener('health')));
+    await screen.findByText('Online');
+    expect(calls.filter(call => call.path === '/api/setup/overview')).toHaveLength(2);
   });
 });

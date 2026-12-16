@@ -7,6 +7,7 @@ import { cameraName } from '../components/cameraIdentity';
 import { Button, Chip, type Tone } from '../components/ui';
 import s from './SetupHealth.module.css';
 import ServiceHealthPanel from './ServiceHealthPanel';
+import { observeRealtimeRefresh } from '../realtime/refresh';
 
 const time = (value: string | null) => value ? new Date(value).toLocaleString() : 'No frame received yet';
 const cameraLink = (cameraId: string) => '/admin/cameras?cameraId=' + encodeURIComponent(cameraId);
@@ -52,9 +53,8 @@ export default function SystemHealth() {
         if (!disposed && !signal.aborted) setError(e instanceof Error ? e.message : 'Could not load system health.');
       } finally { inFlight = false; if (!disposed && !signal.aborted) setRefreshing(false); }
     };
-    void refresh();
-    const timer = window.setInterval(() => { if (!document.hidden) void refresh(); }, CAMERA_HEALTH_POLL_MS);
-    return () => { disposed = true; controller?.abort(); window.clearInterval(timer); };
+    const stop = observeRealtimeRefresh(refresh, ['health'], CAMERA_HEALTH_POLL_MS);
+    return () => { disposed = true; stop(); controller?.abort(); };
   }, [refreshKey]);
   useEffect(() => () => actionController.current?.abort(), []);
 

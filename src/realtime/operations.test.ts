@@ -33,6 +33,8 @@ describe('operations realtime', () => {
     expect(events).toHaveBeenCalledWith('resync');
     socket.emit('EventsChanged'); expect(events).toHaveBeenCalledWith('events');
     socket.emit('IncidentsChanged'); expect(events).toHaveBeenCalledWith('incidents');
+    socket.emit('HealthChanged'); expect(events).toHaveBeenCalledWith('health');
+    socket.emit('WorkforceChanged'); expect(events).toHaveBeenCalledWith('workforce');
     socket.emit('TasksChanged');
     expect(events).toHaveBeenCalledWith('tasks');
     socket.emit('NotificationsChanged');

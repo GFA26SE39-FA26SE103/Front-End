@@ -7,6 +7,7 @@ import { AdminLayout } from '../components/AdminLayout';
 import { Button, Chip, type Tone } from '../components/ui';
 import { getSetupOverview, getSystemHealthStatus, type SetupZone, type SetupOverview } from '../api/setup';
 import s from './SetupHealth.module.css';
+import { observeRealtimeRefresh } from '../realtime/refresh';
 
 const layoutLink = (floorId: string, zoneId?: string) => '/admin/store-layout?floorId=' + encodeURIComponent(floorId) + (zoneId ? '&zoneId=' + encodeURIComponent(zoneId) : '');
 const aiLink = (zoneId: string) => '/admin/ai-config?zoneId=' + encodeURIComponent(zoneId);
@@ -43,9 +44,8 @@ export default function SetupHealth() {
         if (!disposed && !signal.aborted) setError(e instanceof Error ? e.message : 'Could not load setup status.');
       } finally { if (!disposed && !signal.aborted) setRefreshing(false); }
     };
-    void refresh();
-    const timer = window.setInterval(() => { if (!document.hidden) void refresh(); }, 30000);
-    return () => { disposed = true; controller?.abort(); window.clearInterval(timer); };
+    const stop = observeRealtimeRefresh(refresh, ['health'], 30000);
+    return () => { disposed = true; stop(); controller?.abort(); };
   }, [refreshKey]);
   const normalized = query.trim().toLowerCase();
   const match = (value: string) => value.toLowerCase().includes(normalized);

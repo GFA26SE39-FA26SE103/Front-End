@@ -2,7 +2,7 @@ import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import { apiResourceUrl } from '../api/client';
 import { loadSession, type AuthSession } from '../auth/session';
 
-export type RealtimeEvent = 'tasks' | 'notifications' | 'events' | 'incidents' | 'camera' | 'resync' | 'connection';
+export type RealtimeEvent = 'tasks' | 'notifications' | 'events' | 'incidents' | 'camera' | 'health' | 'workforce' | 'resync' | 'connection';
 export type RealtimeConnection = {
   start(): Promise<void>; stop(): Promise<void>; invoke(method: string, ...args: unknown[]): Promise<unknown>;
   on(name: string, handler: (cameraId?: string) => void): void;
@@ -82,6 +82,8 @@ export function createRealtimeClient(getSession = loadSession, build = buildConn
     connection.on('NotificationsChanged', () => { if (valid()) emit('notifications'); });
     connection.on('EventsChanged', () => { if (valid()) emit('events'); });
     connection.on('IncidentsChanged', () => { if (valid()) emit('incidents'); });
+    connection.on('HealthChanged', () => { if (valid()) emit('health'); });
+    connection.on('WorkforceChanged', () => { if (valid()) emit('workforce'); });
     connection.on('CameraRuntimeChanged', id => { if (valid() && id && readyCameras.has(id)) emit('camera'); });
     connection.onreconnecting(() => { if (valid()) { readyCameras.clear(); setOnline(false); } });
     connection.onreconnected(() => { if (valid()) void validate(true); });
