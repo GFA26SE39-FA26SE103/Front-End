@@ -36,7 +36,7 @@ function DetectionImage({ imageUrl, label }: { imageUrl: string; label: string }
 
 function CompletionEvidence({ task }: { task: OperationalTask }) {
   const load = useCallback((signal: AbortSignal) => getTaskEvidence(task.taskId, signal), [task.taskId]);
-  const { data, error, refresh } = useTaskPolling(load);
+  const { data, error, refresh } = useTaskPolling(load, false, true);
   return <Card className={s.card}><div className={s.toolbar}><h3>Completion evidence</h3></div>
     {error ? <p role="alert">Completion evidence unavailable. <Button variant="secondary" onClick={refresh}>Retry evidence</Button></p> : !data ? <p role="status">Loading submissions…</p>
       : !data.submissions.length ? <p className={s.muted}>No completion submission yet.</p>
@@ -53,7 +53,7 @@ function TaskDetail({ taskId }: { taskId: string }) {
   const load = useCallback(async (signal: AbortSignal) => {
     try { return await getManagerTask(taskId, signal); } catch (cause) { throw new Error(problem(cause)); }
   }, [taskId]);
-  const { data, error, refresh } = useTaskPolling(load);
+  const { data, error, refresh } = useTaskPolling(load, false, true);
   const visible = error ? undefined : data;
   return <ManagerLayout title="Task details"><div className={s.page}>
     <div className={s.toolbar}><DetailBack fallback="/manager/tasks" /></div>

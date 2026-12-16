@@ -2,6 +2,7 @@ import { compactNotification } from './notificationText';
 import { useSyncExternalStore } from 'react';
 import { listNotifications, type NotificationItem } from '../api/notifications';
 import { loadSession } from '../auth/session';
+import { isRealtimeConnected, REALTIME_RECONCILE_MS, subscribeRealtime } from '../realtime/operations';
 
 export type NotificationToast = { id: string; title: string; message: string };
 export type NotificationFeedSnapshot = { unread: number; toasts: NotificationToast[] };
@@ -21,7 +22,9 @@ export function createNotificationFeed(
   let snapshot: NotificationFeedSnapshot = { unread: 0, toasts: [] };
   let seen: Set<string> | null = null;
   let owner: string | null = null;
-  let timer: ReturnType<typeof setInterval> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let pushTimer: ReturnType<typeof setTimeout> | undefined;
+  let unsubscribeRealtime: (() => void) | undefined;
   let subscribers = 0;
   let loading = false;
   let queued = false;
@@ -37,7 +40,7 @@ export function createNotificationFeed(
   };
   const refresh = async () => {
     const user = currentUser();
-    if (!user) return;
+    if (!user) { owner = null; seen = null; emit({ unread: 0, toasts: [] }); return; }
     if (user !== owner) {
       owner = user;
       seen = null;
@@ -47,7 +50,7 @@ export function createNotificationFeed(
     loading = true;
     try {
       const items = await fetchItems();
-      if (owner !== user) return;
+      if (owner !== user || currentUser() !== user) return;
       const known = seen;
       const fresh = known ? items.filter((item) => !item.readAt && !known.has(item.notificationId)).slice(0, MAX_TOASTS) : [];
       seen = new Set(items.map((item) => item.notificationId));
@@ -59,6 +62,10 @@ export function createNotificationFeed(
     } finally {
       loading = false;
       if (queued) { queued = false; void refresh(); }
+      else if (subscribers > 0) {
+        clearTimeout(timer);
+        timer = setTimeout(() => void refresh(), isRealtimeConnected() ? REALTIME_RECONCILE_MS : NOTIFICATION_POLL_MS);
+      }
     }
   };
   const subscribe = (listener: () => void) => {
@@ -66,12 +73,16 @@ export function createNotificationFeed(
     subscribers += 1;
     if (subscribers === 1) {
       void refresh();
-      timer = setInterval(() => void refresh(), NOTIFICATION_POLL_MS);
+      unsubscribeRealtime = subscribeRealtime(event => {
+        if (event !== 'notifications' && event !== 'resync' && event !== 'connection') return;
+        if (pushTimer !== undefined) return;
+        pushTimer = setTimeout(() => { pushTimer = undefined; void refresh(); }, 100);
+      });
     }
     return () => {
       listeners.delete(listener);
       subscribers -= 1;
-      if (subscribers === 0) clearInterval(timer);
+      if (subscribers === 0) { clearTimeout(timer); clearTimeout(pushTimer); pushTimer = undefined; unsubscribeRealtime?.(); }
     };
   };
   return { subscribe, getSnapshot: () => snapshot, refresh, dismiss };

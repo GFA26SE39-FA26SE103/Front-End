@@ -30,6 +30,6 @@ export const getNotificationSettings = () => apiFetch<NotificationSettings>('/ap
 export const updateNotificationSettings = (request: UpdateNotificationSettings) => apiFetch<NotificationSettings>('/api/admin/settings/notifications', {
   method: 'PUT', body: JSON.stringify(request),
 });
-export const listNotifications = () => apiFetch<NotificationItem[]>('/api/me/notifications');
+export const listNotifications = (signal?: AbortSignal) => apiFetch<NotificationItem[]>('/api/me/notifications', { signal });
 export const markNotificationRead = (notificationId: string) => apiFetch<void>(`/api/me/notifications/${encodeURIComponent(notificationId)}/read`, { method: 'POST', responseType: 'text' });
 export const markAllNotificationsRead = () => apiFetch<void>('/api/me/notifications/read-all', { method: 'POST', responseType: 'text' });

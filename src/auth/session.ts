@@ -26,6 +26,7 @@ export function saveSession(session: AuthSession, remember: boolean): void {
   clearSession();
   const storage = remember ? localStorage : sessionStorage;
   storage.setItem(SESSION_KEY, JSON.stringify(session));
+  window.dispatchEvent(new Event('auth:changed'));
 }
 
 export function loadSession(): AuthSession | null {
@@ -51,6 +52,7 @@ export function updateSessionUser(user: AuthUser): void {
   if (JSON.stringify(session.user) === JSON.stringify(user)) return;
   const storage = sessionStorage.getItem(SESSION_KEY) ? sessionStorage : localStorage;
   storage.setItem(SESSION_KEY, JSON.stringify({ ...session, user }));
+  window.dispatchEvent(new Event('auth:changed'));
 }
 
 export function applyRenewal(previousToken: string, renewed: AuthSession, activityDelayMs: number): void {
@@ -61,10 +63,12 @@ export function applyRenewal(previousToken: string, renewed: AuthSession, activi
   if (!renewed.accessToken || !Number.isFinite(expiry) || expiry <= Date.parse(current.expiresAt)) return;
   const storage = sessionStorage.getItem(SESSION_KEY) ? sessionStorage : localStorage;
   storage.setItem(SESSION_KEY, JSON.stringify({ ...renewed, expiresAt: new Date(expiry).toISOString() }));
+  window.dispatchEvent(new Event('auth:changed'));
 }
 
 export function clearSession(): void {
   localStorage.removeItem(SESSION_KEY);
   sessionStorage.removeItem(SESSION_KEY);
+  window.dispatchEvent(new Event('auth:changed'));
 }
 

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,6 +30,19 @@ function show(role: 'MANAGER' | 'OPERATOR' | 'ADMIN', query = '') {
 }
 
 describe('desktop notification inbox', () => {
+  it('does not overlap or discard a slow request when fallback ticks', async () => {
+    vi.useFakeTimers();
+    let finish: (response: Response) => void = () => {};
+    vi.mocked(globalThis.fetch).mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }));
+    const calls = vi.mocked(globalThis.fetch).mock.calls.length;
+    show('OPERATOR');
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(10000));
+      expect(vi.mocked(globalThis.fetch).mock.calls.length - calls).toBe(1);
+      await act(async () => { finish(json([])); await Promise.resolve(); });
+      expect(screen.getByText('No notifications yet.')).toBeVisible();
+    } finally { vi.useRealTimers(); }
+  });
   beforeEach(() => {
     posts = []; failRead = false;
     items = [note('n-1', 'Task needs assignment'), note('n-2', 'Shift published', 'SHIFT_PUBLISHED')];

@@ -7,6 +7,7 @@ import { AdminLayout } from '../components/AdminLayout';
 import { Button } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { refreshNotificationFeed } from '../components/notificationFeed';
+import { isRealtimeConnected, REALTIME_RECONCILE_MS, subscribeRealtime } from '../realtime/operations';
 import { compactNotification } from '../components/notificationText';
 import { pageCount } from '../components/paging';
 import list from './operator/OperationalEvents.module.css';
@@ -94,6 +95,7 @@ function Inbox({ role }: { role: InboxRole }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [filter, setFilter] = useState<'all' | 'unread'>(role !== 'admin' && search.get('filter') === 'unread' ? 'unread' : 'all');
   const [query, setQuery] = useState(role !== 'admin' ? search.get('query') ?? '' : '');
   function remember(key: 'filter' | 'query' | 'page', value: string) {
@@ -135,18 +137,41 @@ function Inbox({ role }: { role: InboxRole }) {
   }, []);
   useEffect(() => {
     let active = true;
-    listNotifications().then((value) => {
+    let loading = false;
+    let queued = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const controller = new AbortController();
+    function refresh() {
+      if (!active || document.visibilityState === 'hidden') return;
+      if (loading) { queued = true; return; }
+      if (timer !== undefined) return;
+      timer = setTimeout(() => { timer = undefined; void load(); }, 100);
+    }
+    async function load() {
+      loading = true;
+      try {
+      const value = await listNotifications(controller.signal);
       if (!active) return;
+      setLoadError('');
       setItems(value.map((item) => ({ ...item, readAt: item.readAt ?? acknowledged.current.get(item.notificationId) ?? null })));
       const requested = value.find((item) => item.notificationId === requestedId);
       if (requested) void read(requested).then((saved) => {
         if (saved && active) navigate(destination(requested, role), role !== 'admin'
           ? { replace: true, state: { inboxReturn: true } } : undefined);
       });
-    }).catch((reason: unknown) => {
-      if (active) setError(reason instanceof Error ? reason.message : 'Notifications could not be loaded.');
-    }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      } catch (reason: unknown) {
+        if (active) setLoadError(reason instanceof Error ? reason.message : 'Notifications could not be loaded.');
+      } finally {
+        loading = false;
+        if (active) { setLoading(false); if (queued) { queued = false; refresh(); } }
+      }
+    }
+    const unsubscribe = subscribeRealtime(event => { if (event === 'notifications' || event === 'resync') refresh(); });
+    const fallback = setInterval(() => { if (!isRealtimeConnected()) refresh(); }, 5000);
+    const safety = setInterval(refresh, REALTIME_RECONCILE_MS);
+    document.addEventListener('visibilitychange', refresh);
+    void load();
+    return () => { active = false; controller.abort(); unsubscribe(); clearTimeout(timer); clearInterval(fallback); clearInterval(safety); document.removeEventListener('visibilitychange', refresh); };
   }, [read, requestedId, navigate, role, retry]);
   const open = async (event: MouseEvent<HTMLAnchorElement>, item: NotificationItem) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) { void read(item); return; }
@@ -192,8 +217,8 @@ function Inbox({ role }: { role: InboxRole }) {
       </div>
       <input type="search" aria-label="Search notifications" placeholder="Search notifications" value={query} onChange={(event) => { setQuery(event.target.value); remember('query', event.target.value); }} />
     </div>
-    {error && <p className={s.error} role="alert">{error} {!items.length && <Button variant="secondary" onClick={() => {
-      setError(''); setLoading(true); setRetry(value => value + 1);
+    {(error || loadError) && <p className={s.error} role="alert">{error || loadError} {loadError && <Button variant="secondary" onClick={() => {
+      setLoadError(''); setLoading(true); setRetry(value => value + 1);
     }}>Retry</Button>}</p>}
     <div className={s.inboxListPane} key={page}>
       <table className={s.notificationTable} aria-label="Notifications">

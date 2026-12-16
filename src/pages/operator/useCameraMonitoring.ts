@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isRealtimeConnected, REALTIME_RECONCILE_MS, subscribeRealtime } from '../../realtime/operations';
 import type { Tone } from '../../components/ui';
 import { getCameraIncidents, getCameraMonitoringRuntime, type CameraMonitoringRuntime, type IncidentFeed } from '../../api/monitoringRuntime';
 import { getOperationalEvent, listOperationalEvents, type EventDetail, type OperationalEvent } from '../../api/operationalEvents';
@@ -90,9 +91,16 @@ export function useCameraMonitoring(cameraId: string, enabled = true, pollInterv
   useEffect(() => {
     if (!enabled || !withTasks || !eventKey) return;
     let active = true;
+    let loading = false;
+    let queued = false;
+    let pushTimer: ReturnType<typeof setTimeout> | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
     const load = async () => {
+      if (!active) return;
+      if (loading) { queued = true; return; }
+      loading = true;
+      clearTimeout(timer);
       const ids = eventKey.split(',');
       const [waiting, ...details] = await Promise.allSettled([
         listTasks({ needsAssignment: true }, controller.signal),
@@ -106,10 +114,18 @@ export function useCameraMonitoring(cameraId: string, enabled = true, pollInterv
         if (detail.status === 'fulfilled') value[id] = summarizeEventTasks((detail.value as EventDetail).tasks, needs);
       });
       setEventTasks(previous => ({ key: eventKey, value: { ...(previous.key === eventKey ? previous.value : {}), ...value } }));
-      timer = setTimeout(() => void load(), Math.max(20, taskInterval));
+      loading = false;
+      timer = setTimeout(() => void load(), queued ? 100 : isRealtimeConnected() ? REALTIME_RECONCILE_MS : Math.max(20, taskInterval));
+      queued = false;
     };
+    const unsubscribe = subscribeRealtime(event => {
+      if (event !== 'tasks' && event !== 'resync' && event !== 'connection') return;
+      if (loading) { queued = true; return; }
+      if (pushTimer !== undefined) return;
+      pushTimer = setTimeout(() => { pushTimer = undefined; void load(); }, 100);
+    });
     void load();
-    return () => { active = false; controller.abort(); if (timer !== undefined) clearTimeout(timer); };
+    return () => { active = false; unsubscribe(); controller.abort(); clearTimeout(pushTimer); if (timer !== undefined) clearTimeout(timer); };
   }, [enabled, withTasks, eventKey, taskInterval]);
 
   if (!enabled || state.cameraId !== cameraId) return empty();

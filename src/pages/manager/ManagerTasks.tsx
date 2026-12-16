@@ -22,7 +22,7 @@ export default function ManagerTasks() {
       : cause instanceof ApiError && (cause.status === 400 || cause.status === 404 || cause.status === 422) ? 'These filters are unavailable. Reset filters and try again.'
         : 'Could not load tasks. Try again.'); }
   }, [status, zoneId, search, page]);
-  const { data, error, refresh } = useTaskPolling(load);
+  const { data, error, refresh } = useTaskPolling(load, false, true);
   const visible = error ? undefined : data;
   const changePage = (value: number) => { const next = new URLSearchParams(params); next.set('page', String(value)); setParams(next); };
   return <ManagerLayout title="Tasks"><div className={`${list.page} ${list.managerPage}`}>

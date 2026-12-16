@@ -50,7 +50,7 @@ export default function OperatorTasks() {
   const [created, setCreated] = useState<OperationalTask>();
   const canCreate = loadSession()?.user.role === 'OPERATOR';
   const load = useCallback((signal: AbortSignal) => listTasks({ status: status === 'ALL' ? taskStatuses.join(',') : status }, signal), [status]);
-  const { data: tasks, error, refresh } = useTaskPolling(load);
+  const { data: tasks, error, refresh } = useTaskPolling(load, false, true);
   const board = useBoard(tasks, 'Task');
   return <OperatorLayout title="Tasks">
     <div ref={scroll} className={list.page}>
@@ -190,7 +190,7 @@ function TaskDetail({ taskId }: { taskId: string }) {
   const [assigning, setAssigning] = useState(false);
   const [notice, setNotice] = useState('');
   const load = useCallback((signal: AbortSignal) => getTask(taskId, signal), [taskId]);
-  const { data: task, error, refresh, checkedAt } = useTaskPolling(load, assigning);
+  const { data: task, error, refresh, checkedAt } = useTaskPolling(load, assigning, true);
   const canAssign = loadSession()?.user.role === 'OPERATOR';
   // null until the offers load; false when automatic dispatch never found anyone to offer the task to.
   const [ringOffersSent, setRingOffersSent] = useState<boolean | null>(null);
@@ -236,7 +236,7 @@ function TaskDetail({ taskId }: { taskId: string }) {
 
 function TaskOffers({ taskId, onLoaded }: { taskId: string; onLoaded?: (ringOffersSent: boolean) => void }) {
   const load = useCallback((signal: AbortSignal) => listTaskOffers({ taskId }, signal), [taskId]);
-  const { data: offers, error, checkedAt, refresh } = useTaskPolling(load);
+  const { data: offers, error, checkedAt, refresh } = useTaskPolling(load, false, true);
   useEffect(() => { if (offers) onLoaded?.(offers.some(offer => offer.dispatchScope !== 'MANUAL')); }, [offers, onLoaded]);
   return <Card><CardHeader title="Dispatch offers"><PageUpdatedAt updatedAt={error ? undefined : checkedAt?.toISOString()} /></CardHeader>
     {error && <p className={s.error} role="alert">{error} <Button variant="secondary" onClick={refresh}>Retry offers</Button></p>}
