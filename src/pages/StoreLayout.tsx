@@ -539,7 +539,7 @@ export default function StoreLayout() {
                     setActionMessage('');
                   }}
                 >
-                  {zoneEditing ? 'Cancel drawing' : 'Add new zone'}
+                  {zoneEditing ? (initialZoneId ? 'Close editor' : 'Cancel drawing') : 'Add new zone'}
                 </Button>
               </div>
             )}
@@ -554,6 +554,13 @@ export default function StoreLayout() {
               onSelectCamera={id => { setSelectedCameraId(id); setCameraSelectionError(''); }}
               onChangePlacement={changePlacement}
               zones={zones}
+              onSelectZone={coverageEditing || adjacencyOpen ? undefined : id => {
+                setInitialZoneId(id);
+                setZoneEditing(true);
+                setSelectedCameraId(null);
+                setActionError('');
+                setActionMessage('');
+              }}
               zoneEditor={zoneEditing ? { zones, initialZoneId, saving: zoneSaving, onSave: saveZone, onDelete: removeZone, onCancel: () => setZoneEditing(false) } : undefined}
             />
           ) : mapState.status === 'loading' || (mapState.status === 'idle' && Boolean(selectedFloor?.mapAssetUrl)) ? (

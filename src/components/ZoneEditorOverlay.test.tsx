@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { ZoneEditorOverlay } from './ZoneEditorOverlay';
+import { ZoneEditorOverlay, ZoneLayer } from './ZoneEditorOverlay';
 
 vi.mock('../api/floors', () => ({
   getZoneUsage: vi.fn().mockResolvedValue({ dependencies: [], monitoring: null, recentStaffNames: [] }),
@@ -190,5 +190,18 @@ describe('ZoneEditorOverlay', () => {
     const label = screen.getByTestId('zone-label-zone-rectangle');
     expect(label).toHaveTextContent('Produce');
     expect(label).toHaveStyle({ left: '30%', top: '30%' });
+  });
+});
+
+
+describe('ZoneLayer selection', () => {
+  it('opens the same zone from its polygon and name, including keyboard selection', async () => {
+    const onSelectZone = vi.fn();
+    const user = userEvent.setup();
+    render(<ZoneLayer zones={[rectangleZone]} onSelectZone={onSelectZone} />);
+    await user.click(screen.getByRole('button', { name: 'Edit zone Produce' }));
+    await user.click(screen.getByRole('button', { name: 'Produce', exact: true }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Produce', exact: true }), { key: 'Enter' });
+    expect(onSelectZone.mock.calls).toEqual([['zone-rectangle'], ['zone-rectangle'], ['zone-rectangle']]);
   });
 });

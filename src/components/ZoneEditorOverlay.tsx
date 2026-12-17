@@ -413,7 +413,7 @@ export function ZoneEditorOverlay({ initialZoneId, zones, saving, onSave, onDele
         preserveAspectRatio="none"
         aria-label="Zone drawing area"
         onPointerDown={(event) => {
-          if (saving || event.button !== 0 || rectangleDrag.current || moveDrag.current || resizeDrag.current) return;
+          if (initialZoneId || saving || event.button !== 0 || rectangleDrag.current || moveDrag.current || resizeDrag.current) return;
           const start = pointForClient(event.clientX, event.clientY);
           rectangleDrag.current = { pointerId: event.pointerId, start, drawing: false };
           event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -533,13 +533,17 @@ export function ZoneEditorOverlay({ initialZoneId, zones, saving, onSave, onDele
 }
 
 /** Read-only zone polygons and labels, kept on the plan while the zone editor is closed. */
-export function ZoneLayer({ zones }: { zones: ZoneRecord[] }) {
+export function ZoneLayer({ zones, onSelectZone }: { zones: ZoneRecord[]; onSelectZone?: (zoneId: string) => void }) {
   return (
-    <div className={s.zoneLayer} data-testid="zone-layer" aria-hidden="true">
+    <div className={s.zoneLayer} data-testid="zone-layer" aria-hidden={onSelectZone ? undefined : true}>
       <svg viewBox="0 0 1000 1000" preserveAspectRatio="none">
         {zones.map((zone) => {
           const color = zone.colorHex ?? DEFAULT_COLOR;
-          return <polygon key={zone.zoneId} points={pointsAttribute(zone.mapPolygon)} fill={color} stroke={color} className={s.zone} />;
+          return <polygon key={zone.zoneId} points={pointsAttribute(zone.mapPolygon)} fill={color} stroke={color} className={s.zone} style={onSelectZone ? { pointerEvents: 'auto', cursor: 'pointer' } : undefined}
+            role={onSelectZone ? 'button' : undefined} tabIndex={onSelectZone ? 0 : undefined}
+            aria-label={onSelectZone ? `Edit zone ${zone.name}` : undefined}
+            onClick={onSelectZone ? () => onSelectZone(zone.zoneId) : undefined}
+            onKeyDown={onSelectZone ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelectZone(zone.zoneId); } } : undefined} />;
         })}
       </svg>
       {zones.map((zone) => {
@@ -549,7 +553,10 @@ export function ZoneLayer({ zones }: { zones: ZoneRecord[] }) {
           <span
             key={`label-${zone.zoneId}`}
             className={s.zoneLabel}
-            style={{ left: percentage(center.x), top: percentage(center.y), backgroundColor: color, color: textColorFor(color) }}
+            style={{ left: percentage(center.x), top: percentage(center.y), backgroundColor: color, color: textColorFor(color), pointerEvents: onSelectZone ? 'auto' : undefined, cursor: onSelectZone ? 'pointer' : undefined }}
+            role={onSelectZone ? 'button' : undefined} tabIndex={onSelectZone ? 0 : undefined}
+            onClick={onSelectZone ? () => onSelectZone(zone.zoneId) : undefined}
+            onKeyDown={onSelectZone ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelectZone(zone.zoneId); } } : undefined}
           >
             {zone.name}
           </span>
