@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthSession } from '../auth/session';
-import { createRealtimeClient, type RealtimeConnection } from './operations';
+import { DefaultHttpClient, HttpResponse, NullLogger } from '@microsoft/signalr';
+import { createRealtimeClient, OperationsHttpClient, type RealtimeConnection } from './operations';
 
 function connection() {
   const handlers = new Map<string, (id?: string) => void>();
@@ -19,7 +20,64 @@ const session = (): AuthSession => ({ accessToken: 'test-token', expiresAt: new 
   user: { userId: 'user-1', role: 'OPERATOR', status: 'ACTIVE', roleId: 'role', email: 'a@test', fullName: 'A' } });
 
 describe('operations realtime', () => {
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+  it.each([true, false])('waits for the final POST before DELETE, even on failure (success=%s)', async success => {
+    const client = new OperationsHttpClient(NullLogger.instance);
+    let finish!: () => void;
+    const pending = new Promise<HttpResponse>((resolve, reject) => {
+      finish = () => success ? resolve(new HttpResponse(200)) : reject(new Error('Offline'));
+    });
+    const send = vi.spyOn(DefaultHttpClient.prototype, 'send')
+      .mockReturnValueOnce(pending).mockResolvedValue(new HttpResponse(202));
+    const close = client.post('/hub?id=old');
+    const cleanup = client.delete('/hub?id=old');
+    expect(send).toHaveBeenCalledTimes(1);
+    finish();
+    if (success) await expect(close).resolves.toMatchObject({ statusCode: 200 });
+    else await expect(close).rejects.toThrow('Offline');
+    await expect(cleanup).resolves.toMatchObject({ statusCode: 202 });
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ method: 'DELETE' }));
+  });
+  it('keeps the connection while routes exchange listeners', async () => {
+    const socket = connection();
+    const build = vi.fn(() => socket.value);
+    const client = createRealtimeClient(session, build);
+    const leave = client.subscribe(() => {});
+    leave();
+    const dispose = client.subscribe(() => {});
+    await Promise.resolve();
+    expect(build).toHaveBeenCalledOnce();
+    expect(socket.value.stop).not.toHaveBeenCalled();
+    dispose();
+    await Promise.resolve();
+    expect(socket.value.stop).toHaveBeenCalledOnce();
+  });
+  it('keeps a renewed session until original expiry and ignores stale connections after switching users', async () => {
+    vi.useFakeTimers();
+    let current = session();
+    const first = connection(), second = connection(), third = connection();
+    const build = vi.fn().mockReturnValueOnce(first.value).mockReturnValueOnce(second.value).mockReturnValue(third.value);
+    const client = createRealtimeClient(() => current, build);
+    const events = vi.fn();
+    const dispose = client.subscribe(events);
+    await vi.advanceTimersByTimeAsync(30000);
+    current = { ...session(), accessToken: 'extended' };
+    window.dispatchEvent(new Event('auth:changed'));
+    expect(build).toHaveBeenCalledOnce();
+    expect(build.mock.calls[0][0]()).toBe('extended');
+    await vi.advanceTimersByTimeAsync(570000);
+    expect(first.value.stop).toHaveBeenCalledOnce();
+    expect(build).toHaveBeenCalledTimes(2);
+    current = { ...session(), user: { ...current.user, userId: 'other' } };
+    window.dispatchEvent(new Event('auth:changed'));
+    expect(second.value.stop).toHaveBeenCalledOnce();
+    expect(build.mock.calls[1][0]()).toBe('');
+    events.mockClear();
+    second.emit('NotificationsChanged');
+    expect(events).not.toHaveBeenCalled();
+    dispose();
+    await Promise.resolve();
+  });
   it('shares one connection, resyncs after connect/reconnect and falls back during disconnect', async () => {
     vi.useFakeTimers();
     const socket = connection();
@@ -48,7 +106,7 @@ describe('operations realtime', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(client.connected()).toBe(true);
     a(); expect(socket.value.stop).not.toHaveBeenCalled();
-    b(); expect(socket.value.stop).toHaveBeenCalledTimes(1);
+    b(); await Promise.resolve(); expect(socket.value.stop).toHaveBeenCalledTimes(1);
   });
   it('authorizes camera watches, rejoins after reconnect and filters stale camera hints', async () => {
     vi.useFakeTimers();
