@@ -1,4 +1,4 @@
-import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
+import { DefaultHttpClient, HubConnectionBuilder, LogLevel, NullLogger, type HttpRequest, type HttpResponse } from '@microsoft/signalr';
 import { apiResourceUrl } from '../api/client';
 import { loadSession, type AuthSession } from '../auth/session';
 
@@ -8,8 +8,26 @@ export type RealtimeConnection = {
   on(name: string, handler: (cameraId?: string) => void): void;
   onclose(handler: () => void): void; onreconnecting(handler: () => void): void; onreconnected(handler: () => void): void;
 };
+// SignalR sends Close without awaiting it. Let the pending send finish before
+// long polling deletes that connection. Never delay GETs or swallow HTTP errors.
+export class OperationsHttpClient extends DefaultHttpClient {
+  private pending?: Promise<HttpResponse>;
+
+  override async send(request: HttpRequest): Promise<HttpResponse> {
+    if (request.method === 'DELETE' && this.pending) {
+      await this.pending.catch(() => undefined);
+    }
+    if (request.method !== 'POST') return super.send(request);
+    const send = this.pending = super.send(request);
+    try { return await send; }
+    finally { if (this.pending === send) this.pending = undefined; }
+  }
+}
+
 const buildConnection = (token: () => string): RealtimeConnection => new HubConnectionBuilder()
-  .withUrl(apiResourceUrl('/hubs/operations'), { accessTokenFactory: token, withCredentials: false })
+  .withUrl(apiResourceUrl('/hubs/operations'), {
+    accessTokenFactory: token, withCredentials: false, httpClient: new OperationsHttpClient(NullLogger.instance),
+  })
   .withAutomaticReconnect([0, 2000, 10000, 30000]).configureLogging(LogLevel.None).build();
 
 /** One reference-counted connection. Messages invalidate existing REST loaders, never patch business state. */
@@ -20,6 +38,8 @@ export function createRealtimeClient(getSession = loadSession, build = buildConn
   let joinCamera: ((id: string) => Promise<void>) | undefined;
   let socket: RealtimeConnection | undefined;
   let key = '';
+  let activeToken = '';
+  let activeUntil = 0;
   let online = false;
   let generation = 0;
   let failures = 0;
@@ -28,11 +48,13 @@ export function createRealtimeClient(getSession = loadSession, build = buildConn
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   const identity = (session: AuthSession | null) => session && Date.parse(session.expiresAt) > Date.now()
     && ['ADMIN', 'OPERATOR', 'MANAGER'].includes(session.user.role)
-    ? `${session.user.userId}:${session.user.role}:${session.accessToken}` : '';
+    && session.user.status === 'ACTIVE' && session.accessToken
+    ? `${session.user.userId}:${session.user.role}` : '';
   const emit = (event: RealtimeEvent) => listeners.forEach(listener => listener(event));
   const setOnline = (value: boolean) => { if (online !== value) { online = value; emit('connection'); } };
   function stop() {
     generation++;
+    activeToken = ''; activeUntil = 0;
     clearTimeout(retry); clearTimeout(expiry); clearInterval(heartbeat);
     const previous = socket; socket = undefined;
     readyCameras.clear(); joinCamera = undefined;
@@ -47,11 +69,22 @@ export function createRealtimeClient(getSession = loadSession, build = buildConn
     if (!listeners.size) return;
     const session = getSession();
     const next = identity(session);
-    if (next === key) return;
+    if (next === key && (!session || !next || !socket || session.accessToken === activeToken)) return;
+    // A normal renewal for the same principal leaves the original transport
+    // valid only until its original expiry. Reconnects use the latest token.
+    if (next === key && session && online && Date.parse(session.expiresAt) > activeUntil && Date.now() < activeUntil) {
+      activeToken = session.accessToken;
+      return;
+    }
     stop(); key = next;
     if (!next || !session) return;
     const epoch = generation;
-    const connection = build(() => identity(getSession()) === next ? getSession()!.accessToken : '');
+    activeToken = session.accessToken;
+    activeUntil = Date.parse(session.expiresAt);
+    const connection = build(() => {
+      const latest = getSession();
+      return generation === epoch && latest && identity(latest) === next ? latest.accessToken : '';
+    });
     socket = connection;
     const valid = () => socket === connection && generation === epoch && identity(getSession()) === next;
     joinCamera = async id => {
@@ -124,13 +157,15 @@ export function createRealtimeClient(getSession = loadSession, build = buildConn
       }
       return () => {
         listeners.delete(listener);
-        if (!listeners.size) {
+        // React disposes the old route before subscribing the new route.
+        if (!listeners.size) queueMicrotask(() => {
+          if (listeners.size) return;
           window.removeEventListener('auth:changed', check);
           window.removeEventListener('auth:expired', check);
           window.removeEventListener('storage', check);
           document.removeEventListener('visibilitychange', visible);
           stop(); key = ''; failures = 0;
-        }
+        });
       };
     },
   };
