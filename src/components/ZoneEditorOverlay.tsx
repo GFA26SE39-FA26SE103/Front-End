@@ -200,6 +200,7 @@ export function ZoneEditorOverlay({ initialZoneId, zones, saving, onSave, onDele
       const next = clampToolbarPosition(current.x, current.y);
       return current.x === next.x && current.y === next.y ? current : next;
     });
+    keepToolbarOnScreen();
     window.addEventListener('resize', keepToolbarOnScreen);
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(keepToolbarOnScreen);
     if (toolbarRef.current) observer?.observe(toolbarRef.current);
@@ -207,7 +208,7 @@ export function ZoneEditorOverlay({ initialZoneId, zones, saving, onSave, onDele
       observer?.disconnect();
       window.removeEventListener('resize', keepToolbarOnScreen);
     };
-  }, []);
+  }, [complete]);
 
   const startMove = (event: PointerEvent<SVGPolygonElement>, zone: ZoneRecord) => {
     event.stopPropagation();
@@ -354,8 +355,16 @@ export function ZoneEditorOverlay({ initialZoneId, zones, saving, onSave, onDele
         <span aria-hidden="true">⋮⋮</span> Zone editor
       </button>
 
-      <p className={s.drawHint}>Select a zone to edit it, or drag on empty space to draw a new zone.</p>
 
+      <label className={s.field}>Zone name<input value={name} maxLength={100} onChange={(event) => setName(event.target.value)} /></label>
+      <label className={s.field}>Zone type
+        <select value={zoneType} onChange={(event) => setZoneType(event.target.value)} required>
+          <option value="">Select zone type</option>
+          {zoneTypes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+      </label>
+      <details className={s.appearance}>
+        <summary>Appearance &amp; area</summary>
       <div className={s.palette} aria-label="Preset zone colors">
         {colors.map(([label, value]) => (
           <button
@@ -371,17 +380,11 @@ export function ZoneEditorOverlay({ initialZoneId, zones, saving, onSave, onDele
         <label className={s.customColor}>Custom<input aria-label="Custom zone color" type="color" value={colorHex} onChange={(event) => setColorHex(event.target.value.toUpperCase())} /></label>
       </div>
 
-      <label className={s.field}>Zone name<input value={name} maxLength={100} onChange={(event) => setName(event.target.value)} /></label>
-      <label className={s.field}>Zone type
-        <select value={zoneType} onChange={(event) => setZoneType(event.target.value)} required>
-          <option value="">Select zone type</option>
-          {zoneTypes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-      </label>
       <label className={s.field}>Zone area (m²)
         <input aria-label="Zone area (m²)" inputMode="decimal" value={areaM2}
           onChange={(event) => { setAreaM2(event.target.value); setAreaEdited(true); }} />
       </label>
+      </details>
       {selectedZoneId && <ZoneUsageSummary key={`${selectedZoneId}:${usageRevision}`} zoneId={selectedZoneId} />}
       {error && <p className={s.error} role="alert">{error}</p>}
       {confirmDelete && <div className={s.deleteConfirm} role="alert">
@@ -524,7 +527,7 @@ export function ZoneEditorOverlay({ initialZoneId, zones, saving, onSave, onDele
         />
       ))}
 
-      {typeof document !== 'undefined' && createPortal(toolbar, document.body)}
+      {typeof document !== 'undefined' && createPortal(complete ? toolbar : null, document.body)}
     </div>
   );
 }

@@ -9,8 +9,8 @@ import s from './AdminLayout.module.css';
 
 const NAV = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: 'nav-grid', activeIcon: 'nav-grid-active' },
-  { to: '/admin/store-layout', label: 'Store layout', icon: 'nav-pin', activeIcon: 'nav-pin-active' },
   { to: '/admin/cameras', label: 'Cameras', icon: 'nav-camera', activeIcon: 'nav-camera-active' },
+  { to: '/admin/store-layout', label: 'Store layout', icon: 'nav-pin', activeIcon: 'nav-pin-active' },
   { to: '/admin/live-floor-map', label: 'Live floor map', icon: 'layers' },
   { to: '/admin/ai-config', label: 'Monitoring rules', icon: 'nav-sliders', activeIcon: 'nav-sliders-active' },
   { to: '/admin/incident-types', label: 'Event, incident & task types', icon: 'nav-tag', activeIcon: 'nav-tag-active' },

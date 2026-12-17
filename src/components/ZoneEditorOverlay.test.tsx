@@ -47,12 +47,15 @@ describe('ZoneEditorOverlay', () => {
   it('draws a rectangle by dragging, names and colors it, then saves four normalized points', async () => {
     const user = userEvent.setup();
     const { layer, onSave } = renderEditor();
+    expect(screen.queryByRole('toolbar', { name: 'Zone drawing tools' })).not.toBeInTheDocument();
 
     fireEvent.pointerDown(layer, { pointerId: 7, clientX: 180, clientY: 90 });
     fireEvent.pointerMove(layer, { pointerId: 7, clientX: 500, clientY: 250 });
     fireEvent.pointerUp(layer, { pointerId: 7, clientX: 500, clientY: 250 });
     await user.type(screen.getByLabelText('Zone name'), 'Produce');
     await user.selectOptions(screen.getByLabelText('Zone type'), 'Store Aisle');
+    expect(screen.getByText('Appearance & area').closest('details')).not.toHaveAttribute('open');
+    await user.click(screen.getByText('Appearance & area'));
     await user.click(screen.getByRole('button', { name: 'Green' }));
     await user.click(screen.getByRole('button', { name: 'Save zone' }));
 
@@ -76,6 +79,7 @@ describe('ZoneEditorOverlay', () => {
     expect(screen.queryByRole('button', { name: 'Rectangle' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Polygon' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Edit zone Produce' }));
+    await user.click(screen.getByText('Appearance & area'));
     const area = screen.getByLabelText('Zone area (m²)');
     await user.type(area, '0');
     await user.click(screen.getByRole('button', { name: 'Save zone' }));
@@ -88,7 +92,10 @@ describe('ZoneEditorOverlay', () => {
   });
 
   it('renders the tools in a draggable floating widget', () => {
-    renderEditor();
+    const { layer } = renderEditor();
+    fireEvent.pointerDown(layer, { pointerId: 7, clientX: 180, clientY: 90 });
+    fireEvent.pointerMove(layer, { pointerId: 7, clientX: 500, clientY: 250 });
+    fireEvent.pointerUp(layer, { pointerId: 7, clientX: 500, clientY: 250 });
     const toolbar = screen.getByRole('toolbar', { name: 'Zone drawing tools' });
     const handle = screen.getByRole('button', { name: 'Move zone toolbar' });
     vi.spyOn(toolbar, 'getBoundingClientRect').mockReturnValue({ ...rect, left: 116, top: 66, width: 290, height: 280, right: 406, bottom: 346 });
@@ -100,7 +107,7 @@ describe('ZoneEditorOverlay', () => {
     fireEvent.pointerUp(handle, { pointerId: 9, clientX: 820, clientY: 120 });
 
     expect(toolbar).toHaveStyle({ position: 'fixed', left: '716px', top: '66px' });
-    expect(screen.getByText(/drag on empty space/)).toBeInTheDocument();
+    expect(screen.queryByText(/drag on empty space/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Move' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resize' })).not.toBeInTheDocument();
   });
