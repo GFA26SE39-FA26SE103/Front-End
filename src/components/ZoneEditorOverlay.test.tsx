@@ -200,8 +200,8 @@ describe('ZoneLayer selection', () => {
     const user = userEvent.setup();
     render(<ZoneLayer zones={[rectangleZone]} onSelectZone={onSelectZone} />);
     await user.click(screen.getByRole('button', { name: 'Edit zone Produce' }));
-    await user.click(screen.getByRole('button', { name: 'Produce', exact: true }));
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Produce', exact: true }), { key: 'Enter' });
+    await user.click(screen.getByRole('button', { name: /^Produce$/ }));
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Produce$/ }), { key: 'Enter' });
     expect(onSelectZone.mock.calls).toEqual([['zone-rectangle'], ['zone-rectangle'], ['zone-rectangle']]);
   });
 });
