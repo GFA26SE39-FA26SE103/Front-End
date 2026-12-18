@@ -7,7 +7,6 @@ import { CameraLivePreview } from '../../components/CameraLivePreview';
 import { Button, Chip } from '../../components/ui';
 import { cameraName } from '../../components/cameraIdentity';
 import { healthLabel, healthTone, loadStoreFloors, messageOf } from './operatorData';
-import { SurveillanceTabs } from './SurveillanceTabs';
 import s from './OperatorSurveillance.module.css';
 
 export const CAMERAS_PER_PAGE = 12;
@@ -68,7 +67,6 @@ export default function OperatorSurveillance() {
     return ()=>window.removeEventListener('keydown',close);
   },[expanded]);
   return <OperatorLayout title="Surveillance"><div className={s.workspace}>
-    <SurveillanceTabs/>
     <div className={s.toolbar}><label>Floor <select value={floor} onChange={e=>{setFloor(e.target.value);setPage(0);setZoom(null);}}><option value="">All floors</option>{floors.map(f=><option key={f.floorId} value={f.floorId}>{f.name}</option>)}</select></label><span>{filtered.length} active cameras</span></div>
     {error&&<div role="alert">{error} <Button variant="secondary" onClick={()=>setRetry(n=>n+1)}>Retry</Button></div>}
     {loading&&!cameras.length?<p role="status">Loading cameras…</p>:!filtered.length?<p role="status">No active cameras{floor?' on this floor':''}.</p>:null}
