@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { CameraRecord } from '../api/cameras';
 import type { ZoneRecord } from '../api/floors';
 import { PdfPage } from './FloorPlanSurface';
@@ -38,11 +38,18 @@ export function FloorPlanView({
   cameraPopup,
   compact = false,
 }: FloorPlanViewProps) {
+  const [hoveredZoneId, setHoveredZoneId] = useState<string | null>(null);
   const selected = cameras.find((camera) => camera.cameraId === selectedCameraId && placed(camera));
 
   return (
     <div className={`${s.viewport} ${compact ? s.compact : ''}`}>
-      <div className={s.surface} data-testid={compact ? 'floor-minimap' : 'floor-plan-view'}>
+      <div className={s.surface} data-testid={compact ? 'floor-minimap' : 'floor-plan-view'}
+        onPointerOver={compact ? undefined : event => {
+          const target = event.target instanceof Element ? event.target.closest('[data-zone-id]') : null;
+          setHoveredZoneId(target?.getAttribute('data-zone-id') ?? null);
+        }}
+        onPointerLeave={() => setHoveredZoneId(null)}>
+
         {mapContentType === 'application/pdf'
           ? <PdfPage url={mapUrl} />
           : <img className={s.map} src={mapUrl} alt="Floor plan" draggable={false} />}
@@ -54,6 +61,7 @@ export function FloorPlanView({
             return (
               <polygon
                 key={zone.zoneId}
+                data-zone-id={zone.zoneId}
                 points={zone.mapPolygon.map((p) => `${p.x * 1000},${p.y * 1000}`).join(' ')}
                 className={`${s.zone} ${s[`tone-${tone}`]} ${highlightedZoneIds?.has(zone.zoneId) ? s.highlighted : ''} ${dimmed ? s.dimmed : ''} ${onSelectZone && !compact ? s.clickable : ''}`}
                 onClick={onSelectZone && !compact ? () => onSelectZone(zone.zoneId) : undefined}
@@ -70,7 +78,8 @@ export function FloorPlanView({
             <button
               type="button"
               key={zone.zoneId}
-              className={`${s.zoneLabel} ${s[`label-${tone}`]}`}
+              data-zone-id={zone.zoneId}
+              className={`${s.zoneLabel} ${s[`label-${tone}`]} ${hoveredZoneId === zone.zoneId || highlightedZoneIds?.has(zone.zoneId) ? s.labelVisible : ''}`}
               style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%` }}
               onClick={onSelectZone ? () => onSelectZone(zone.zoneId) : undefined}
             >
@@ -90,7 +99,7 @@ export function FloorPlanView({
           } as CSSProperties;
           return (
             <div key={camera.cameraId} className={`${s.camera} ${s[`camera-${tone}`]} ${isSelected ? s.selected : ''}`} style={style}>
-              <span className={s.fov} aria-hidden="true" />
+              {isSelected && <span className={s.fov} data-testid="camera-direction" aria-hidden="true" />}
               {compact ? (
                 <span className={s.marker} aria-hidden="true" />
               ) : (

@@ -30,9 +30,10 @@
 }
 
 .zone {
-  stroke-width: 2;
+  stroke-width: 1;
   vector-effect: non-scaling-stroke;
-  stroke-dasharray: 6 4;
+  stroke-opacity: 0.4;
+  stroke-dasharray: none;
   transition: fill-opacity 0.15s ease, stroke-width 0.15s ease;
 }
 
@@ -40,16 +41,17 @@
   cursor: pointer;
 }
 
-.tone-success { fill: var(--color-success); fill-opacity: 0.12; stroke: var(--color-success); }
-.tone-warning { fill: var(--color-warning); fill-opacity: 0.14; stroke: var(--color-warning); }
-.tone-danger { fill: var(--color-danger); fill-opacity: 0.16; stroke: var(--color-danger); stroke-dasharray: none; }
-.tone-primary { fill: var(--color-primary); fill-opacity: 0.12; stroke: var(--color-primary); }
-.tone-purple { fill: var(--color-purple); fill-opacity: 0.12; stroke: var(--color-purple); }
-.tone-neutral { fill: var(--color-text-dim); fill-opacity: 0.1; stroke: var(--color-text-dim); }
+.tone-success { fill: var(--color-success); fill-opacity: 0.05; stroke: var(--color-success); }
+.tone-warning { fill: var(--color-warning); fill-opacity: 0.05; stroke: var(--color-warning); }
+.tone-danger { fill: var(--color-danger); fill-opacity: 0.05; stroke: var(--color-danger); stroke-dasharray: none; }
+.tone-primary { fill: var(--color-primary); fill-opacity: 0.05; stroke: var(--color-primary); }
+.tone-purple { fill: var(--color-purple); fill-opacity: 0.05; stroke: var(--color-purple); }
+.tone-neutral { fill: var(--color-text-dim); fill-opacity: 0.05; stroke: var(--color-text-dim); }
 
 .highlighted {
-  fill-opacity: 0.26;
-  stroke-width: 3;
+  fill-opacity: 0.16;
+  stroke-opacity: 0.85;
+  stroke-width: 1.5;
   stroke-dasharray: none;
 }
 
@@ -58,7 +60,12 @@
   stroke-opacity: 0.45;
 }
 
+.zone:hover { fill-opacity: 0.12; stroke-opacity: 0.85; }
+
 .zoneLabel {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
   position: absolute;
   z-index: 2;
   display: inline-flex;
@@ -74,6 +81,9 @@
   white-space: nowrap;
   cursor: pointer;
 }
+
+.labelVisible, .zoneLabel:focus-visible { opacity: 1; pointer-events: auto; }
+.zoneLabel:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
 .dot {
   width: 7px;
@@ -111,14 +121,14 @@
 
 .marker {
   position: absolute;
-  left: -15px;
-  top: -15px;
+  left: -11px;
+  top: -11px;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 22px;
+  height: 22px;
   padding: 0;
-  border: 2px solid var(--tone);
+  border: 1px solid var(--tone);
   border-radius: 50%;
   background: var(--color-surface);
   color: var(--tone);
