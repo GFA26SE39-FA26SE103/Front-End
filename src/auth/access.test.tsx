@@ -1,3 +1,4 @@
+vi.mock('../pages/operator/OperatorSurveillance', () => ({ default: () => <h1>Surveillance screen</h1> }));
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
@@ -67,7 +68,7 @@ describe('role routing and authenticated access', () => {
 
   it.each([
     ['ADMIN', '/admin/dashboard', 'Dashboard'],
-    ['OPERATOR', '/operator/floor-map', 'Floor map screen'],
+    ['OPERATOR', '/operator/surveillance', 'Surveillance screen'],
     ['MANAGER', '/manager/dashboard', 'Manager dashboard screen'],
     ['STAFF', '/staff/dashboard', 'Staff workspace'],
   ])('sends %s login to its own workspace', async (role, path, heading) => {
@@ -136,7 +137,7 @@ describe('role routing and authenticated access', () => {
   it.each([
     ['/operator/floor-map', 'Floor map screen'],
     ['/operator/cameras/camera-1', 'Camera live screen'],
-    ['/operator/dashboard', 'Floor map screen'],
+    ['/operator/dashboard', 'Surveillance screen'],
   ])('lets OPERATOR open %s', async (path, heading) => {
     session(makeUser('OPERATOR'));
     vi.mocked(getCurrentUser).mockResolvedValue(makeUser('OPERATOR'));

@@ -1,3 +1,4 @@
+import OperatorSurveillance from './pages/operator/OperatorSurveillance';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import AiConfig from './pages/AiConfig';
 import AuditLog from './pages/AuditLog';
@@ -62,7 +63,8 @@ export default function App() {
         <Route path="/admin/live-cameras/:cameraId" element={<OperatorCameraLive workspace="admin" />} />
       </Route>
       <Route element={<ProtectedRoute allowedRoles={['OPERATOR']} />}>
-        <Route path="/operator/dashboard" element={<Navigate to="/operator/floor-map" replace />} />
+        <Route path="/operator/dashboard" element={<Navigate to="/operator/surveillance" replace />} />
+        <Route path="/operator/surveillance" element={<OperatorSurveillance />} />
         <Route path="/operator/floor-map" element={<OperatorFloorMap />} />
         <Route path="/operator/tasks" element={<OperatorTasks />} />
         <Route path="/operator/events" element={<OperationalEvents />} />

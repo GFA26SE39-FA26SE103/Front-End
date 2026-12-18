@@ -1,3 +1,4 @@
+import { SurveillanceTabs } from './SurveillanceTabs';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getCameraPreview, listCameras, type CameraRecord } from '../../api/cameras';
@@ -311,7 +312,7 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
     );
   }
 
-  return <OperatorLayout title="Floor map">{content}</OperatorLayout>;
+  return <OperatorLayout title="Floor map"><div style={{display: 'flex', flexDirection: 'column', width: '100%', minHeight: 0, gap: 18}}><SurveillanceTabs/><div style={{display: 'flex', flex: 1, minHeight: 0}}>{content}</div></div></OperatorLayout>;
 }
 
 function ManagerCameraPopup({ camera, zones, onClose }: { camera: CameraRecord; zones: ZoneRecord[]; onClose: () => void }) {

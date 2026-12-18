@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { Icon } from './Icon';
 import { BrandMark } from './BrandMark';
 import { SidebarAccount } from './AccountMenu';
@@ -10,7 +10,7 @@ import a from './AdminLayout.module.css';
 import s from './OperatorLayout.module.css';
 
 const NAV = [
-  { to: '/operator/floor-map', label: 'Floor map', icon: 'layers' },
+  { to: '/operator/surveillance', label: 'Surveillance', icon: 'nav-camera' },
   { to: '/operator/tasks', label: 'Tasks', icon: 'nav-file' },
   { to: '/operator/events', label: 'Events', icon: 'nav-activity', activeIcon: 'nav-activity-active' },
   { to: '/operator/incidents', label: 'Incidents', icon: 'nav-incident', activeIcon: 'nav-incident-active' },
@@ -18,6 +18,7 @@ const NAV = [
 ];
 
 export function OperatorLayout({ title, subtitle, children, updatedAt, timeZone }: { title: string; subtitle?: string; children: ReactNode } & PageSnapshotProps) {
+  const { pathname } = useLocation();
   return (
     <div className={a.shell}>
       <nav className={a.nav} aria-label="Operator">
@@ -30,7 +31,7 @@ export function OperatorLayout({ title, subtitle, children, updatedAt, timeZone 
         </div>
         <p className={a.section}>OPERATOR</p>
         {NAV.map((item) => (
-          <NavLink key={item.to} to={item.to} className={({ isActive }) => `${a.link} ${isActive ? a.active : ''}`}>
+          <NavLink key={item.to} to={item.to} className={({ isActive }) => `${a.link} ${isActive || (item.to === '/operator/surveillance' && pathname === '/operator/floor-map') ? a.active : ''}`}>
             {({ isActive }) => (
               <>
                 <Icon name={isActive && item.activeIcon ? item.activeIcon : item.icon} size={16} />
