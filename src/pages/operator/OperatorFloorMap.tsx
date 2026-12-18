@@ -4,7 +4,7 @@ import { getCameraPreview, listCameras, type CameraRecord } from '../../api/came
 import type { FloorRecord, ZoneRecord } from '../../api/floors';
 import { CAMERA_HEALTH_POLL_MS } from '../../api/setup';
 import { AdminLayout } from '../../components/AdminLayout';
-import { CameraGlyph, FloorPlanView } from '../../components/FloorPlanView';
+import { FloorPlanView } from '../../components/FloorPlanView';
 import { ManagerLayout } from '../../components/ManagerLayout';
 import { cameraName, cameraCode } from '../../components/cameraIdentity';
 import { OperatorLayout } from '../../components/OperatorLayout';
@@ -121,50 +121,27 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
     return undefined;
   }, [details, selectedCameraId, selectedZoneId]);
   const unplaced = details.cameras.filter((camera) => camera.mapX === null || camera.mapY === null).length;
-  const liveCameras = details.cameras.filter((camera) => healthTone(camera) === 'success');
   const cameraPath = (cameraId: string) => workspace === 'admin'
-    ? `/admin/live-cameras/${cameraId}`
-    : `/operator/cameras/${cameraId}`;
+    ? `/admin/live-cameras/${encodeURIComponent(cameraId)}`
+    : `/operator/cameras/${encodeURIComponent(cameraId)}`;
 
 
   const content = (
-    <>
-      <aside className={s.left}>
-        <Overline>FLOORS</Overline>
-        <div className={s.floorList}>
-          {(floors ?? []).map((floor) => (
-            <button
-              key={floor.floorId}
-              className={`${s.floor} ${floor.floorId === selectedFloorId ? s.floorActive : ''}`}
-              aria-pressed={floor.floorId === selectedFloorId}
-              onClick={() => {
-                setSelectedZoneId(null);
-                setParams({ floor: floor.floorId });
-              }}
-            >
-              {floor.name || `Floor ${floor.floorNumber}`}
-            </button>
-          ))}
-          {floors?.length === 0 && <p className={s.muted}>No floors configured yet.</p>}
-        </div>
-
-        <Overline>ZONE MONITORING</Overline>
-        <ul className={s.legend} aria-label="Zone monitoring legend">
-          {([['covered', 'Monitored'], ['degraded', 'Partially monitored'], ['offline', 'Monitoring unavailable'], ['uncovered', 'Not configured / Inactive']] as const).map(([status, label]) => (
-            <li key={status}><span className={`${s.swatch} ${s[`swatch-${COVERAGE[status].tone}`]}`} />{label}</li>
-          ))}
-        </ul>
-        <Overline>CAMERAS</Overline>
-        <ul className={s.legend} aria-label="Camera status legend">
-          {([['success', 'Online'], ['danger', 'Offline / error'], ['warning', 'Not checked'], ['neutral', 'Inactive']] as const).map(([tone, label]) => (
-            <li key={tone}><span className={`${s.cameraSymbol} ${s[`swatch-${tone}`]}`}><CameraGlyph /></span>{label}</li>
-          ))}
-        </ul>
-      </aside>
-
+    <div className={s.workspace}>
+      <header className={s.floorToolbar}>
+        <label>Floor
+          <select value={selectedFloorId ?? ''} disabled={!floors?.length} onChange={event => {
+            setSelectedZoneId(null);
+            setParams({ floor: event.target.value });
+          }}>
+            {!floors?.length && <option value="">{loading ? 'Loading floors…' : 'No floors configured'}</option>}
+            {(floors ?? []).map(floor => <option key={floor.floorId} value={floor.floorId}>{floor.name || `Floor ${floor.floorNumber}`}</option>)}
+          </select>
+        </label>
+      </header>
+      <div className={s.mapWorkspace}>
       <section className={s.center}>
         <div className={s.board}>
-          <span className={s.boardHint}>Click a camera to inspect it</span>
           {error && <p className={s.error} role="alert">{error}</p>}
           {details.checkoutCoverageUnavailable && <p className={s.error} role="status">Checkout camera coverage could not be loaded.</p>}
           {map.status === 'ready' ? (
@@ -176,23 +153,17 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
               zoneTone={zoneTone}
               cameraTone={healthTone}
               selectedCameraId={selectedCameraId}
+              selectedZoneId={selectedZoneId}
               highlightedZoneIds={highlighted}
               onSelectCamera={(cameraId) => {
                 setSelectedZoneId(null);
                 setSelectedCameraId((current) => (current === cameraId ? null : cameraId));
               }}
+              onClearSelection={() => { setSelectedZoneId(null); setSelectedCameraId(null); }}
               onSelectZone={(zoneId) => {
                 setSelectedCameraId(null);
                 setSelectedZoneId((current) => (current === zoneId ? null : zoneId));
               }}
-              cameraPopup={selectedCamera && workspace !== 'manager' && (
-                  <CameraPopup
-                    camera={selectedCamera}
-                    zones={zonesForCamera(selectedCamera.cameraId, details)}
-                    onOpenLive={() => navigate(cameraPath(selectedCamera.cameraId))}
-                    onClose={() => setSelectedCameraId(null)}
-                  />
-              )}
             />
           ) : (
             <div className={s.empty}>
@@ -203,6 +174,14 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
             </div>
           )}
           {unplaced > 0 && <p className={s.muted}>{unplaced} camera{unplaced === 1 ? ' is' : 's are'} not placed on the floor plan yet.</p>}
+        </div>
+        <div className={s.coverageLegend}>
+          <span>Camera coverage</span>
+          <ul className={s.legend} aria-label="Camera coverage legend">
+            {([['covered', 'All cameras online'], ['degraded', 'Some cameras unavailable'], ['offline', 'No cameras online'], ['uncovered', 'No camera mapped']] as const).map(([status, label]) => (
+              <li key={status}><span aria-hidden="true" className={`${s.swatch} ${s[`swatch-${COVERAGE[status].tone}`]}`} />{label}</li>
+            ))}
+          </ul>
         </div>
       </section>
 
@@ -222,22 +201,38 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
           {selectedCamera && <ManagerCameraPopup camera={selectedCamera} zones={zonesForCamera(selectedCamera.cameraId, details)} onClose={() => setSelectedCameraId(null)} />}
           {!loading && selectedCameraId && !selectedCamera && <p role="status" className={s.muted}>Camera not found on this floor.</p>}
         </section>}
-        {workspace !== 'manager' && <section className={s.liveSection} aria-label="Live cameras">
-          <Overline>LIVE CAMERAS</Overline>
-          <div className={s.liveList}>
-            {liveCameras.map((camera) => {
-              const cameraZones = zonesForCamera(camera.cameraId, details);
-              return <button key={camera.cameraId} className={s.liveCamera} aria-label={`Open ${camera.code} live`} onClick={() => navigate(cameraPath(camera.cameraId))}>
-                <span><strong>{cameraName(camera)}</strong>{cameraCode(camera) && <small>{cameraCode(camera)}</small>}<small>{cameraZones.map((zone) => zone.name).join(', ')
-                  || (details.checkoutCoverageUnavailable ? 'Coverage unavailable' : 'No mapped Zone')}</small></span>
-                <span className={s.liveAction}>View live →</span>
-              </button>;
-            })}
-            {!loading && liveCameras.length === 0 && <p className={s.muted}>No cameras online on this floor.</p>}
-          </div>
-        </section>}
+        {workspace !== 'manager' && selectedCamera && <CameraPopup
+          camera={selectedCamera}
+          zones={zonesForCamera(selectedCamera.cameraId, details)}
+          onOpenLive={() => navigate(cameraPath(selectedCamera.cameraId))}
+          onClose={() => setSelectedCameraId(null)}
+        />}
 
-        <Overline>ZONE STATUS</Overline>
+        {selectedZone && <section className={s.zoneCameraSection} aria-label="Cameras in selected zone">
+            <Overline>CAMERAS IN ZONE</Overline>
+            {selectedZone ? (
+              <>
+                <p className={s.selectedZoneName}>{selectedZone.name}</p>
+                <div className={s.zoneCameraList}>
+                  {selectedZoneCameras.map((camera) => (
+                    <button
+                      key={camera.cameraId}
+                      className={s.zoneCameraRow}
+                      onClick={() => {
+                        setSelectedCameraId(camera.cameraId);
+                      }}
+                    >
+                      <span><strong>{cameraName(camera)}</strong>{cameraCode(camera) && <small>{cameraCode(camera)}</small>}</span>
+                      <Chip tone={healthTone(camera)} pill>{healthLabel(camera)}</Chip>
+                    </button>
+                  ))}
+                  {selectedZoneCameras.length === 0 && <p className={s.muted}>No cameras are mapped to this Zone.</p>}
+                </div>
+              </>
+            ) : <p className={s.muted}>Select a Zone on the map or in the list to see its cameras.</p>}
+          </section>}
+
+        <Overline>ZONES</Overline>
         <div className={s.zoneList}>
           {details.zones.map((zone) => {
             const info = coverage.get(zone.zoneId);
@@ -256,43 +251,18 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
                 <span className={s.zoneHead}>
                   <strong>{zone.name}</strong>
                 </span>
-                {info?.onlineCount
+                {zone.status === 'ACTIVE' && info?.onlineCount
                   ? <span className={s.zoneMeta}>{info.onlineCount} {info.onlineCount === 1 ? 'camera' : 'cameras'} online</span>
-                  : <span className={s.noCamera}>No camera online</span>}
+                  : <span className={s.zoneMeta}>{meta.label}</span>}
               </button>
             );
           })}
           {!loading && details.zones.length === 0 && <p className={s.muted}>No zones on this floor yet.</p>}
         </div>
 
-        {workspace === 'manager' && (
-          <section className={s.zoneCameraSection} aria-label="Cameras in selected zone">
-            <Overline>CAMERAS IN ZONE</Overline>
-            {selectedZone ? (
-              <>
-                <p className={s.selectedZoneName}>{selectedZone.name}</p>
-                <div className={s.zoneCameraList}>
-                  {selectedZoneCameras.map((camera) => (
-                    <button
-                      key={camera.cameraId}
-                      className={s.zoneCameraRow}
-                      onClick={() => {
-                        setSelectedZoneId(null);
-                        setSelectedCameraId(camera.cameraId);
-                      }}
-                    >
-                      <span><strong>{cameraName(camera)}</strong>{cameraCode(camera) && <small>{cameraCode(camera)}</small>}</span>
-                      <Chip tone={healthTone(camera)} pill>{healthLabel(camera)}</Chip>
-                    </button>
-                  ))}
-                  {selectedZoneCameras.length === 0 && <p className={s.muted}>No cameras are mapped to this Zone.</p>}
-                </div>
-              </>
-            ) : <p className={s.muted}>Select a Zone on the map or in the list to see its cameras.</p>}
-          </section>
-        )}
       </aside>
-    </>
+      </div>
+    </div>
   );
 
   if (workspace === 'admin') {

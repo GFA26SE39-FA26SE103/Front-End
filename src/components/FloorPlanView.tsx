@@ -13,9 +13,11 @@ export type FloorPlanViewProps = {
   zoneTone: (zone: ZoneRecord) => Tone;
   cameraTone: (camera: CameraRecord) => Tone;
   selectedCameraId?: string | null;
+  selectedZoneId?: string | null;
   highlightedZoneIds?: ReadonlySet<string>;
   onSelectCamera?: (cameraId: string) => void;
   onSelectZone?: (zoneId: string) => void;
+  onClearSelection?: () => void;
   /** Rendered next to the selected camera, e.g. a details popup. */
   cameraPopup?: ReactNode;
   /** Minimap mode: smaller, no labels, not interactive. */
@@ -32,9 +34,11 @@ export function FloorPlanView({
   zoneTone,
   cameraTone,
   selectedCameraId = null,
+  selectedZoneId = null,
   highlightedZoneIds,
   onSelectCamera,
   onSelectZone,
+  onClearSelection,
   cameraPopup,
   compact = false,
 }: FloorPlanViewProps) {
@@ -44,9 +48,12 @@ export function FloorPlanView({
   return (
     <div className={`${s.viewport} ${compact ? s.compact : ''}`}>
       <div className={s.surface} data-testid={compact ? 'floor-minimap' : 'floor-plan-view'}
-        onPointerOver={compact ? undefined : event => {
-          const target = event.target instanceof Element ? event.target.closest('[data-zone-id]') : null;
-          setHoveredZoneId(target?.getAttribute('data-zone-id') ?? null);
+        onClick={compact ? undefined : event => {
+          const target = event.target;
+          if (target instanceof Element && (target === event.currentTarget || ['svg', 'IMG', 'CANVAS'].includes(target.tagName))) {
+            setHoveredZoneId(null);
+            onClearSelection?.();
+          }
         }}
         onPointerLeave={() => setHoveredZoneId(null)}>
 
@@ -62,6 +69,8 @@ export function FloorPlanView({
               <polygon
                 key={zone.zoneId}
                 data-zone-id={zone.zoneId}
+                onPointerEnter={compact ? undefined : () => setHoveredZoneId(zone.zoneId)}
+                onPointerLeave={compact ? undefined : () => setHoveredZoneId(null)}
                 points={zone.mapPolygon.map((p) => `${p.x * 1000},${p.y * 1000}`).join(' ')}
                 className={`${s.zone} ${s[`tone-${tone}`]} ${highlightedZoneIds?.has(zone.zoneId) ? s.highlighted : ''} ${dimmed ? s.dimmed : ''} ${onSelectZone && !compact ? s.clickable : ''}`}
                 onClick={onSelectZone && !compact ? () => onSelectZone(zone.zoneId) : undefined}
@@ -73,17 +82,15 @@ export function FloorPlanView({
         {!compact && zones.map((zone) => {
           const box = bounds(zone);
           if (!box) return null;
-          const tone = zoneTone(zone);
           return (
             <button
               type="button"
               key={zone.zoneId}
               data-zone-id={zone.zoneId}
-              className={`${s.zoneLabel} ${s[`label-${tone}`]} ${hoveredZoneId === zone.zoneId || highlightedZoneIds?.has(zone.zoneId) ? s.labelVisible : ''}`}
+              className={`${s.zoneLabel} ${hoveredZoneId === zone.zoneId || selectedZoneId === zone.zoneId ? s.labelVisible : ''}`}
               style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%` }}
               onClick={onSelectZone ? () => onSelectZone(zone.zoneId) : undefined}
             >
-              <span className={s.dot} aria-hidden="true" />
               {zone.name}
             </button>
           );
@@ -142,7 +149,7 @@ export function CameraGlyph() {
 function bounds(zone: ZoneRecord) {
   if (zone.mapPolygon.length === 0) return null;
   return {
-    x: Math.min(...zone.mapPolygon.map((p) => p.x)),
+    x: (Math.min(...zone.mapPolygon.map((p) => p.x)) + Math.max(...zone.mapPolygon.map((p) => p.x))) / 2,
     y: Math.min(...zone.mapPolygon.map((p) => p.y)),
   };
 }

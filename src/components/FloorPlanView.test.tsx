@@ -8,20 +8,23 @@ const props={mapUrl:'/floor.png',mapContentType:'image/png',zones:[zone],cameras
 describe('FloorPlanView decluttering',()=>{
  it('reveals the zone label on hover and keeps selection available',()=>{
   const select=vi.fn();
-  const {container}=render(<FloorPlanView {...props} onSelectZone={select}/>);
+  const clear=vi.fn();
+  const {container}=render(<FloorPlanView {...props} onSelectZone={select} onClearSelection={clear}/>);
   const label=screen.getByRole('button',{name:'Beverage'});
   expect(label).not.toHaveClass(s.labelVisible);
-  fireEvent.pointerOver(container.querySelector('polygon')!);
+  fireEvent.pointerEnter(container.querySelector('polygon')!);
   expect(label).toHaveClass(s.labelVisible);
   fireEvent.click(label);
   expect(select).toHaveBeenCalledWith('z');
-  fireEvent.pointerLeave(screen.getByTestId('floor-plan-view'));
+  fireEvent.pointerLeave(container.querySelector('polygon')!);
   expect(label).not.toHaveClass(s.labelVisible);
+  fireEvent.click(screen.getByAltText('Floor plan'));
+  expect(clear).toHaveBeenCalledOnce();
  });
  it('shows selected labels and direction only for the selected camera',()=>{
   const {rerender}=render(<FloorPlanView {...props}/>);
   expect(screen.queryByTestId('camera-direction')).not.toBeInTheDocument();
-  rerender(<FloorPlanView {...props} selectedCameraId="c" highlightedZoneIds={new Set(['z'])}/>);
+  rerender(<FloorPlanView {...props} selectedCameraId="c" selectedZoneId="z" highlightedZoneIds={new Set(['z'])}/>);
   expect(screen.getByTestId('camera-direction')).toBeInTheDocument();
   expect(screen.getByRole('button',{name:'Beverage'})).toHaveClass(s.labelVisible);
   rerender(<FloorPlanView {...props} compact/>);

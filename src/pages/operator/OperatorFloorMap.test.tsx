@@ -114,12 +114,14 @@ describe('OperatorFloorMap', () => {
     renderPage();
 
     expect(await screen.findByRole('img', { name: 'Floor plan' })).toHaveAttribute('src', 'blob:test');
-    const cards = await screen.findAllByRole('button', { name: /camera online/ });
+    const cards = await screen.findAllByRole('button', { name: /Checkout.*camera online|Entrance.*No cameras online|Aisles.*No camera mapped/ });
     expect(cards).toHaveLength(3);
-    expect(screen.getByRole('list', { name: 'Camera status legend' })).toBeVisible();
+    expect(screen.getByRole('list', { name: 'Camera coverage legend' })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Live cameras' })).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Floor' })).toHaveValue('floor-1');
     expect(within(cards[0]).getByText(/1 camera online/)).toBeInTheDocument();
-    expect(within(cards[1]).getByText('No camera online')).toBeInTheDocument();
-    expect(within(cards[2]).getByText('No camera online')).toBeInTheDocument();
+    expect(within(cards[1]).getByText('No cameras online')).toBeInTheDocument();
+    expect(within(cards[2]).getByText('No camera mapped')).toBeInTheDocument();
   });
 
   it('opens a camera popup with its zones and navigates to the live view', async () => {
@@ -142,27 +144,27 @@ describe('OperatorFloorMap', () => {
     try {
       renderPage();
       await act(() => vi.advanceTimersByTimeAsync(0));
-      const region = screen.getByRole('region', { name: 'Live cameras' });
-      expect(within(region).getByRole('button', { name: 'Open CAM-01 live' })).toBeVisible();
+      expect(screen.getByRole('button', { name: /Checkout.*1 camera online/ })).toBeInTheDocument();
       vi.mocked(listCameras).mockResolvedValue([camera('cam-1', 'CAM-01', 'OFFLINE')]);
       await act(() => vi.advanceTimersByTimeAsync(10_000));
-      expect(within(region).queryByRole('button', { name: 'Open CAM-01 live' })).toBeNull();
+      expect(screen.getByRole('button', { name: /Checkout.*No cameras online/ })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('opens an online camera directly from the live cameras shortcut', async () => {
+  it('opens the selected zone camera from the side panel', async () => {
     const user = userEvent.setup();
     renderPage();
-
-    const liveSection = await screen.findByRole('region', { name: 'Live cameras' });
-    expect(within(liveSection).queryByRole('button', { name: 'Open CAM-02 live' })).not.toBeInTheDocument();
-    await user.click(await within(liveSection).findByRole('button', { name: 'Open CAM-01 live' }));
+    await user.click(await screen.findByRole('button', { name: /Checkout.*camera online/ }));
+    const panel = screen.getByRole('region', { name: 'Cameras in selected zone' });
+    await user.click(within(panel).getByRole('button', { name: /CAM-01/ }));
+    await user.click(screen.getByRole('button', { name: 'Open live' }));
     expect(screen.getByText('Live page')).toBeInTheDocument();
   });
 
-  it('shows a checkout-only camera under its zone in the live cameras list and zone status', async () => {
+  it('shows checkout-only mappings in the selected zone panel', async () => {
+    const user = userEvent.setup();
     const timestamp = '2026-11-24T08:00:00Z';
     vi.mocked(listCameraMappings).mockResolvedValue([]);
     vi.mocked(listCheckoutCounters).mockImplementation(async (zoneId) => zoneId === 'zone-a' ? [{
@@ -174,7 +176,8 @@ describe('OperatorFloorMap', () => {
     }]);
     renderPage();
 
-    expect(await screen.findByRole('button', { name: 'Open CAM-01 live' })).toHaveTextContent('Checkout');
+    await user.click(await screen.findByRole('button', { name: /Checkout.*camera online/ }));
+    expect(within(screen.getByRole('region', { name: 'Cameras in selected zone' })).getByText('CAM-01')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Checkout.*camera online/ })).toHaveTextContent('1 camera online');
   });
 
@@ -184,7 +187,8 @@ describe('OperatorFloorMap', () => {
 
     expect(await screen.findByRole('navigation', { name: 'Admin' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Live floor map' })).toHaveAttribute('href', '/admin/live-floor-map');
-    await user.click(await screen.findByRole('button', { name: 'Open CAM-01 live' }));
+    await user.click(await screen.findByRole('button', { name: 'Inspect camera CAM-01' }));
+    await user.click(screen.getByRole('button', { name: 'Open live' }));
     expect(screen.getByText('Admin live page')).toBeInTheDocument();
   });
 
