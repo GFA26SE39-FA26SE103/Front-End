@@ -115,6 +115,7 @@ export function ZoneEditorOverlay({ initialZoneId, zones, saving, onSave, onDele
   const [colorHex, setColorHex] = useState(DEFAULT_COLOR);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [usageRevision, setUsageRevision] = useState(0);
+  const [usageOpen, setUsageOpen] = useState(false);
   const [error, setError] = useState('');
   const [toolbarPosition, setToolbarPosition] = useState({ x: 16, y: 16 });
 
@@ -123,6 +124,7 @@ export function ZoneEditorOverlay({ initialZoneId, zones, saving, onSave, onDele
     setHistory([]);
     setComplete(false);
     setSelectedZoneId(undefined);
+    setUsageOpen(false);
     setName('');
     setZoneType('');
     setAreaM2('');
@@ -140,6 +142,7 @@ export function ZoneEditorOverlay({ initialZoneId, zones, saving, onSave, onDele
   const selectZone = (zone: ZoneRecord) => {
     if (selectedZoneId === zone.zoneId) return;
     setSelectedZoneId(zone.zoneId);
+    setUsageOpen(false);
     const xs = zone.mapPolygon.map(point => point.x);
     const ys = zone.mapPolygon.map(point => point.y);
     setPoints(isAxisAlignedRectangle(zone.mapPolygon) ? clonePoints(zone.mapPolygon)
@@ -322,7 +325,10 @@ export function ZoneEditorOverlay({ initialZoneId, zones, saving, onSave, onDele
       resetDraft();
     } catch (reason) {
       setConfirmDelete(false);
-      if (reason instanceof ApiError && reason.code === 'ZONE_IN_USE') setUsageRevision(value => value + 1);
+      if (reason instanceof ApiError && reason.code === 'ZONE_IN_USE') {
+        setUsageRevision(value => value + 1);
+        setUsageOpen(true);
+      }
       setError(reason instanceof Error && reason.message ? reason.message : 'Could not delete the zone.');
     }
   };
@@ -385,7 +391,10 @@ export function ZoneEditorOverlay({ initialZoneId, zones, saving, onSave, onDele
           onChange={(event) => { setAreaM2(event.target.value); setAreaEdited(true); }} />
       </label>
       </details>
-      {selectedZoneId && <ZoneUsageSummary key={`${selectedZoneId}:${usageRevision}`} zoneId={selectedZoneId} />}
+      {selectedZoneId && <details className={s.appearance} open={usageOpen} onToggle={event => setUsageOpen(event.currentTarget.open)}>
+        <summary>Usage</summary>
+        {usageOpen && <ZoneUsageSummary key={`${selectedZoneId}:${usageRevision}`} zoneId={selectedZoneId} />}
+      </details>}
       {error && <p className={s.error} role="alert">{error}</p>}
       {confirmDelete && <div className={s.deleteConfirm} role="alert">
         <p>Delete <strong>{name}</strong>? This cannot be undone.</p>

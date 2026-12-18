@@ -1,3 +1,4 @@
+import { ApiError } from '../api/client';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -203,5 +204,23 @@ describe('ZoneLayer selection', () => {
     await user.click(screen.getByRole('button', { name: /^Produce$/ }));
     fireEvent.keyDown(screen.getByRole('button', { name: /^Produce$/ }), { key: 'Enter' });
     expect(onSelectZone.mock.calls).toEqual([['zone-rectangle'], ['zone-rectangle'], ['zone-rectangle']]);
+  });
+});
+
+
+describe('Zone usage disclosure', () => {
+  it('keeps usage collapsed until deletion is blocked by dependencies', async () => {
+    const user = userEvent.setup();
+    const { onDelete } = renderEditor([rectangleZone]);
+    await user.click(screen.getByRole('button', { name: 'Edit zone Produce' }));
+    const disclosure = screen.getByText('Usage').closest('details');
+    expect(disclosure).not.toHaveAttribute('open');
+    expect(screen.queryByRole('region', { name: 'Zone usage' })).not.toBeInTheDocument();
+    onDelete.mockRejectedValueOnce(new ApiError(409, 'ZONE_IN_USE', 'This zone has linked records.'));
+    await user.click(screen.getByRole('button', { name: 'Delete zone' }));
+    await user.click(screen.getByRole('button', { name: 'Delete permanently' }));
+    expect(disclosure).toHaveAttribute('open');
+    expect(screen.getByRole('alert')).toHaveTextContent('This zone has linked records.');
+    expect(await screen.findByRole('region', { name: 'Zone usage' })).toBeInTheDocument();
   });
 });

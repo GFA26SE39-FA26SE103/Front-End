@@ -20,7 +20,6 @@ export function ZoneUsageSummary({ zoneId }: { zoneId: string }) {
   const monitoring = usage?.monitoring;
   return (
     <section className={s.usage} aria-label="Zone usage">
-      <strong>Used by</strong>
       {failed ? (
         <p role="status">Could not load zone usage.{' '}
           <button type="button" className={s.usageLink} onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>Retry</button>
