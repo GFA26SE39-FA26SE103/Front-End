@@ -32,7 +32,7 @@
 .zone {
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
-  stroke-opacity: 0.55;
+  stroke-opacity: 0.7;
   stroke-dasharray: none;
   transition: fill-opacity 0.15s ease, stroke-width 0.15s ease;
 }
@@ -50,7 +50,7 @@
 
 .highlighted {
   fill-opacity: 0.16;
-  stroke-opacity: 0.85;
+  stroke-opacity: 1;
   stroke-width: 1.5;
   stroke-dasharray: none;
 }
@@ -60,7 +60,7 @@
   stroke-opacity: 0.45;
 }
 
-.zone:hover { fill-opacity: 0.12; stroke-opacity: 0.85; }
+.zone:hover { fill-opacity: 0.12; stroke-opacity: 1; stroke-width: 1.5; }
 
 .zoneLabel {
   opacity: 0;
