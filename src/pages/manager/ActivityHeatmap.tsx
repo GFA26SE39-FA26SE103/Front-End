@@ -47,7 +47,19 @@ type Details = {
 };
 const defaults = { from: '', to: '', floor: '', zone: '', source: 'BOTH' };
 const levels = ['var(--color-surface-2)', '#86dab0', '#f6d46f', '#ff9955', '#f35e60'];
-const color = (n: number, peak: number) => levels[n ? Math.ceil((n * 4) / peak) : 0];
+// Counts, not severity. Keep the weekly minimums even for a single-day filter.
+function heatScale(from: string, to: string) {
+  const weeks = Math.max(1, ((Date.parse(to) - Date.parse(from)) / 86400000 + 1) / 7);
+  const starts = [0, 1, ...[3, 6, 10].map((n) => Math.ceil(n * weeks))];
+  return starts.map((start, i) => {
+    const end = starts[i + 1] - 1;
+    return {
+      start,
+      background: levels[i],
+      label: i === 4 ? start + '+' : start === end ? String(start) : start + '–' + end,
+    };
+  });
+}
 const total = (c: Cell, source: string) =>
   source === 'EVENTS' ? c.events : source === 'INCIDENTS' ? c.incidents : c.events + c.incidents;
 const range = (h: number) => label(h) + ':00–' + label(h + 1) + ':00';
@@ -121,7 +133,8 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
     mode === 'day'
       ? weekdays.map((name, i) => ({ name, id: String(i) }))
       : (preview ? ranked.slice(0, 5) : filtered).map((z) => ({ name: z.name, id: z.zoneId }));
-  const peak = Math.max(0, ...counts.values());
+  const scale = heatScale(current?.period?.from ?? '2000-01-01', current?.period?.to ?? '2000-01-01');
+  const color = (n: number) => scale.filter((band) => band.start <= n).at(-1)?.background;
   const count = [...sums.values()].reduce((a, b) => a + b, 0);
   const metric = filters.source === 'BOTH' ? 'records' : filters.source.toLowerCase();
   const unit = (n: number) => n + ' ' + (n === 1 ? metric.slice(0, -1) : metric);
@@ -201,7 +214,7 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
                           top: box.y / 4.5 + '%',
                           width: box.width / 9 + '%',
                           height: box.height / 4.5 + '%',
-                          background: color(n, peak),
+                          background: color(n),
                         }}
                         onClick={() => select({ zones: [z], hour: hour ? Number(hour) : undefined })}
                       >
@@ -230,7 +243,7 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
                             disabled={!n}
                             aria-label={title}
                             title={title}
-                            style={{ background: color(n, peak) }}
+                            style={{ background: color(n) }}
                             onClick={() => {
                               const day = mode === 'day' ? Number(row.id) : undefined;
                               const matches = cells.filter(
@@ -256,13 +269,14 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
               </div>
             )}
             {map && filtered.some((z) => !bounds(z)) && <p>Some zones have no map position. Use Zone × Hour.</p>}
-            {peak > 0 && (
+            {count > 0 && (
               <div className={s.legend}>
-                0
-                {levels.map((bg) => (
-                  <i key={bg} style={{ background: bg }} />
+                {scale.map(({ label, background }) => (
+                  <span key={label}>
+                    <i style={{ background }} />
+                    {label}
+                  </span>
                 ))}
-                {unit(peak)}
               </div>
             )}
           </>

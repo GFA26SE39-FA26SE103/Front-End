@@ -50,6 +50,18 @@ describe('D14 recommendation screens', () => {
     HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
   });
 
+  it('keeps a single prolonged event in review without a staffing action', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ ...row, eventId: null, status: 'ACCEPTED',
+      recommendationType: 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE',
+      historicalEvidence: { from: '2026-11-01', to: '2026-11-12', zoneName: 'Checkout', dataScope: 'LIVE',
+        eventTypeName: 'Long queue', source: 'EVENTS', localHour: 17, eventCount: 1, daysWithEvents: 1,
+        assessment: { trigger: 'PROLONGED', priority: 'HIGH', longestMinutes: 40, repeatHour: null, canPlanStaffing: false } } }));
+    view(`/manager/recommendations/${id}`);
+    expect(await screen.findByText('High priority')).toBeVisible();
+    expect(screen.getByText('1 event · 40 min max')).toBeVisible();
+    expect(screen.queryByText('Open Schedule')).not.toBeInTheDocument();
+  });
+
   it('shows historical evidence and directs accepted coverage advice to Schedule', async () => {
     const historical: Recommendation = {
       ...row, eventId: null, recommendationType: 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE', evidence: null, guidance: null,
@@ -147,7 +159,7 @@ describe('D14 recommendation screens', () => {
     expect(screen.queryByText(/cleared events used|analyzed ·|What happened|Suggestions use 2 or more/i)).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Activity summary' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    expect(await screen.findByText(/No recurring pattern was found/)).toBeInTheDocument();
+    expect(await screen.findByText(/No action suggested/)).toBeInTheDocument();
   });
 
   it('records an accepted prevention direction and shows the reviewer note without handoff', async () => {
@@ -286,7 +298,7 @@ describe('D14 recommendation screens', () => {
     });
     view('/manager/recommendations?from=2026-11-12&to=2026-11-12');
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    expect(await screen.findByText(/No recurring pattern was found/)).toBeInTheDocument();
+    expect(await screen.findByText(/No action suggested/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Activity summary' })).toBeVisible();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });

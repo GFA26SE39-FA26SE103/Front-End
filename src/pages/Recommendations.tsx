@@ -26,7 +26,7 @@ const statusLabels: Record<RecommendationStatus, string> = {
 };
 const noRecommendation: Record<string, string> = {
   NO_DATA: 'No matching records. Try another period or area.',
-  NO_RECURRING_PATTERN: 'No recurring pattern was found. Try another period or area.',
+  NO_RECURRING_PATTERN: 'No action suggested for this period.',
   EVIDENCE_CHANGED: 'Records changed. Analyze again before reviewing.',
   NO_SUPPORTED_RECOMMENDATION: 'No supported suggestion for these records.',
   AI_UNAVAILABLE: 'AI suggestions unavailable. Your data summary is still available below.',
@@ -47,7 +47,27 @@ const scopeLabel = (scope?: string) => scope === 'LIVE' ? 'Store activity'
 const problemTitle = (item: Recommendation) => item.historicalEvidence
   ? `${item.historicalEvidence.eventTypeName} · ${item.historicalEvidence.zoneName}` : item.title;
 const concise = (value: string) => value.length <= 220 ? value : value.slice(0, 217).replace(/\s+\S*$/, '') + '…';
-const factLine = (evidence: HistoricalRecommendationEvidence) => `${evidence.eventCount} ${evidence.source === 'INCIDENTS'
+function Priority({ evidence }: { evidence?: HistoricalRecommendationEvidence | null }) {
+  const assessment = evidence?.assessment;
+  if (!assessment || assessment.priority === 'LOW') return null;
+  return assessment.priority === 'HIGH' ? <Chip tone="warning">High priority</Chip> : <Chip tone="neutral">Medium priority</Chip>;
+}
+
+function factLine(evidence: HistoricalRecommendationEvidence) {
+  const a = evidence.assessment;
+  if (!a) return legacyFacts(evidence);
+  const noun = evidence.source === 'INCIDENTS' ? 'incident' : 'event';
+  const facts = [evidence.eventCount + ' ' + noun + (evidence.eventCount === 1 ? '' : 's')];
+  if (a.criticalCount) facts.push(a.criticalCount + ' critical');
+  if (a.longestMinutes !== null && a.longestMinutes >= 1) facts.push(a.longestMinutes + ' min max');
+  if (a.trigger === 'SURGE') facts.push(a.previousWeek + ' → ' + a.recentWeek + ' weekly');
+  if (a.trigger === 'CLUSTER') facts.push('Within 1 hour');
+  if (a.trigger === 'FREQUENT') facts.push('Repeated within 7 days');
+  if (a.repeatHour !== null) facts.push(hour(a.repeatHour) + '–' + hour(a.repeatHour + 1) + ' on ' + a.repeatDays + ' days');
+  if (a.trigger === 'MONITOR') facts.push('Monitor');
+  return facts.join(' · ');
+}
+const legacyFacts = (evidence: HistoricalRecommendationEvidence) => `${evidence.eventCount} ${evidence.source === 'INCIDENTS'
   ? evidence.eventCount === 1 ? 'incident' : 'incidents' : evidence.eventCount === 1 ? 'event' : 'events'} on ${evidence.daysWithEvents === 1 ? '1 day' : `${evidence.daysWithEvents} different days`}${evidence.localHour === null ? '.' : `, between ${hour(evidence.localHour)} and ${hour(evidence.localHour + 1)}.`}`;
 const periodText = (from: string, to: string) => [from, to].map(value => new Date(`${value}T00:00:00Z`).toLocaleDateString('en-GB',
   { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })).join(' – ');
@@ -137,7 +157,7 @@ function AnalysisSummary({ summary, suggestions }: { summary: HistoricalAnalysis
       Demo videos and records with no known source are excluded.</p>}
     <div className={s.patterns}>
       {!summary.groups.length ? <p className={s.muted}>{summary.events.total + summary.incidents.total === 0
-        ? 'No matching records were found.' : 'Records are present, but none are eligible for recurrence analysis yet.'}</p>
+        ? 'No matching records were found.' : 'No eligible records.'}</p>
         : <div className={s.tableWrap}><table className={s.table} aria-label="Activity by problem"><thead><tr><th>Problem / area</th><th>What we found</th><th>Records</th></tr></thead>
           <tbody>{summary.groups.map((group, index) => <tr key={index}>
             <td><strong>{group.evidence.eventTypeName}</strong><p className={s.muted}>{group.evidence.zoneName}</p></td>
@@ -249,7 +269,7 @@ function ManagerRecommendations() {
     {!!generated?.recommendations.length && <section className={s.results} aria-label="Generated recommendations">
       <h2>Suggestions</h2>
       {generated.recommendations.map(item => <Card className={s.suggestionCard} key={item.recommendationId}>
-        <div className={s.toolbar}><h3>{problemTitle(item)}</h3><Status status={item.status} /></div>
+        <div className={s.toolbar}><h3>{problemTitle(item)}</h3><Priority evidence={item.historicalEvidence} /><Status status={item.status} /></div>
         {item.historicalEvidence && <p className={s.basis}>{factLine(item.historicalEvidence)}</p>}
         <p className={s.suggestionText}>{concise(item.description)}</p>
         <div className={s.cardActions}>
@@ -259,7 +279,7 @@ function ManagerRecommendations() {
     </section>}
     {generated?.summary && <>
       <AnalysisSummary summary={generated.summary} suggestions={generated.recommendations.length} />
-      {generated.summary.recurringPatterns > 8 && <p className={s.muted}>Showing up to 8 suggestions. Narrow the zone or period for more.</p>}
+      {(generated.summary.actionableGroups ?? generated.summary.recurringPatterns) > 8 && <p className={s.muted}>Showing up to 8 suggestions. Narrow the zone or period for more.</p>}
     </>}
     <Card>
       <div className={s.toolbar}><h2>Recommendation history</h2><Button variant="secondary" onClick={refresh}>Refresh</Button></div>
@@ -314,13 +334,15 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
     || 'Name unavailable';
   const historical = value.eventId === null && ['REVIEW_HISTORICAL_CHECKOUT_COVERAGE', 'INSPECT_HISTORICAL_CONGESTION', 'REVIEW_HISTORICAL_INCIDENT_PREVENTION'].includes(value.recommendationType);
   const pendingReview = !historical && (value.status === 'AVAILABLE' || value.status === 'DEFERRED');
-  const goesToSchedule = value.recommendationType === 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE';
+  const canPlan = value.historicalEvidence?.assessment?.canPlanStaffing !== false;
+  const goesToSchedule = canPlan && value.recommendationType === 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE';
   return <>
     <Card className={s.recommendationHero}>
       <div className={s.heroHeading}><div className={s.heroTitle}><span className={s.heroIcon}><Icon name="nav-recommendation-active" size={24} /></span>
         <div><p className={s.eyebrow}>Improvement suggestion</p><h2>{problemTitle(value)}</h2></div>
       </div><Status status={value.status} /></div>
       {value.historicalEvidence && <div className={s.heroContext}>
+        <Priority evidence={value.historicalEvidence} />
         {value.historicalEvidence.dataScope !== 'LIVE' && <span>{scopeLabel(value.historicalEvidence.dataScope)}</span>}
         {value.historicalEvidence.localHour !== null && <span>{hour(value.historicalEvidence.localHour)}–{hour(value.historicalEvidence.localHour + 1)}</span>}</div>}
     </Card>
@@ -380,9 +402,9 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
         {workspace === 'manager' && onSaved && (value.status === 'AVAILABLE' || value.status === 'DEFERRED') && <DecisionForm item={value} onSaved={onSaved} />}
         {workspace === 'manager' && value.status === 'ACCEPTED' && <Card className={s.reviewCard}>
           <div className={s.sectionHeading}><span className={`${s.sectionIcon} ${s.acceptedIcon}`}>✓</span><h3>Decision recorded</h3></div>
-          {value.zoneId && value.historicalEvidence?.dataScope === 'LIVE'
+          {canPlan && value.zoneId && value.historicalEvidence?.dataScope === 'LIVE'
             && (goesToSchedule || value.recommendationType === 'INSPECT_HISTORICAL_CONGESTION')
-            ? <PlanStaffing id={value.recommendationId} zone={value.zoneId} coverage={goesToSchedule} hour={value.historicalEvidence.localHour} />
+            ? <PlanStaffing id={value.recommendationId} zone={value.zoneId} coverage={goesToSchedule} hour={value.historicalEvidence.assessment?.repeatHour ?? value.historicalEvidence.localHour} />
             : <>{goesToSchedule
             ? <><p className={s.reviewCopy} role="status">Review staffing in Schedule.</p><Link to="/manager/schedule" className={s.scheduleLink}>Open Schedule <span aria-hidden="true">→</span></Link></>
             : <p className={s.reviewCopy} role="status">Arrange the next steps with your team.</p>}

@@ -142,8 +142,14 @@
   justify-content: flex-end;
   font-size: 12px;
 }
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 8px;
+}
 .legend i {
-  width: 22px;
+  width: 14px;
   height: 12px;
   border-radius: 3px;
 }

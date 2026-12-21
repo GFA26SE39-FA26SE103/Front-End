@@ -103,7 +103,8 @@ describe('Manager analytics', () => {
     fireEvent.click(screen.getByRole('button',{name:'Floor map'}));
     fireEvent.change(screen.getByLabelText('Record type'), { target: { value: 'INCIDENTS' } });
     fireEvent.click(screen.getByText('Apply filters'));
-    expect(await screen.findByTitle('Checkout · 1 incident')).toBeInTheDocument();
+    expect(await screen.findByTitle('Checkout · 1 incident')).toHaveStyle({ backgroundColor: '#86dab0' });
+    expect(screen.getByText('10+')).toBeInTheDocument();
   });
   it('links to Recommendations with the applied dates and zone without generating here', async () => {
     show();
