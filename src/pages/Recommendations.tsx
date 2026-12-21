@@ -1,3 +1,4 @@
+import { PlanStaffing } from './manager/Staffing';
 import { EventMeasurement } from '../components/EventMeasurement';
 import { getIncident } from '../api/incidents';
 import nav from './manager/DetailNavigation.module.css';
@@ -328,6 +329,10 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
         <Card className={s.reviewCard}>
           <div className={s.sectionHeading}><span className={s.sectionIcon}><Icon name="nav-recommendation" size={20} /></span><h3>{value.historicalEvidence ? value.title : 'Suggested next step'}</h3></div>
           <p className={s.actionDescription}>{value.description}</p>
+          {value.staffing && <p>{value.staffing.samplesWithoutSchedule === value.staffing.sampleSize
+            ? 'No scheduled staff found'
+            : `Avg. ${value.staffing.meanScheduledStaff} scheduled`}
+            {goesToSchedule && ` · ${value.staffing.enabledCountersNow} enabled counters at analysis`}</p>}
           {value.historicalEvidence && <HistoricalEvidenceCard evidence={value.historicalEvidence} records={value.historicalRecords} />}
         {value.guidance && <div className={s.guidance}>
           <section aria-labelledby="recommendation-why"><h3 id="recommendation-why">Why this action</h3><p>{value.guidance.rationale}</p></section>
@@ -375,10 +380,13 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
         {workspace === 'manager' && onSaved && (value.status === 'AVAILABLE' || value.status === 'DEFERRED') && <DecisionForm item={value} onSaved={onSaved} />}
         {workspace === 'manager' && value.status === 'ACCEPTED' && <Card className={s.reviewCard}>
           <div className={s.sectionHeading}><span className={`${s.sectionIcon} ${s.acceptedIcon}`}>✓</span><h3>Decision recorded</h3></div>
-          {goesToSchedule
+          {value.zoneId && value.historicalEvidence?.dataScope === 'LIVE'
+            && (goesToSchedule || value.recommendationType === 'INSPECT_HISTORICAL_CONGESTION')
+            ? <PlanStaffing id={value.recommendationId} zone={value.zoneId} coverage={goesToSchedule} hour={value.historicalEvidence.localHour} />
+            : <>{goesToSchedule
             ? <><p className={s.reviewCopy} role="status">Review staffing in Schedule.</p><Link to="/manager/schedule" className={s.scheduleLink}>Open Schedule <span aria-hidden="true">→</span></Link></>
             : <p className={s.reviewCopy} role="status">Arrange the next steps with your team.</p>}
-          <p className={s.muted}>Follow-up is manual.</p>
+          <p className={s.muted}>Follow-up is manual.</p></>}
         </Card>}
         {workspace === 'manager' && value.status === 'DISMISSED' && <Card><p role="status">Your decision has been recorded. This suggestion was not accepted.</p></Card>}
       </aside>

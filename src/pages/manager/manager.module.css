@@ -118,6 +118,8 @@ dialog.rosterDialog { width: 560px; }
 .lateCheckIn, .notCheckedIn { background: var(--color-warning-tint); color: var(--color-warning-text); }
 
 /* Dialog forms */
+.publishDates { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+.publishDates input { min-width: 0; }
 .form { display: flex; flex-direction: column; gap: 16px; }
 .form label, .fieldset legend { font-size: 13px; font-weight: 500; }
 .form label { display: flex; flex-direction: column; gap: 8px; }

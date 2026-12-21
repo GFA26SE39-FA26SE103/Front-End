@@ -43,6 +43,10 @@ beforeEach(() => {
     calls.push({ url, headers: new Headers(init?.headers), signal: init?.signal });
     if (fail && url.pathname.endsWith(fail)) return json({ detail: 'Analytics data is temporarily unavailable. Retry later.', code: 'ANALYTICS_UNAVAILABLE' }, 503);
     const metadata = { ...period, from: url.searchParams.get('from') || period.from, to: url.searchParams.get('to') || period.to, zoneId: url.searchParams.get('zoneId') };
+    if (url.pathname.endsWith('/heatmap')) return json({
+      zones: [{ zoneId: 'checkout', name: 'Checkout', floorId: 'f', floor: 'First', polygon: '[{"X":0,"Y":0},{"X":1,"Y":1}]' }],
+      cells: [{ zoneId: 'checkout', weekday: 0, hour: 18, events: 3, incidents: 1 }],
+    });
     if (url.pathname.endsWith('/overview')) return json({ period: metadata, summary: stats });
     if (url.pathname.endsWith('/trends')) return json({ period: metadata, days: [{ date: metadata.from, summary: stats }] });
     if (url.pathname.endsWith('/zones')) return json({ period: metadata, zones: [
@@ -62,6 +66,17 @@ afterEach(() => {
 function show() { return render(<MemoryRouter><Analytics /></MemoryRouter>); }
 
 describe('Manager analytics', () => {
+  it('shows counts by zone, weekday and floor and links to the selected source', async () => {
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Heatmap' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Checkout · 18:00 · 3 events' }));
+    expect(screen.getByText(/Review zone/)).toHaveAttribute('href', expect.stringContaining('source=EVENTS&zoneId=checkout'));
+    fireEvent.change(screen.getByLabelText('Heatmap view'), { target: { value: 'day' } });
+    expect(screen.getByRole('button', { name: 'Mon · 18:00 · 3 events' })).toBeEnabled();
+    fireEvent.change(screen.getByLabelText('Heatmap view'), { target: { value: 'map' } });
+    fireEvent.change(screen.getByLabelText('Record type'), { target: { value: 'incidents' } });
+    expect(screen.getByRole('button', { name: 'Checkout · 1 incident' })).toBeInTheDocument();
+  });
   it('links to Recommendations with the applied dates and zone without generating here', async () => {
     show();
     await screen.findByRole('heading', { name: 'Daily activity' });

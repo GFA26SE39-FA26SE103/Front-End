@@ -1,0 +1,14 @@
+.bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-block: 12px; font-size: 13px; }
+.bar h2 { margin-right: auto; }
+.bar a { margin-left: auto; }
+.bar button, .grid button { border: 0; border-radius: 5px; color: var(--color-text); cursor: pointer; padding: 6px; background: var(--color-border); }
+.scroll { overflow-x: auto; padding: 3px; }
+.grid { display: grid; grid-template-columns: minmax(125px, 1fr) repeat(24, minmax(31px, .25fr)); gap: 4px; align-items: center; text-align: center; font-size: 12px; }
+.grid strong { text-align: left; overflow-wrap: anywhere; }
+.grid button { height: 32px; padding: 0; font-weight: 600; }
+.grid button:disabled { cursor: default; opacity: .45; }
+.grid button[aria-pressed=true], .grid button:enabled:hover { outline: 2px solid var(--color-text); }
+.line { display: contents; }
+.map { display: block; max-height: 50vh; width: 100%; }
+.map g { cursor: pointer; }
+.scale { height: 9px; width: 90px; border-radius: 8px; background: linear-gradient(to right, var(--color-border), var(--color-primary)); }

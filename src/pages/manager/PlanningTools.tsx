@@ -123,6 +123,7 @@ export function AssignmentSuggestionsDialog({ week, onClose, onDone }: {
       <div className={t.content}>
         <div className={t.previewInfo}>
           <strong>{longDayLabel(week)} – {longDayLabel(addDays(week, 6))}</strong>
+          {preview?.assignments.some(a => a.additional) && <span>{preview.assignments.filter(a => a.additional).length} extra for staffing targets</span>}
           {loading && <span role="status">Finding available staff…</span>}
         </div>
         {(loadError || error) && <p className={s.error} role="alert">{loadError || error}</p>}
@@ -134,10 +135,10 @@ export function AssignmentSuggestionsDialog({ week, onClose, onDone }: {
           </div>}
           {(showGaps || !!preview.assignments.length) && <div key={String(showGaps)} className={t.results}>{showGaps
           ? <table className={s.table}><thead><tr><th>Day / shift</th><th>Zone</th><th>Reason</th></tr></thead><tbody>{preview.gaps.map(g =>
-            <tr key={`${g.workDate}-${g.shiftId}-${g.zoneId}`}><td>{longDayLabel(g.workDate)}<small className={t.detail}>{g.shiftName}</small></td><td>{g.zoneName}</td><td className={t.exceptionText}>{g.reason}</td></tr>)}</tbody></table>
+            <tr key={`${g.workDate}-${g.shiftId}-${g.zoneId}-${g.reason}`}><td>{longDayLabel(g.workDate)}<small className={t.detail}>{g.shiftName}</small></td><td>{g.zoneName}</td><td className={t.exceptionText}>{g.reason}</td></tr>)}</tbody></table>
           : <table className={s.table}><thead><tr><th>Day / shift</th><th>Zone</th><th>Staff</th><th>Weekly hours incl. shift</th></tr></thead><tbody>{preview.assignments.map(a =>
-            <tr key={`${a.workDate}-${a.shiftId}-${a.zoneId}`}><td>{longDayLabel(a.workDate)}<small className={t.detail}>{a.shiftName}</small></td><td>{a.zoneName}</td>
-              <td><strong>{a.fullName}</strong><small className={t.detail}>{a.specialtyName}</small></td><td>{a.weeklyHoursAfter} / 48 h</td></tr>)}</tbody></table>}</div>}
+            <tr key={`${a.workDate}-${a.shiftId}-${a.zoneId}-${a.userId}`}><td>{longDayLabel(a.workDate)}<small className={t.detail}>{a.shiftName}</small></td><td>{a.zoneName}</td>
+              <td><strong>{a.fullName}</strong><small className={t.detail}>{a.specialtyName}{a.additional && ' · Extra coverage'}</small></td><td>{a.weeklyHoursAfter} / 48 h</td></tr>)}</tbody></table>}</div>}
           {!gaps && !preview.assignments.length && <p>No suggestions for this week.</p>}
         </>}
       </div>

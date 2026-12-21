@@ -1,3 +1,4 @@
+import ActivityHeatmap from './ActivityHeatmap';
 import { displayStatus } from '../../displayStatus';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
@@ -58,6 +59,7 @@ function SlaCard({ title, value }: { title: string; value: AnalyticsSla }) {
 }
 
 export default function Analytics() {
+  const [heatmap, showHeatmap] = useState(false);
   const [query, setQuery] = useState<AnalyticsQuery>({});
   const [revision, setRevision] = useState(0);
   const [draft, setDraft] = useState<Draft>({ from: '', to: '', zoneId: '' });
@@ -162,7 +164,12 @@ export default function Analytics() {
       {loading && <Card><p className={s.loading} role="status">Loading analytics…</p></Card>}
       {error && <Card><div className={s.errorPanel} role="alert"><div><h2>Analytics unavailable</h2><p>{error}</p><p>Figures are hidden until the data can be refreshed.</p></div><Button variant="secondary" onClick={() => setRevision(value => value + 1)}>Retry analytics</Button></div></Card>}
 
-      {data && summary && period && <>
+      {data && period && <div className={s.filters}>
+        <Button aria-pressed={!heatmap} variant={heatmap ? 'secondary' : 'primary'} onClick={() => showHeatmap(false)}>Overview</Button>
+        <Button aria-pressed={heatmap} variant={heatmap ? 'primary' : 'secondary'} onClick={() => showHeatmap(true)}>Heatmap</Button>
+      </div>}
+      {heatmap && eventFilters && <ActivityHeatmap key={eventFilters.toString()} query={eventFilters.toString()} />}
+      {!heatmap && data && summary && period && <>
         {empty && <p className={s.emptyNotice} role="status">No records in this period. Try a different date range or zone. Missing averages and SLA rates appear as —.</p>}
         <div className={s.kpis}>
           <Card className={s.kpi}><p>Events detected</p><strong><Link className={s.eventLink} to={`/manager/events?${eventFilters}`} aria-label={`View ${summary.events.total} events in this period`}>{number(summary.events.total)}</Link></strong></Card>

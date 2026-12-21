@@ -43,6 +43,7 @@ export type Recommendation = {
   reviewedAt: string | null;
   historicalEvidence?: HistoricalRecommendationEvidence | null;
   historicalModel?: string | null;
+  staffing?: { enabledCountersNow: number; sampleSize: number; meanScheduledStaff: number; samplesWithoutSchedule: number } | null;
   decisionReason?: string | null;
   reviewedByName?: string | null;
   historicalRecords?: HistoricalSourceRecord[] | null;

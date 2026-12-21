@@ -99,7 +99,7 @@ describe('Manager console', () => {
       expect(roster.queryByRole('button', { name: /Assign staff to/ })).not.toBeInTheDocument();
       expect(roster.getByRole('button', { name: /Nguyễn An Draft/ })).toBeVisible();
       await userEvent.click(roster.getByRole('button', { name: 'Close' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Publish week' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Publish schedule' }));
       expect(screen.getByRole('alert')).toHaveTextContent('All draft shifts must start more than 24 hours from now.');
       expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
       expect(calls.some(c => c.method === 'POST')).toBe(false);
@@ -119,7 +119,7 @@ describe('Manager console', () => {
     routes['GET /api/shifts'] = () => json([morning, evening]);
     show('/manager/schedule', <Schedule />);
     await screen.findByRole('button', { name: /View roster for Morning/ });
-    await userEvent.click(screen.getByRole('button', { name: 'Publish week' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Publish schedule' }));
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByRole('alert')).toHaveTextContent('more than 24 hours');
     expect(dialog.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
@@ -127,6 +127,46 @@ describe('Manager console', () => {
     await userEvent.click(dialog.getByRole('button', { name: 'Close' }));
     expect(screen.getByRole('button', { name: /View roster for Morning/ })).toHaveTextContent('Past deadline');
     expect(screen.getByRole('button', { name: /View roster for Evening/ })).not.toHaveTextContent('Past deadline');
+  });
+
+  it('publishes Sunday alone when another date has a gap and a late draft', async () => {
+    storeRoutes();
+    const schedule = scheduleWith();
+    schedule.coverage[1].workDate = addDays(day, -1);
+    schedule.assignments.push({ ...schedule.assignments[0], shiftAssignmentId: 'late', workDate: addDays(monday, 1),
+      startsAt: '2026-12-08T14:00:00Z' });
+    routes['GET /api/schedule'] = () => json(schedule);
+    routes['GET /api/shifts'] = () => json([morning, evening]);
+    routes['POST /api/schedule/publish'] = () => json({ published: 1, notified: 1 });
+    show('/manager/schedule', <Schedule />);
+    await screen.findAllByRole('button', { name: /View roster for Morning/ });
+    await userEvent.click(screen.getByRole('button', { name: 'Publish schedule' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('24 hours');
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: addDays(day, -1) } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Checkout');
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: day } });
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(calls.find(c => c.path === '/api/schedule/publish')?.body).toEqual({ from: day, to: day });
+  });
+
+  it('checks the next week before publishing a range across Monday', async () => {
+    storeRoutes();
+    const schedule = scheduleWith();
+    const next = addDays(day, 1);
+    schedule.coverage.pop();
+    routes['GET /api/schedule'] = ({ query }) => json(query.includes(next)
+      ? { ...schedule, coverage: [{ ...schedule.coverage[0], workDate: next, shiftId: 'next', belowMinimum: true }] }
+      : schedule);
+    routes['GET /api/shifts'] = ({ query }) => json(query.includes(next) ? [{ ...morning, shiftId: 'next', weekStart: next }] : [morning]);
+    show('/manager/schedule', <Schedule />);
+    await screen.findByRole('button', { name: /View roster for Morning/ });
+    await userEvent.click(screen.getByRole('button', { name: 'Publish schedule' }));
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: next } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Checkout');
+    expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: addDays(monday, 31) } });
+    expect(screen.getByRole('alert')).toHaveTextContent('1–31');
+    expect(calls.some(c => c.path === '/api/schedule/publish')).toBe(false);
   });
 
   it('publishes a covered week before the deadline', async () => {
@@ -137,7 +177,7 @@ describe('Manager console', () => {
     routes['POST /api/schedule/publish'] = () => json({ published: 1, notified: 1 });
     show('/manager/schedule', <Schedule />);
     await screen.findByRole('button', { name: /View roster for Morning/ });
-    await userEvent.click(screen.getByRole('button', { name: 'Publish week' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Publish schedule' }));
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Published 1 assignment. Notified 1 staff.');
   });
@@ -169,7 +209,7 @@ describe('Manager console', () => {
     await userEvent.click(roster.getByRole('button', { name: 'Close' }));
     expect(morningRoster).toHaveFocus();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Publish week' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Publish schedule' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Each zone needs at least one staff member per shift.');
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(morningRoster).toHaveTextContent('Produce');
@@ -187,7 +227,7 @@ describe('Manager console', () => {
     routes['POST /api/schedule/publish'] = () => problemJson(409, 'COVERAGE_GAPS', '439 Zone shift(s) are below the minimum staff...');
     show('/manager/schedule', <Schedule />);
     await screen.findByRole('button', { name: /View roster for Morning/ });
-    await userEvent.click(screen.getByRole('button', { name: 'Publish week' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Publish schedule' }));
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Each zone needs at least one staff member per shift.');
     expect(screen.queryByText(/439/)).not.toBeInTheDocument();
@@ -251,7 +291,7 @@ describe('Manager console', () => {
     routes['GET /api/shifts'] = () => json([morning, evening]);
     show(`/manager/schedule?date=${previous}`, <Schedule />, '/manager/schedule');
     expect(await screen.findByText('Week ended')).toBeVisible();
-    expect(screen.queryByRole('button', { name: /Publish week/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Publish schedule/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /shifts? needs? staff/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /View roster for Morning/ }));
     expect(screen.getByRole('button', { name: 'Nguyễn An Draft' })).toBeVisible();
