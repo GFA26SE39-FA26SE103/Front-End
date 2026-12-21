@@ -1,3 +1,4 @@
+import { observeRealtimeRefresh } from '../../realtime/refresh';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../../api/client';
@@ -56,14 +57,22 @@ function useActivity<T>(url: string) {
   const [revision, retry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    apiFetch<T>(url, { signal: controller.signal })
-      .then((data) => {
-        if (!controller.signal.aborted) set({ url, data });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) set({ url, failed: true });
-      });
-    return () => controller.abort();
+    const stop = observeRealtimeRefresh(
+      async () => {
+        try {
+          const data = await apiFetch<T>(url, { signal: controller.signal });
+          if (!controller.signal.aborted) set({ url, data });
+        } catch {
+          if (!controller.signal.aborted) set({ url, failed: true });
+        }
+      },
+      ['manager', 'events', 'incidents', 'config'],
+      30000,
+    );
+    return () => {
+      stop();
+      controller.abort();
+    };
   }, [url, revision]);
   return {
     ...(response?.url === url ? response : {}),
@@ -107,7 +116,7 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
     sums.set(c.zoneId, (sums.get(c.zoneId) ?? 0) + n);
   }
   const sum = (z: Zone) => sums.get(z.zoneId) ?? 0;
-  const ranked = filtered.filter((z) => sum(z) > 0).sort((a, b) => sum(b) - sum(a));
+  const ranked = [...filtered].sort((a, b) => sum(b) - sum(a));
   const rows =
     mode === 'day'
       ? weekdays.map((name, i) => ({ name, id: String(i) }))
@@ -138,7 +147,7 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
           {preview ? (
             <>
               <h2>Activity heatmap</h2>
-              <span>Last 7 days</span>
+              <span>Last 7 days{data ? ' · ' + unit(count) : ''}</span>
               <Link className={dash.action} to="/manager/heatmap">
                 View heatmap →
               </Link>
@@ -172,8 +181,8 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
           </div>
         ) : !data ? (
           <p role="status">Loading heatmap…</p>
-        ) : !count ? (
-          <p role="status">No activity in this period.</p>
+        ) : !filtered.length && mode !== 'day' ? (
+          <p role="status">No zones available.</p>
         ) : (
           <>
             {map ? (
@@ -247,13 +256,15 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
               </div>
             )}
             {map && filtered.some((z) => !bounds(z)) && <p>Some zones have no map position. Use Zone × Hour.</p>}
-            <div className={s.legend}>
-              0
-              {levels.map((bg) => (
-                <i key={bg} style={{ background: bg }} />
-              ))}
-              {unit(peak)}
-            </div>
+            {peak > 0 && (
+              <div className={s.legend}>
+                0
+                {levels.map((bg) => (
+                  <i key={bg} style={{ background: bg }} />
+                ))}
+                {unit(peak)}
+              </div>
+            )}
           </>
         )}
       </Card>
