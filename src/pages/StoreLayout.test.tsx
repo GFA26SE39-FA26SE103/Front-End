@@ -299,7 +299,7 @@ describe('StoreLayout', () => {
     expect(screen.queryByText(/Arrow keys move the selected camera/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Saving placement does not test/i)).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Edit zones' }));
+    await user.click(screen.getByRole('button', { name: 'Add new zone' }));
     expect(screen.queryByRole('heading', { name: 'Camera placement' })).not.toBeInTheDocument();
   });
 
@@ -555,7 +555,7 @@ describe('StoreLayout', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByRole('img', { name: /uploaded floor plan/i });
-    await user.click(screen.getByRole('button', { name: 'Edit zones' }));
+    await user.click(screen.getByRole('button', { name: 'Add new zone' }));
     const layer = screen.getByTestId('zone-drawing-layer');
     vi.spyOn(layer, 'getBoundingClientRect').mockReturnValue({
       left: 100, top: 50, width: 800, height: 400, right: 900, bottom: 450, x: 100, y: 50, toJSON: () => ({}),
@@ -585,7 +585,7 @@ describe('StoreLayout', () => {
     vi.mocked(listZones).mockResolvedValue([zone]);
     renderPage();
     await screen.findByRole('img', { name: /uploaded floor plan/i });
-    await user.click(screen.getByRole('button', { name: 'Edit zones' }));
+    await user.click(screen.getByRole('button', { name: 'Add new zone' }));
     vi.spyOn(screen.getByTestId('zone-drawing-layer'), 'getBoundingClientRect').mockReturnValue({
       left: 100, top: 50, width: 800, height: 400, right: 900, bottom: 450, x: 100, y: 50, toJSON: () => ({}),
     });
@@ -622,9 +622,10 @@ describe('StoreLayout', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByRole('img', { name: /uploaded floor plan/i });
-    await user.click(screen.getByRole('button', { name: 'Edit zones' }));
+    await user.click(screen.getByRole('button', { name: 'Add new zone' }));
     fireEvent.keyDown(screen.getByRole('button', { name: 'Edit zone Section B' }), { key: 'Enter' });
 
+    await user.click(screen.getByText('Usage'));
     const usage = within(screen.getByRole('region', { name: 'Zone usage' }));
     expect(await usage.findByText('Crowd Density · Inactive')).toBeInTheDocument();
     expect(usage.getByText('Draft')).toBeInTheDocument();

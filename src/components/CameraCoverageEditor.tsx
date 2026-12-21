@@ -10,7 +10,7 @@ import { CheckoutCoverageEditor } from './CheckoutCoverageEditor';
 import { Button, CardHeader, Chip } from './ui';
 import s from './CameraCoverageEditor.module.css';
 
-export type CameraCoverageEditorProps = { camera: CameraRecord; zones: ZoneRecord[]; onClose: () => void;
+export type CameraCoverageEditorProps = { initialZoneId?: string; camera: CameraRecord; zones: ZoneRecord[]; onClose: () => void;
   onDirtyChange?: (dirty: boolean) => void; onBusyChange?: (busy: boolean) => void };
 const emptyDraft = (): RoiDraft => ({ points: [], complete: false, editing: false });
 const messageOf = (reason: unknown, fallback: string) => reason instanceof Error && reason.message ? reason.message : fallback;
@@ -19,7 +19,7 @@ export function CameraCoverageEditor(props: CameraCoverageEditorProps) {
   return <CoverageSession key={props.camera.cameraId} {...props} />;
 }
 
-function CoverageSession({ camera, zones, onClose, onDirtyChange, onBusyChange }: CameraCoverageEditorProps) {
+function CoverageSession({ camera, zones, initialZoneId, onClose, onDirtyChange, onBusyChange }: CameraCoverageEditorProps) {
   const [mode, setMode] = useState<'zone' | 'checkout'>('zone');
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -45,19 +45,19 @@ function CoverageSession({ camera, zones, onClose, onDirtyChange, onBusyChange }
       </Button>)}
     </div>
     {mode === 'checkout' ? <CheckoutCoverageEditor camera={camera} zones={floorZones} onDirtyChange={setDirty} onBusyChange={setBusy} />
-      : <ZoneCoverageEditor camera={camera} zones={floorZones} onDirtyChange={setDirty} onBusyChange={setBusy} />}
+      : <ZoneCoverageEditor camera={camera} zones={floorZones} initialZoneId={initialZoneId} onDirtyChange={setDirty} onBusyChange={setBusy} />}
     {confirmDialog}
   </section>;
 }
 
-function ZoneCoverageEditor({ camera, zones, onDirtyChange, onBusyChange }: Omit<CameraCoverageEditorProps, 'onClose'> & {
+function ZoneCoverageEditor({ camera, zones, initialZoneId, onDirtyChange, onBusyChange }: Omit<CameraCoverageEditorProps, 'onClose'> & {
   onDirtyChange: (dirty: boolean) => void; onBusyChange: (busy: boolean) => void;
 }) {
   const [previewUrl, setPreviewUrl] = useState<string>();
   const [previewLoading, setPreviewLoading] = useState(true);
   const [mappings, setMappings] = useState<CameraZoneMapping[]>([]);
   const [loading, setLoading] = useState(true);
-  const [target, setTarget] = useState('');
+  const [target, setTarget] = useState(initialZoneId && zones.some(zone => zone.zoneId === initialZoneId) ? initialZoneId : '');
   const [active, setActive] = useState('');
   const previousId = useRef('');
   const [selectedId, setSelectedId] = useState('');

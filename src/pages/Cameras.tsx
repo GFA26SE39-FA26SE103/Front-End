@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   enableCameraConnection,
   cameraUpdateRequest,
@@ -506,6 +506,7 @@ export default function Cameras() {
             </div>
           )}
 
+          {camera.lifecycleStatus === 'ACTIVE' && connection?.cameraId === camera.id && connection.state === 'ready' && <Link to={`/admin/store-layout?floorId=${encodeURIComponent(camera.floorId)}&cameraId=${encodeURIComponent(camera.id)}`}>Configure coverage →</Link>}
           <dl className={s.streamInfo}>
             <KV k="Camera source" v={connection?.cameraId === camera.id ? connection.protocol ?? '—' : '—'} />
             <KV k="Last source test" v={connectionDetail(camera, connection)} />

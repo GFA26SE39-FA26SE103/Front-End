@@ -79,6 +79,8 @@ export default function StoreLayout() {
   const [zoneEditing, setZoneEditing] = useState(false);
   const [zoneSaving, setZoneSaving] = useState(false);
   const [coverageEditing, setCoverageEditing] = useState(false);
+  const [nextZone, setNextZone] = useState<{ zoneId: string; floorId: string; name: string } | null>(null);
+  const [nextCameraId, setNextCameraId] = useState('');
   const [coverageDirty, setCoverageDirty] = useState(false);
   const [coverageBusy, setCoverageBusy] = useState(false);
   const [adjacencyOpen, setAdjacencyOpen] = useState(false);
@@ -374,6 +376,7 @@ export default function StoreLayout() {
         : await createZone(selectedFloorId, request);
       setZones((current) => [...current.filter((zone) => zone.zoneId !== saved.zoneId), saved]);
       setActionMessage(existing ? 'Zone updated.' : 'Zone saved.');
+      if (!existing) { setNextZone({zoneId: saved.zoneId, floorId: saved.floorId, name: saved.name}); setNextCameraId(''); }
     } catch (reason) {
       const message = messageOf(reason, 'Could not save the zone.');
       setActionError(message);
@@ -398,6 +401,16 @@ export default function StoreLayout() {
 
   return (
     <AdminLayout title="Store layout" actions={params.get('from') === 'monitoring' && requestedZoneId ? <a href={`/admin/ai-config?zoneId=${encodeURIComponent(requestedZoneId)}`}>Back to monitoring rules</a> : undefined}>
+      {nextZone?.floorId === selectedFloorId && nextZone && <div className={s.nextStep}>
+        <strong>{nextZone.name}</strong>
+        <select aria-label="Camera for new zone" value={nextCameraId} onChange={event => setNextCameraId(event.target.value)}>
+          <option value="">Choose camera</option>
+          {cameras.filter(camera => camera.status === 'ACTIVE').map(camera => <option key={camera.cameraId} value={camera.cameraId}>{cameraName(camera)}</option>)}
+        </select>
+        <Button disabled={!nextCameraId || zoneSaving || coverageBusy} onClick={() => {
+          setInitialZoneId(nextZone.zoneId); setSelectedCameraId(nextCameraId); setZoneEditing(false); setCoverageEditing(true); setNextZone(null);
+        }}>Set camera coverage</Button>
+      </div>}
       <Card className={s.structure}>
         <CardHeader title="Store structure" />
         <div className={s.floorActions}>
@@ -506,7 +519,7 @@ export default function StoreLayout() {
       <div className={s.workspace}>
         <Card className={s.canvas}>
           {coverageEditing && selectedCamera ? (
-            <CameraCoverageEditor camera={selectedCamera} zones={zones} onClose={() => setCoverageEditing(false)}
+            <CameraCoverageEditor camera={selectedCamera} zones={zones} initialZoneId={initialZoneId} onClose={() => setCoverageEditing(false)}
               onDirtyChange={setCoverageDirty} onBusyChange={setCoverageBusy} />
           ) : <>
           <div className={s.canvasHeader}>

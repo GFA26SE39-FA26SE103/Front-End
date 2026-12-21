@@ -86,6 +86,7 @@ describe('CameraCoverageEditor', () => {
       status: 'ACTIVE',
     }));
     expect(await screen.findByText('ROI saved for Frozen aisle.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Configure monitoring for Frozen aisle' })).toHaveAttribute('href', expect.stringContaining('/admin/ai-config?zoneId='));
     expect(screen.getByTestId('active-roi')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Configure monitoring for Frozen aisle' })).toHaveAttribute('href', '/admin/ai-config?zoneId=zone-frozen');
     await user.click(screen.getByRole('button', { name: 'Add ROI' }));
