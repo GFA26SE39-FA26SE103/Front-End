@@ -186,7 +186,7 @@ describe('OperatorFloorMap', () => {
     renderAdminPage();
 
     expect(await screen.findByRole('navigation', { name: 'Admin' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Live floor map' })).toHaveAttribute('href', '/admin/live-floor-map');
+    expect(screen.getByRole('link', { name: 'Floor map' })).toHaveAttribute('href', '/admin/live-floor-map');
     await user.click(await screen.findByRole('button', { name: 'Inspect camera CAM-01' }));
     await user.click(screen.getByRole('button', { name: 'Open live' }));
     expect(screen.getByText('Admin live page')).toBeInTheDocument();

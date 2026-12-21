@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { Icon } from './Icon';
 import { BrandMark } from './BrandMark';
@@ -8,18 +8,18 @@ import { NotificationBadge, NotificationToasts } from './NotificationToasts';
 import s from './AdminLayout.module.css';
 
 const NAV = [
-  { to: '/admin/dashboard', label: 'Dashboard', icon: 'nav-grid', activeIcon: 'nav-grid-active' },
-  { to: '/admin/cameras', label: 'Cameras', icon: 'nav-camera', activeIcon: 'nav-camera-active' },
-  { to: '/admin/store-layout', label: 'Store layout', icon: 'nav-pin', activeIcon: 'nav-pin-active' },
-  { to: '/admin/live-floor-map', label: 'Live floor map', icon: 'layers' },
-  { to: '/admin/ai-config', label: 'Monitoring rules', icon: 'nav-sliders', activeIcon: 'nav-sliders-active' },
-  { to: '/admin/incident-types', label: 'Event, incident & task types', icon: 'nav-tag', activeIcon: 'nav-tag-active' },
-  { to: '/admin/sla-policies', label: 'SLA policies', icon: 'nav-activity' },
-  { to: '/admin/users', label: 'Users & Roles', icon: 'nav-users', activeIcon: 'nav-users-active' },
-  { to: '/admin/audit-logs', label: 'Audit Logs', icon: 'nav-file' },
-  { to: '/admin/system-health', label: 'System Health', icon: 'nav-activity' },
-  { to: '/admin/notifications', label: 'Notifications', icon: 'nav-bell', activeIcon: 'nav-bell-active' },
-  { to: '/admin/settings', label: 'Global settings', icon: 'nav-sliders' },
+  { to: '/admin/dashboard', label: 'Dashboard', icon: 'nav-grid', activeIcon: 'nav-grid-active', group: null },
+  { to: '/admin/cameras', label: 'Cameras', icon: 'nav-camera', activeIcon: 'nav-camera-active', group: 'SETUP' },
+  { to: '/admin/store-layout', label: 'Store layout', icon: 'nav-pin', activeIcon: 'nav-pin-active', group: null },
+  { to: '/admin/ai-config', label: 'Monitoring rules', icon: 'nav-sliders', activeIcon: 'nav-sliders-active', group: null },
+  { to: '/admin/incident-types', label: 'Event, incident & task types', icon: 'nav-tag', activeIcon: 'nav-tag-active', group: 'TYPES & POLICIES' },
+  { to: '/admin/sla-policies', label: 'SLA policies', icon: 'nav-activity', group: null },
+  { to: '/admin/users', label: 'Users & Roles', icon: 'nav-users', activeIcon: 'nav-users-active', group: 'SYSTEM' },
+  { to: '/admin/system-health', label: 'System Health', icon: 'nav-activity', group: null },
+  { to: '/admin/audit-logs', label: 'Audit Logs', icon: 'nav-file', group: null },
+  { to: '/admin/settings', label: 'Global settings', icon: 'nav-sliders', group: null },
+  { to: '/admin/live-floor-map', label: 'Floor map', icon: 'layers', group: '' },
+  { to: '/admin/notifications', label: 'Notifications', icon: 'nav-bell', activeIcon: 'nav-bell-active', group: null },
 ];
 
 export function AdminLayout({ title, subtitle, actions, children }: { title: string; subtitle?: string; actions?: ReactNode; children: ReactNode }) {
@@ -34,7 +34,10 @@ export function AdminLayout({ title, subtitle, actions, children }: { title: str
           </p>
         </div>
         <p className={s.section}>ADMIN</p>
+        <div className={s.navItems}>
         {NAV.map((item) => (
+          <Fragment key={item.to}>
+          {item.group ? <p className={s.groupTitle}>{item.group}</p> : item.group === '' ? <div className={s.navDivider} /> : null}
           <NavLink key={item.to} to={item.to} className={({ isActive }) => `${s.link} ${isActive ? s.active : ''}`}>
             {({ isActive }) => (
               <>
@@ -44,7 +47,9 @@ export function AdminLayout({ title, subtitle, actions, children }: { title: str
               </>
             )}
           </NavLink>
+          </Fragment>
         ))}
+        </div>
         <div className={s.navFooter}>
           <SidebarAccount />
         </div>
