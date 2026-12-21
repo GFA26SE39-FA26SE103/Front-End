@@ -1,3 +1,4 @@
+import { ActivityHeatmap } from './ActivityHeatmap';
 import { DetailLink } from './DetailNavigation';
 import { displayStatus } from '../../displayStatus';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -47,6 +48,7 @@ function Snapshot({ data }: { data: ManagerDashboard }) {
       <a href="#dashboard-task-attention" className={`${s.kpi} ${summary.overdueTasks ? s.urgent : ''}`}><span>Overdue tasks</span> <strong>{count(summary.overdueTasks)}</strong></a>
       <Link to="/manager/floor-map" className={s.kpi}><span>Cameras online</span> <strong>{count(cameras.online)} <em>/ {count(cameras.active)}</em></strong></Link>
     </div>
+    <ActivityHeatmap preview />
     <div className={`${s.sections} ${cameraList.length < 3 || data.attentionTasks.length < 3 ? s.stacked : ''}`}>
       <Card><div className={s.sectionHeading}><h2 id="dashboard-task-attention">Tasks needing attention</h2><Link to="/manager/tasks">View all tasks →</Link></div>
         <p className={s.muted}>{count(summary.awaitingVerification)} awaiting verification</p>

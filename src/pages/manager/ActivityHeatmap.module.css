@@ -1,14 +1,197 @@
-.bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-block: 12px; font-size: 13px; }
-.bar h2 { margin-right: auto; }
-.bar a { margin-left: auto; }
-.bar button, .grid button { border: 0; border-radius: 5px; color: var(--color-text); cursor: pointer; padding: 6px; background: var(--color-border); }
-.scroll { overflow-x: auto; padding: 3px; }
-.grid { display: grid; grid-template-columns: minmax(125px, 1fr) repeat(24, minmax(31px, .25fr)); gap: 4px; align-items: center; text-align: center; font-size: 12px; }
-.grid strong { text-align: left; overflow-wrap: anywhere; }
-.grid button { height: 32px; padding: 0; font-weight: 600; }
-.grid button:disabled { cursor: default; opacity: .45; }
-.grid button[aria-pressed=true], .grid button:enabled:hover { outline: 2px solid var(--color-text); }
-.line { display: contents; }
-.map { display: block; max-height: 50vh; width: 100%; }
-.map g { cursor: pointer; }
-.scale { height: 9px; width: 90px; border-radius: 8px; background: linear-gradient(to right, var(--color-border), var(--color-primary)); }
+.page {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-self: flex-start;
+}
+.card {
+  min-width: 0;
+}
+.bar,
+.filters,
+.modes,
+.legend,
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bar {
+  margin-bottom: 16px;
+}
+.bar h2,
+.bar span {
+  margin: 0;
+}
+.bar h2 {
+  font-size: 16px;
+}
+.bar a,
+.modes {
+  margin-right: auto;
+}
+.bar a {
+  margin: 0 0 0 auto;
+}
+.bar span,
+.legend,
+.card p,
+.ai span {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+.filters {
+  align-items: flex-end;
+}
+.filters label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 13px;
+  flex: 1 1 130px;
+  min-width: 0;
+}
+.filters label:nth-child(4) {
+  flex-grow: 2;
+}
+.filters input,
+.page select,
+.drawer select {
+  min-width: 0;
+  max-width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  font: inherit;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.modes {
+  background: var(--color-surface-2);
+  padding: 4px;
+  border-radius: 9px;
+  gap: 3px;
+}
+.modes button {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 12px;
+  border-radius: 6px;
+  color: var(--color-text-muted);
+}
+.modes button[aria-pressed='true'] {
+  background: var(--color-primary-tint);
+  color: var(--color-primary);
+}
+.scroll {
+  overflow: auto;
+  padding: 3px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(128px, 1fr) repeat(24, minmax(29px, 0.25fr));
+  gap: 4px;
+  align-items: center;
+  text-align: center;
+  font-size: 12px;
+}
+.grid span {
+  color: var(--color-text-muted);
+  padding-bottom: 5px;
+}
+.grid span:first-child,
+.grid strong {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  background: var(--color-surface);
+  padding: 5px 6px 5px 0;
+  overflow-wrap: anywhere;
+  z-index: 1;
+}
+.line {
+  display: contents;
+}
+.grid button,
+.map button {
+  height: 30px;
+  padding: 0;
+  border-radius: 5px;
+  border: 0;
+  font-weight: 600;
+  color: #171c25;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.grid button:disabled,
+.map button:disabled {
+  cursor: default;
+  color: var(--color-text-muted);
+}
+.grid button:enabled:hover,
+.map button:enabled:hover {
+  outline: 2px solid var(--color-text);
+}
+.legend {
+  margin-top: 14px;
+  gap: 4px;
+  justify-content: flex-end;
+  font-size: 12px;
+}
+.legend i {
+  width: 22px;
+  height: 12px;
+  border-radius: 3px;
+}
+.map {
+  position: relative;
+  aspect-ratio: 2;
+  max-width: 1080px;
+  margin: auto;
+  width: 100%;
+}
+.map button {
+  position: absolute;
+  overflow: hidden;
+  border: 2px solid var(--color-surface);
+  font-size: clamp(10px, 1vw, 14px);
+}
+.map strong {
+  display: block;
+  font-size: 1.35em;
+}
+dialog.drawer {
+  margin: 0 0 0 auto;
+  max-height: 100dvh;
+  height: 100dvh;
+  max-width: 100%;
+  border-radius: 0;
+  width: 410px;
+  font-size: 14px;
+}
+.item {
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  text-decoration: none;
+}
+.drawer summary,
+.item span {
+  color: var(--color-primary);
+  cursor: pointer;
+}
+.ai {
+  display: grid;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 16px;
+}
+.ai a {
+  background: var(--color-primary-tint);
+  min-height: 40px;
+}

@@ -13,6 +13,7 @@ import s from './AdminLayout.module.css';
 const NAV = [
   { to: '/manager/dashboard', label: 'Dashboard', icon: 'nav-grid', activeIcon: 'nav-grid-active', group: null },
   { to: '/manager/analytics', label: 'Analytics', icon: 'nav-chart', activeIcon: 'nav-chart-active', group: "INSIGHTS" },
+  { to: '/manager/heatmap', label: 'Heatmap', icon: 'nav-heat', activeIcon: 'nav-heat-active', group: null },
   { to: '/manager/recommendations', label: 'Recommendations', icon: 'nav-recommendation', activeIcon: 'nav-recommendation-active', group: null },
   { to: '/manager/schedule', label: 'Schedule', icon: 'nav-grid', activeIcon: 'nav-grid-active', group: "WORKFORCE" },
   { to: '/manager/swaps', label: 'Shift changes', icon: 'nav-users', activeIcon: 'nav-users-active', group: null },
