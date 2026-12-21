@@ -121,7 +121,12 @@ export default function SlaPolicies() {
   }, []);
   useEffect(() => {
     const controller = new AbortController();
-    void loadRows(controller.signal).then(next => { if (!controller.signal.aborted) setRows(next); })
+    void loadRows(controller.signal).then(next => { if (!controller.signal.aborted) {
+      setRows(next);
+      const requested = searchParams.get('typeId');
+      const row = next[scope].find(item => item.id === requested);
+      if (row) { setSelected(row.id); setDraft(toDraft(row.policy)); }
+    } })
       .catch(cause => { if (!controller.signal.aborted) setError(problem(cause)); });
     return () => controller.abort();
   }, []);
@@ -141,6 +146,7 @@ export default function SlaPolicies() {
   function switchScope(next: Scope) {
     setSearchParams(current => {
       current.set('scope', next.toLowerCase());
+      current.delete('typeId');
       return current;
     }, { replace: true });
     setSelected(undefined); setError(''); setNotice(''); setQuery(''); setStatus('ALL'); setPriority('ALL'); setChosenPage(1);

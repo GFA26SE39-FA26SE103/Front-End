@@ -191,14 +191,14 @@ it('routes the camera event and missing staff incident policy to their own SLA t
 
   expect(screen.getByRole('heading', { name: 'Event, incident & task types' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Staff incident types', selected: true })).toBeInTheDocument();
-  expect(await screen.findByRole('link', { name: 'Missing incident SLA for Other Operational Issue' })).toHaveAttribute('href', '/admin/sla-policies?scope=incident');
+  expect(await screen.findByRole('link', { name: 'Missing incident SLA for Other Operational Issue' })).toHaveAttribute('href', '/admin/sla-policies?scope=incident&typeId=other');
   expect(screen.queryByRole('button', { name: /Checkout Capacity Issue/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /^Other Operational Issue/i }));
   expect(screen.getByRole('button', { name: 'Close details' })).toBeInTheDocument();
   expect(screen.queryByLabelText('Priority')).not.toBeInTheDocument();
 
   openEvents();
-  expect(await screen.findByRole('link', { name: 'Operational event SLA' })).toHaveAttribute('href', '/admin/sla-policies?scope=event');
+  expect(await screen.findByRole('link', { name: 'Operational event SLA' })).toHaveAttribute('href', '/admin/sla-policies?scope=event&typeId=event-checkout');
   expect(screen.queryByRole('heading', { name: 'Camera monitoring' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Other Operational Issue/i })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Add incident type' })).not.toBeInTheDocument();

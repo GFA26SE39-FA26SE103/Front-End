@@ -39,6 +39,11 @@ beforeAll(() => {
 afterAll(() => { for (const method of stubbedMethods) Reflect.deleteProperty(HTMLDialogElement.prototype, method); });
 
 describe('SLA policy administration', () => {
+  it('opens the requested type after loading its catalogue', async () => {
+    render(<MemoryRouter initialEntries={['/admin/sla-policies?scope=event&typeId=event-1']}><SlaPolicies /></MemoryRouter>);
+    expect(await screen.findByLabelText('Priority')).toBeInTheDocument();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     saveSession({ accessToken: 't', expiresAt: '2099-01-01T00:00:00Z', user: { userId: 'admin', email: 'a@test', fullName: 'Admin', roleId: 'r', role: 'ADMIN', status: 'ACTIVE' } }, false);

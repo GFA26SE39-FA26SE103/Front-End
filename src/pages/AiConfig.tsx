@@ -597,7 +597,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
       <h2 className={s.title} id="configuration-review-title">Review & activate</h2>
       <h3>Mapped cameras & camera ROI</h3>
       {review.cameras.some(camera => camera.sourceType === 'RECORDED') && <Chip tone="warning">Recorded test footage</Chip>}
-      <p className={s.help}><a href="/admin/store-layout">Review or edit camera ROI in Store layout</a></p>
+      <p className={s.help}><a href={`/admin/store-layout?floorId=${encodeURIComponent(zone.floorId)}&zoneId=${encodeURIComponent(zoneId)}&from=monitoring${review.cameras.length === 1 ? `&cameraId=${encodeURIComponent(review.cameras[0].cameraId)}` : ''}`}>Review or edit camera ROI in Store layout</a></p>
       <ZonePreview key={zoneId} review={review} busy={busy} />
       {reviewMessages(review).map(message => <p key={message} className={s.error}>{message}</p>)}
       <Button disabled={busy || dirty || active || !review.canActivate || densityBlocked || needsThresholdUpdate} onClick={() => void changeActive(true)}>Activate configuration</Button>

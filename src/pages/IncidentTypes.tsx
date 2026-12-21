@@ -59,7 +59,7 @@ async function loadStaffCatalogue(signal?: AbortSignal): Promise<{ types: StaffT
 
 function PolicyLink({ type, policies }: { type: CatalogueType; policies: IncidentSlaPolicy[] }) {
   if ('eventTypeId' in type) {
-    return <Link className={s.policyLink} to="/admin/sla-policies?scope=event">Operational event SLA</Link>;
+    return <Link className={s.policyLink} to={`/admin/sla-policies?scope=event&typeId=${encodeURIComponent(type.eventTypeId)}`}>Operational event SLA</Link>;
   }
 
   const matches = policies.filter(policy => policy.incidentTypeId === type.incidentTypeId);
@@ -67,7 +67,7 @@ function PolicyLink({ type, policies }: { type: CatalogueType; policies: Inciden
   const label = matches.length > 1 ? 'Multiple incident SLAs'
     : !policy ? 'Missing incident SLA'
       : policy.isEnabled ? `${displayStatus(policy.priorityCode)} · Active` : 'Incident SLA disabled';
-  return <Link className={s.policyLink} to="/admin/sla-policies?scope=incident" aria-label={`${label} for ${type.name}`}>{label}</Link>;
+  return <Link className={s.policyLink} to={`/admin/sla-policies?scope=incident&typeId=${encodeURIComponent(type.incidentTypeId)}`} aria-label={`${label} for ${type.name}`}>{label}</Link>;
 }
 
 type TaskSelection = { original: string[]; selected: string[] };

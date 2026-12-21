@@ -397,7 +397,7 @@ export default function StoreLayout() {
   };
 
   return (
-    <AdminLayout title="Store layout">
+    <AdminLayout title="Store layout" actions={params.get('from') === 'monitoring' && requestedZoneId ? <a href={`/admin/ai-config?zoneId=${encodeURIComponent(requestedZoneId)}`}>Back to monitoring rules</a> : undefined}>
       <Card className={s.structure}>
         <CardHeader title="Store structure" />
         <div className={s.floorActions}>
