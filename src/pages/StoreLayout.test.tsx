@@ -627,7 +627,7 @@ describe('StoreLayout', () => {
 
     await user.click(screen.getByText('Usage'));
     const usage = within(screen.getByRole('region', { name: 'Zone usage' }));
-    expect(await usage.findByText('Crowd Density · Inactive')).toBeInTheDocument();
+    expect(await usage.findByText('Crowd Density · Enabled')).toBeInTheDocument();
     expect(usage.getByText('Draft')).toBeInTheDocument();
     expect(usage.getByText('Recent staff: Floor Staff A')).toBeInTheDocument();
     expect(usage.getByRole('link', { name: /view ai configuration/i })).toHaveAttribute('href', '/admin/ai-config?zoneId=zone-density');

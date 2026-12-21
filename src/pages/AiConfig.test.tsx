@@ -135,7 +135,7 @@ describe('API-backed monitoring configuration', () => {
     expect(writes).toContainEqual(expect.objectContaining({ method: 'PUT', path: '/api/monitoring-rules/rule-1/response-policies/CRITICAL' }));
     fireEvent.click(within(panel).getByRole('button', { name: 'Close dialog' }));
     expect(screen.queryByRole('dialog', { name: 'Response policy' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Review & activate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review configuration' }));
     const review = await screen.findByRole('region', { name: 'Review & activate' });
     expect(within(screen.getByRole('table')).queryByText(/Create task/)).toBeNull();
     expect(within(review).queryByText(/Create task/)).toBeNull();
@@ -318,7 +318,7 @@ describe('API-backed monitoring configuration', () => {
     expect(await screen.findByRole('button', { name: 'Delete configuration' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Deactivate configuration' }));
     await screen.findByRole('heading', { name: 'Configuration activation' });
-    expect(screen.getByRole('button', { name: 'Review & activate' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Review configuration' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Delete configuration' })).toBeEnabled();
     expect(writes.filter(r => r.method === 'DELETE')).toHaveLength(0);
   });
@@ -385,7 +385,7 @@ describe('API-backed monitoring configuration', () => {
     const saved = writes.find(r => r.method === 'PUT')!;
     expect(saved.path).toBe('/api/zones/zone-1/monitoring'); expect(saved.bearer).toBe('Bearer admin-token'); expect(saved.body.confidenceThreshold).toBe(.7);
     expect(saved.body.rules).toEqual([{ eventTypeId: 'type-1', warningThreshold: 3, criticalThreshold: 5, thresholdUnit: 'PEOPLE', sustainSec: 30, cooldownSec: 300, clearDurationSec: 60, enabled: true, parametersJson: null, warningExitThreshold: 2, criticalExitThreshold: 4 }]);
-    fireEvent.click(screen.getByRole('button', { name: 'Review & activate' })); await screen.findByRole('button', { name: 'Activate configuration' });
+    fireEvent.click(screen.getByRole('button', { name: 'Review configuration' })); await screen.findByRole('button', { name: 'Activate configuration' });
     fireEvent.click(screen.getByRole('button', { name: 'Activate configuration' }));
     await waitFor(() => expect(writes.some(r => r.path.endsWith('/activate'))).toBe(true));
     expect(writes.find(r => r.path.endsWith('/activate'))?.body).toEqual({ expectedUpdatedAt: '2026-10-03T01:00:00Z' });
@@ -403,7 +403,7 @@ describe('API-backed monitoring configuration', () => {
 
   it('shows readiness blockers and does not allow activation', async () => {
     ready = false; await create(); await saveRule();
-    fireEvent.click(screen.getByRole('button', { name: 'Review & activate' })); await screen.findByText('Fix camera ROI before activation.');
+    fireEvent.click(screen.getByRole('button', { name: 'Review configuration' })); await screen.findByText('Fix camera ROI before activation.');
     expect(screen.getByRole('button', { name: 'Activate configuration' })).toBeDisabled(); expect(writes.some(r => r.path.endsWith('/activate'))).toBe(false);
   });
 
@@ -456,7 +456,7 @@ describe('API-backed monitoring configuration', () => {
     config = { ...saved, rules: saved.rules.map(rule => ({ ...rule, warningExitThreshold: null, criticalExitThreshold: rule.criticalThreshold })) };
     show();
     expect(await screen.findByText(/Edit and save valid Warning and Critical thresholds before activation/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Review & activate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review configuration' }));
     expect(await screen.findByRole('button', { name: 'Activate configuration' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Edit configuration' }));
     expect(screen.getByLabelText('Long Queue warning exit')).toHaveValue(null);
@@ -496,10 +496,10 @@ describe('API-backed monitoring configuration', () => {
     expect(screen.getByLabelText('Long Queue critical')).toHaveAccessibleDescription('Critical must be higher than warning.'); expect(writes).toHaveLength(0);
     fireEvent.change(screen.getByLabelText('Long Queue warning'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save configuration' })); await screen.findByText('Configuration saved as Draft. Review it before activating.');
-    fireEvent.click(screen.getByRole('button', { name: 'Review & activate' })); await screen.findByRole('button', { name: 'Activate configuration' });
+    fireEvent.click(screen.getByRole('button', { name: 'Review configuration' })); await screen.findByRole('button', { name: 'Activate configuration' });
     fireEvent.click(screen.getByRole('button', { name: 'Edit configuration' }));
     expect(screen.queryByRole('button', { name: 'Activate configuration' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Review & activate' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Review configuration' })).not.toBeInTheDocument();
   });
 
   it('keeps unsaved edits when leaving is cancelled and follows browser Back', async () => {
@@ -523,7 +523,7 @@ describe('API-backed monitoring configuration', () => {
   it.each(['unmapped', 'inactive'] as const)('shows one camera blocker for %s and keeps activation disabled', async blocker => {
     cameraBlocker = blocker;
     await create(); await saveRule();
-    fireEvent.click(screen.getByRole('button', { name: 'Review & activate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review configuration' }));
     const panel = await screen.findByRole('region', { name: 'Review & activate' });
     expect(panel).toHaveTextContent(blocker === 'unmapped' ? 'No active camera mapping.' : 'CAMERA_NOT_ACTIVE');
     expect(panel).not.toHaveTextContent(/Camera not ready|Test the connection|Activate the camera/);
@@ -532,7 +532,7 @@ describe('API-backed monitoring configuration', () => {
 
   it('starts and stops zone preview with saved ROI only on request without activating', async () => {
     await create(); await saveRule();
-    fireEvent.click(screen.getByRole('button', { name: 'Review & activate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review configuration' }));
     expect(await screen.findByRole('button', { name: 'Activate configuration' })).toBeEnabled();
     expect(screen.getByText('Recorded test footage')).toBeVisible();
     expect(screen.queryByText('CAM-01')).toBeNull();

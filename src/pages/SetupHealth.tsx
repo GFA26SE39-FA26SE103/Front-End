@@ -98,7 +98,7 @@ export default function SetupHealth() {
                 <td><span className={s.muted}>Floor {floor.floorNumber} · {floor.name}</span><strong>{zone.name}</strong></td>
                 <td><strong>{zone.configuration?.name ?? 'Not configured'}</strong></td>
                 <td><Chip tone={tone(zone.configuration?.status ?? '')}>{displayStatus(zone.configuration?.status ?? 'Not configured')}</Chip></td>
-                <td><strong className={zone.setupReady ? s.ready : s.needs}>{zone.setupReady ? (zone.canActivate ? 'Ready for review' : 'Setup valid') : 'Needs setup'}</strong><Requirements zone={zone} /></td>
+                <td><strong className={(zone.configuration?.status === 'ACTIVE' ? zone.setupReady : zone.canActivate) ? s.ready : s.needs}>{zone.configuration?.status === 'ACTIVE' ? (zone.setupReady ? 'No setup issues' : 'Needs setup') : zone.canActivate ? 'Ready to activate' : 'Needs setup'}</strong><Requirements zone={zone} /></td>
                 <td><div className={s.rowActions}><Link className={s.linkButton} to={aiLink(zone.zoneId)}>{zone.canActivate ? 'Review configuration' : zone.configuration ? 'View configuration' : 'Configure monitoring'}</Link><Link className={s.linkButton} to={layoutLink(floor.floorId, zone.zoneId)}>Configure zone layout</Link></div></td>
               </tr>)}
             </tbody></table></div>}

@@ -134,7 +134,7 @@ describe('MF-01 setup dashboard', () => {
 
   it('routes ready draft configurations through review instead of performing activation', async () => {
     const zone = data.floors[0].zones[0]; zone.configuration!.status = 'DRAFT'; zone.canActivate = true;
-    show(); await screen.findByText('Ready for review');
+    show(); await screen.findByText('Ready to activate');
     expect(screen.getByRole('link', { name: 'Review configuration' })).toHaveAttribute('href', '/admin/ai-config?zoneId=zone-1');
     expect(calls.every(c => c.method === 'GET')).toBe(true);
   });

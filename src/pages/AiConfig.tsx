@@ -224,7 +224,7 @@ function Overview({ floors, summaries, types, missingZone, floorId, onFloorChang
     <section className={s.panel}>
       <h2 className={s.title}>Zones by floor</h2>
       {missingZone && <p className={s.alertBox} role="alert">The requested zone was not found. Choose a zone below.</p>}
-      <div className={s.stats}><div><strong>{zoneCount}</strong><span>Zones</span></div><div><strong>{configured}</strong><span>Configured</span></div><div><strong>{activeCount}</strong><span>Active configurations</span></div></div>
+      <div className={s.stats}><div><strong>{zoneCount}</strong><span>Zones</span></div><div><strong>{configured}</strong><span>Saved configurations</span></div><div><strong>{activeCount}</strong><span>Active configurations</span></div></div>
       <label className={s.floorFilter}>Floor<select aria-label="Filter by floor" value={floorId} onChange={e => onFloorChange(e.target.value)}><option value="">All floors</option>{floors.map(f => <option key={f.floorId} value={f.floorId}>Floor {f.floorNumber} · {f.name}</option>)}</select></label>
       {!floors.length && <p className={s.help}>Create a floor and zone in <a href="/admin/store-layout">Store layout</a> first.</p>}
     </section>
@@ -461,6 +461,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
             <div><dt>Configuration name</dt><dd>{config.name}</dd></div>
             <div><dt>Detection confidence</dt><dd>{config.confidenceThreshold}</dd></div>
             <div><dt>Status</dt><dd>{displayStatus(config.status)}</dd></div>
+            {!active && <div><dt>Activation readiness</dt><dd>{!review || dirty ? 'Not checked' : review.canActivate && !densityBlocked && !needsThresholdUpdate ? 'Ready to activate' : 'Needs setup'}</dd></div>}
             <div><dt>Last saved</dt><dd>{formatTime(config.updatedAt)}</dd></div>
           </dl>
           {densityBlocked && <p className={s.missingBox}>{active ? 'This density trigger is still active. Deactivate and replace it with a people-count rule.' : 'Replace the density trigger with a people-count rule before activation.'}</p>}
@@ -486,8 +487,8 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
             <Button variant="secondary" className={s.deleteButton} disabled={busy || active} onClick={() => { setError(''); setNotice(''); setDeleting(config); }}>Delete configuration</Button>
           </div>
           <div className={s.activation}>
-            <div><h3>{active ? 'Configuration activated' : 'Configuration activation'}</h3><p>{active ? 'Deactivate before editing or deleting this configuration.' : 'Review and activate the saved configuration.'}</p></div>
-            {!active && <Button disabled={busy} onClick={() => void reviewConfiguration()}>{densityBlocked ? 'Review configuration' : 'Review & activate'}</Button>}
+            <div><h3>{active ? 'Configuration activated' : 'Configuration activation'}</h3><p>{active ? 'Configuration is enabled. Check live monitoring status to confirm it is running.' : 'Review and activate the saved configuration.'}</p></div>
+            {!active && <Button disabled={busy} onClick={() => void reviewConfiguration()}>Review configuration</Button>}
             {active && <Button variant="secondary" disabled={busy} onClick={() => void changeActive(false)}>Deactivate configuration</Button>}
           </div>
         </> : <div className={s.empty}>
@@ -595,6 +596,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
 
     {review && !showForm && <section className={`${s.panel} ${s.review}`} id="configuration-review" aria-labelledby="configuration-review-title">
       <h2 className={s.title} id="configuration-review-title">Review & activate</h2>
+      {!active && <Chip tone={review.canActivate && !dirty && !densityBlocked && !needsThresholdUpdate ? 'success' : 'warning'}>{dirty ? 'Not checked' : review.canActivate && !densityBlocked && !needsThresholdUpdate ? 'Ready to activate' : 'Needs setup'}</Chip>}
       <h3>Mapped cameras & camera ROI</h3>
       {review.cameras.some(camera => camera.sourceType === 'RECORDED') && <Chip tone="warning">Recorded test footage</Chip>}
       <p className={s.help}><a href={`/admin/store-layout?floorId=${encodeURIComponent(zone.floorId)}&zoneId=${encodeURIComponent(zoneId)}&from=monitoring${review.cameras.length === 1 ? `&cameraId=${encodeURIComponent(review.cameras[0].cameraId)}` : ''}`}>Review or edit camera ROI in Store layout</a></p>
