@@ -1,3 +1,5 @@
+import * as realtime from '../../realtime/operations';
+import Heatmap from './ActivityHeatmap';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,6 +20,7 @@ const summary = (): AnalyticsSummary => ({
 });
 const period: AnalyticsPeriod = { from: '2026-10-31', to: '2026-11-06', timeZone: 'Asia/Ho_Chi_Minh',
   fromUtc: '2026-10-30T17:00:00Z', toUtcExclusive: '2026-11-06T17:00:00Z', generatedAt: '2026-11-06T07:00:00Z', zoneId: null };
+let empty = false;
 let fail: string;
 let stats: AnalyticsSummary;
 let calls: { url: URL; headers: Headers; signal: AbortSignal | null | undefined }[];
@@ -26,6 +29,7 @@ let downloaded: { url: string; name: string }[];
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+  empty = false;
   fail = '';
   stats = summary();
   calls = [];
@@ -43,6 +47,11 @@ beforeEach(() => {
     calls.push({ url, headers: new Headers(init?.headers), signal: init?.signal });
     if (fail && url.pathname.endsWith(fail)) return json({ detail: 'Analytics data is temporarily unavailable. Retry later.', code: 'ANALYTICS_UNAVAILABLE' }, 503);
     const metadata = { ...period, from: url.searchParams.get('from') || period.from, to: url.searchParams.get('to') || period.to, zoneId: url.searchParams.get('zoneId') };
+    if (url.pathname.endsWith('/records')) return json({ counts:{Queue:3}, records:[{id:'e1',isEvent:true,typeName:'Queue',recordedAt:period.generatedAt}] });
+    if (url.pathname.endsWith('/heatmap')) return json({ period:metadata,
+      zones: [{ zoneId: 'checkout', name: 'Checkout', floorId: 'f', floor: 'First', polygon: '[{"X":0,"Y":0},{"X":1,"Y":1}]' }],
+      cells: empty ? [] : [{ zoneId: 'checkout', weekday: 0, hour: 18, events: 3, incidents: 1 }],
+    });
     if (url.pathname.endsWith('/overview')) return json({ period: metadata, summary: stats });
     if (url.pathname.endsWith('/trends')) return json({ period: metadata, days: [{ date: metadata.from, summary: stats }] });
     if (url.pathname.endsWith('/zones')) return json({ period: metadata, zones: [
@@ -62,6 +71,41 @@ afterEach(() => {
 function show() { return render(<MemoryRouter><Analytics /></MemoryRouter>); }
 
 describe('Manager analytics', () => {
+  it('shows an empty grid and updates it on a SignalR event without changing the view', async () => {
+    empty = true;
+    const listeners = new Set<(event: realtime.RealtimeEvent) => void>();
+    vi.spyOn(realtime, 'subscribeRealtime').mockImplementation(listener => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    });
+    const page = render(<MemoryRouter><Heatmap /></MemoryRouter>);
+    expect(await screen.findByTitle('Checkout · 23:00–24:00 · 0 records')).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', {name:'Floor map'}));
+    expect(screen.getByTitle('Checkout · 0 records')).toBeDisabled();
+    fireEvent.click(screen.getByText('Day × Hour'));
+    expect(screen.getByTitle('Sun · 00:00–01:00 · 0 records')).toBeDisabled();
+    empty = false;
+    listeners.forEach(listener => listener('events'));
+    expect(await screen.findByTitle('Mon · 18:00–19:00 · 4 records')).toBeEnabled();
+    page.unmount();
+    expect(listeners.size).toBe(0);
+  });
+
+  it('shows counts by zone, weekday and floor and links to the selected source', async () => {
+    render(<MemoryRouter><Heatmap /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Checkout · 18:00–19:00 · 4 records' }));
+    expect(screen.getByText(/Get AI recommendations/)).toHaveAttribute('href', expect.stringContaining('source=BOTH&zoneId=checkout'));
+    fireEvent.click(await screen.findByText(/View records/));
+    expect(screen.getByRole('link',{name:/Queue/})).toHaveAttribute('href','/manager/events/e1');
+    fireEvent.click(screen.getByLabelText('Close dialog'));
+    fireEvent.click(screen.getByText('Day × Hour'));
+    expect(screen.getByRole('button', { name: 'Mon · 18:00–19:00 · 4 records' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button',{name:'Floor map'}));
+    fireEvent.change(screen.getByLabelText('Record type'), { target: { value: 'INCIDENTS' } });
+    fireEvent.click(screen.getByText('Apply filters'));
+    expect(await screen.findByTitle('Checkout · 1 incident')).toHaveStyle({ backgroundColor: '#86dab0' });
+    expect(screen.getByText('10+')).toBeInTheDocument();
+  });
   it('links to Recommendations with the applied dates and zone without generating here', async () => {
     show();
     await screen.findByRole('heading', { name: 'Daily activity' });

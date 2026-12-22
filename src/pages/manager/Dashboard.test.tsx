@@ -29,6 +29,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input)).pathname;
     requests.push({ path, init });
+    if (path.endsWith('/heatmap')) return json({zones:Array.from({length:6},(_,i)=>({zoneId:String(i),name:'Area '+i})), cells:[]});
     return path === '/api/manager/dashboard' ? failed ? json({ detail: 'Internal detail' }, 503) : json(current) : json([]);
   }));
 });
@@ -38,6 +39,10 @@ const show = () => render(<MemoryRouter initialEntries={['/manager/dashboard']}>
 it('keeps the dashboard scroll position when expanding and collapsing recent issues', async () => {
   show();
   const toggle = await screen.findByRole('button', { name: /Recent open issues/ });
+  expect(await screen.findByText('Area 4')).toBeInTheDocument();
+  expect(screen.queryByText('Area 5')).not.toBeInTheDocument();
+  expect(screen.getByTitle('Area 0 · 00:00–01:00 · 0 records')).toBeDisabled();
+  expect(screen.getByText(/View heatmap/)).toHaveAttribute('href','/manager/heatmap');
   const main = screen.getByRole('main');
   main.scrollTop = 540;
   fireEvent.scroll(main);

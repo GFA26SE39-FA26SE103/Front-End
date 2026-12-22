@@ -1,0 +1,6 @@
+.targets { flex: none; max-height: 220px; overflow: auto; font-size: 13px; }
+.targets summary { cursor: pointer; font-weight: 600; }
+.row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+.row b { margin-left: auto; }
+.short { color: var(--color-warning, #d99016); }
+.met { color: var(--color-success, #10996a); }

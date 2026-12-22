@@ -1,3 +1,4 @@
+import { StaffingTargets } from './Staffing';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -123,8 +124,6 @@ export default function Schedule() {
   };
   const futureDrafts = assignments.filter(a => a.status === 'DRAFT' && Date.parse(a.startsAt) > now.getTime());
   const lateDrafts = futureDrafts.filter(a => Date.parse(a.startsAt) - ASSIGNMENT_NOTICE_MS <= now.getTime());
-  const blocker = lateDrafts.length ? lateNotice
-    : firstGap ? missingStaff : !futureDrafts.length ? 'No upcoming drafts to publish.' : '';
   function requestPublish() {
     setNow(new Date());
     setNotice('');
@@ -150,7 +149,7 @@ export default function Schedule() {
         {!completed && <Button variant="secondary" disabled={!data || !rows.some(row => row.status === 'ACTIVE')}
           onClick={() => setEditing({ kind: 'suggest' })}>Suggest assignments</Button>}
         {!completed && <Button disabled={!data || (!futureDrafts.length && !firstGap)} onClick={requestPublish}>
-          Publish week
+          Publish schedule
         </Button>}
       </div>
     </div>
@@ -166,6 +165,7 @@ export default function Schedule() {
           <p className={s.note} role="status">Loading the schedule…</p>
         ) : (
           <>
+            {!!data.schedule.requirements?.length && <StaffingTargets rows={data.schedule.requirements} shifts={data.workShifts} refresh={() => refresh()} />}
             {inactiveZones.length > 0 && (
               <p className={s.warning} role="status">
                 Published assignments in this week still reference inactive {inactiveZones.length === 1 ? 'Zone' : 'Zones'}: {inactiveZones.map((zone) => zone.zoneName).join(', ')}.
@@ -266,10 +266,10 @@ export default function Schedule() {
         )}
       </div>
       {editing?.kind === 'publish' && data && (
-        <PublishDialog from={week} to={to} blocker={blocker}
+        <PublishDialog week={week} weekEnd={to} current={data} now={now}
           onClose={failed => {
             if (failed) setHighlightWeek(week);
-            if (failed && !blocker) setReload(n => n + 1);
+            if (failed) setReload(n => n + 1);
             setEditing(null);
           }}
           onDone={({ published, notified }) => {
@@ -286,7 +286,7 @@ export default function Schedule() {
           now={now} deadline={assignmentDeadline(editing.workDate, editing.shift.startTime)}
           workDate={editing.workDate} zones={data.zones} coverage={coverageForEditing} initialZoneId={editing.initialZoneId}
           onClose={() => setEditing({ ...editing, kind: 'roster' })}
-          onDone={(name) => refresh(`${name} added as a draft. Publish the week so they can see it.`, { ...editing, kind: 'roster' })} />
+          onDone={(name) => refresh(`${name} added as a draft. Publish to notify them.`, { ...editing, kind: 'roster' })} />
       )}
       {editing?.kind === 'roster' && data && (
         <ShiftRosterDialog slot={editing} now={now}
@@ -404,16 +404,45 @@ function ShiftRosterDialog({ slot, now, people, coverage, activeZoneIds, zones, 
   );
 }
 
-function PublishDialog({ from, to, blocker, onClose, onDone }: {
-  from: string; to: string; blocker: string;
+function PublishDialog({ week, weekEnd, current, now, onClose, onDone }: {
+  week: string; weekEnd: string; current: Loaded; now: Date;
   onClose: (failed: boolean) => void; onDone: (result: PublishResult) => void;
 }) {
+  const [from, setFrom] = useState(week);
+  const [to, setTo] = useState(weekEnd);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const message = error || blocker;
+  const invalid = !from || !to || from > to || to > addDays(from, 30);
+  const inWeek = from >= week && to <= weekEnd;
+  const remote = !invalid && !inWeek;
+  const rangeData = useLoad(remote ? from + '/' + to : '', async signal => {
+    if (!remote) return null;
+    const weeks: string[] = [];
+    for (let start = weekStart(parseDate(from)); start <= to; start = addDays(start, 7)) weeks.push(start);
+    const [schedule, shifts] = await Promise.all([
+      getSchedule(from, to, signal), Promise.all(weeks.map(start => listWorkShifts(start, signal))),
+    ]);
+    return { schedule, workShifts: shifts.flat() };
+  });
+  const data = inWeek ? current : rangeData.data;
+  const includes = (date: string) => date >= from && date <= to;
+  const drafts = data?.schedule.assignments.filter(a => includes(a.workDate)
+    && a.status === 'DRAFT' && Date.parse(a.startsAt) > now.getTime()) ?? [];
+  const late = drafts.find(a => Date.parse(a.startsAt) - ASSIGNMENT_NOTICE_MS <= now.getTime());
+  const gap = data?.schedule.coverage.find(zone => {
+    if (!includes(zone.workDate) || !zone.belowMinimum) return false;
+    const shift = data.workShifts.find(row => row.shiftId === zone.shiftId);
+    return shift?.status === 'ACTIVE' && !assignmentWindowClosed(zone.workDate, shift.startTime, now);
+  });
+  const message = error || (invalid ? 'Select 1–31 consecutive days.'
+    : remote && rangeData.error ? rangeData.error
+    : !data ? ''
+    : late ? longDayLabel(late.workDate) + ' · ' + late.shiftName + ' — ' + lateNotice
+    : gap ? longDayLabel(gap.workDate) + ' · ' + gap.shiftName + ' · ' + gap.zoneName + ' — ' + missingStaff
+    : !drafts.length ? 'No upcoming drafts to publish.' : '');
   const close = () => onClose(!!message);
   async function publish() {
-    if (busy || message) return;
+    if (busy || message || !data) return;
     setBusy(true);
     try {
       onDone(await publishSchedule(from, to));
@@ -427,13 +456,24 @@ function PublishDialog({ from, to, blocker, onClose, onDone }: {
     }
   }
   return (
-    <Dialog title={message ? 'Cannot publish week' : 'Publish week?'} busy={busy} onClose={close}>
-      {message ? <p role="alert" className={s.error}>{message}</p> : (
-        <p>Publish {longDayLabel(from)} – {longDayLabel(to)} and notify staff?</p>
-      )}
+    <Dialog title="Publish schedule" busy={busy} onClose={close}>
+      <div className={s.form}>
+        <div className={s.publishDates}>
+          <label>From<input type="date" disabled={busy} value={from} onChange={e => {
+            setError('');
+            const start = e.target.value;
+            setFrom(start);
+            if (start && to < start) setTo(start);
+          }} /></label>
+          <label>To<input type="date" disabled={busy} value={to} min={from} max={from ? addDays(from, 30) : undefined}
+            onChange={e => { setError(''); setTo(e.target.value); }} /></label>
+        </div>
+        {message ? <p role="alert" className={s.error}>{message}</p> : !data ? <p>Checking schedule…</p>
+          : <p>{drafts.length} {drafts.length === 1 ? 'assignment' : 'assignments'} · Notify {new Set(drafts.map(a => a.userId)).size} staff</p>}
+      </div>
       <div className={s.formActions}>
         <Button variant="secondary" disabled={busy} onClick={close}>{message ? 'Close' : 'Cancel'}</Button>
-        {!message && <Button disabled={busy} onClick={() => void publish()}>{busy ? 'Publishing…' : 'Publish'}</Button>}
+        {!message && data && <Button disabled={busy} onClick={() => void publish()}>{busy ? 'Publishing…' : 'Publish'}</Button>}
       </div>
     </Dialog>
   );

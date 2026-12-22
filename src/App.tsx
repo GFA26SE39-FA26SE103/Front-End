@@ -24,6 +24,7 @@ import Schedule from './pages/manager/Schedule';
 import WorkShifts from './pages/manager/WorkShifts';
 import { SwapRequests } from './pages/manager/SwapRequests';
 import ZoneStaffing from './pages/manager/ZoneStaffing';
+import Heatmap from './pages/manager/ActivityHeatmap';
 import Analytics from './pages/manager/Analytics';
 import Dashboard from './pages/manager/Dashboard';
 import ManagerTaskDetail from './pages/manager/ManagerTaskDetail';
@@ -79,6 +80,7 @@ export default function App() {
       </Route>
       <Route element={<ProtectedRoute allowedRoles={['MANAGER']} />}>
         <Route path="/manager/dashboard" element={<Dashboard />} />
+        <Route path="/manager/heatmap" element={<Heatmap />} />
         <Route path="/manager/analytics" element={<Analytics />} />
         <Route path="/manager/tasks/:taskId" element={<ManagerTaskDetail />} />
         <Route path="/manager/tasks" element={<ManagerTasks />} />

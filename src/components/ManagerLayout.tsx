@@ -1,5 +1,5 @@
 import { useHistoryScroll } from './useHistoryScroll';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { Icon } from './Icon';
 import { BrandMark } from './BrandMark';
@@ -11,17 +11,18 @@ import { PageUpdatedAt, type PageSnapshotProps } from './PageUpdatedAt';
 import s from './AdminLayout.module.css';
 
 const NAV = [
-  { to: '/manager/dashboard', label: 'Dashboard', icon: 'nav-grid', activeIcon: 'nav-grid-active' },
-  { to: '/manager/analytics', label: 'Analytics', icon: 'nav-chart', activeIcon: 'nav-chart-active' },
-  { to: '/manager/schedule', label: 'Schedule', icon: 'nav-grid', activeIcon: 'nav-grid-active' },
-  { to: '/manager/swaps', label: 'Shift changes', icon: 'nav-users', activeIcon: 'nav-users-active' },
-  { to: '/manager/shifts', label: 'Work Shifts', icon: 'rule-clock' },
-  { to: '/manager/floor-map', label: 'Floor map', icon: 'layers' },
-  { to: '/manager/incidents', label: 'Incidents', icon: 'nav-incident', activeIcon: 'nav-incident-active' },
-  { to: '/manager/events', label: 'Events', icon: 'nav-activity', activeIcon: 'nav-activity-active' },
-  { to: '/manager/tasks', label: 'Tasks', icon: 'nav-grid', activeIcon: 'nav-grid-active' },
-  { to: '/manager/recommendations', label: 'Recommendations', icon: 'nav-recommendation', activeIcon: 'nav-recommendation-active' },
-  { to: '/manager/notifications', label: 'Notifications', icon: 'nav-bell', activeIcon: 'nav-bell-active' },
+  { to: '/manager/dashboard', label: 'Dashboard', icon: 'nav-grid', activeIcon: 'nav-grid-active', group: null },
+  { to: '/manager/analytics', label: 'Analytics', icon: 'nav-chart', activeIcon: 'nav-chart-active', group: "INSIGHTS" },
+  { to: '/manager/heatmap', label: 'Heatmap', icon: 'nav-heat', activeIcon: 'nav-heat-active', group: null },
+  { to: '/manager/recommendations', label: 'Recommendations', icon: 'nav-recommendation', activeIcon: 'nav-recommendation-active', group: null },
+  { to: '/manager/schedule', label: 'Schedule', icon: 'nav-grid', activeIcon: 'nav-grid-active', group: "WORKFORCE" },
+  { to: '/manager/swaps', label: 'Shift changes', icon: 'nav-users', activeIcon: 'nav-users-active', group: null },
+  { to: '/manager/shifts', label: 'Work Shifts', icon: 'rule-clock', group: null },
+  { to: '/manager/events', label: 'Events', icon: 'nav-activity', activeIcon: 'nav-activity-active', group: "OPERATIONS" },
+  { to: '/manager/incidents', label: 'Incidents', icon: 'nav-incident', activeIcon: 'nav-incident-active', group: null },
+  { to: '/manager/tasks', label: 'Tasks', icon: 'nav-file', group: null },
+  { to: '/manager/floor-map', label: 'Floor map', icon: 'layers', group: "" },
+  { to: '/manager/notifications', label: 'Notifications', icon: 'nav-bell', activeIcon: 'nav-bell-active', group: null },
 ];
 
 /** Manager planning and recorded operational analytics. */
@@ -38,18 +39,23 @@ export function ManagerLayout({ title, subtitle, actions, children, updatedAt, t
           </p>
         </div>
         <p className={s.section}>MANAGER</p>
-        {NAV.map((item) => (
-          <NavLink key={item.to} to={item.to} className={({ isActive }) => `${s.link} ${isActive ? s.active : ''}`}>
-            {({ isActive }) => (
-              <>
-                <Icon name={isActive && item.activeIcon ? item.activeIcon : item.icon} size={16} />
-                {item.label}
-                {item.to === '/manager/notifications' && <NotificationBadge />}
-                {item.to === '/manager/swaps' && <ShiftChangesBadge />}
-              </>
-            )}
-          </NavLink>
-        ))}
+        <div className={s.navItems}>
+          {NAV.map((item) => (
+            <Fragment key={item.to}>
+              {item.group ? <p className={s.groupTitle}>{item.group}</p> : item.group === '' ? <div className={s.navDivider} /> : null}
+              <NavLink to={item.to} className={({ isActive }) => `${s.link} ${isActive ? s.active : ''}`}>
+                {({ isActive }) => (
+                  <>
+                    <Icon name={isActive && item.activeIcon ? item.activeIcon : item.icon} size={16} />
+                    {item.label}
+                    {item.to === '/manager/notifications' && <NotificationBadge />}
+                    {item.to === '/manager/swaps' && <ShiftChangesBadge />}
+                  </>
+                )}
+              </NavLink>
+            </Fragment>
+          ))}
+        </div>
         <div className={s.navFooter}>
           <SidebarAccount />
         </div>

@@ -19,6 +19,13 @@ export type HistoricalRecommendationEvidence = {
   evidenceVersion: string;
   dataScope?: 'LIVE' | 'RECORDED' | 'LEGACY';
   ruleVersion?: string | null;
+  assessment?: {
+    trigger: 'CRITICAL' | 'PROLONGED' | 'CLUSTER' | 'SURGE' | 'REPEATED_HOUR' | 'FREQUENT' | 'MONITOR';
+    priority: 'HIGH' | 'MEDIUM' | 'LOW';
+    criticalCount: number; longestMinutes: number | null;
+    repeatHour: number | null; repeatDays: number; canPlanStaffing: boolean;
+    recentWeek: number | null; previousWeek: number | null;
+  } | null;
 };
 
 export type HistoricalSourceRecord = { recordId: string; source: HistoricalRecommendationSource; typeName: string;
@@ -27,7 +34,7 @@ export type HistoricalAnalysisGroup = { evidence: HistoricalRecommendationEviden
 export type HistoricalAnalysisSummary = { from: string; to: string; timeZone: string; generatedAt: string; includesToday: boolean;
   source: HistoricalRecommendationSource | 'BOTH'; dataScope: 'LIVE' | 'RECORDED';
   events: { total: number; eligible: number }; incidents: { total: number; eligible: number };
-  excludedRecorded: number; excludedUnknown: number; recurringPatterns: number; groups: HistoricalAnalysisGroup[] };
+  excludedRecorded: number; excludedUnknown: number; recurringPatterns: number; actionableGroups?: number; groups: HistoricalAnalysisGroup[] };
 
 export type Recommendation = {
   recommendationId: string;
@@ -43,6 +50,7 @@ export type Recommendation = {
   reviewedAt: string | null;
   historicalEvidence?: HistoricalRecommendationEvidence | null;
   historicalModel?: string | null;
+  staffing?: { enabledCountersNow: number; sampleSize: number; meanScheduledStaff: number; samplesWithoutSchedule: number } | null;
   decisionReason?: string | null;
   reviewedByName?: string | null;
   historicalRecords?: HistoricalSourceRecord[] | null;

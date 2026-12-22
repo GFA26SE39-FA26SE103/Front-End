@@ -20,7 +20,9 @@ export type ZoneCoverage = {
   workDate: string; shiftId: string; shiftName: string; zoneId: string; zoneName: string;
   minStaff: number; planned: number; published: number; belowMinimum: boolean;
 };
-export type ScheduleView = { from: string; to: string; assignments: ScheduledShift[]; coverage: ZoneCoverage[]; draftCount: number; gapCount: number };
+export type Requirement = { id: string; recommendationId: string; workDate: string; shiftId: string;
+  zoneName: string; specialty: string; requiredStaff: number; planned: number; published: number };
+export type ScheduleView = { requirements?: Requirement[]; from: string; to: string; assignments: ScheduledShift[]; coverage: ZoneCoverage[]; draftCount: number; gapCount: number };
 export type StaffOption = {
   userId: string; fullName: string; eligible: boolean; weeklyHoursAfter: number; problems: string[];
   specialtyName?: string | null; specialtyCode?: string | null;
@@ -71,7 +73,7 @@ export const applyWorkShiftPeriod = (period: WorkShiftPeriodRequest, expectedFin
 
 export type AssignmentSuggestions = { weekStart: string; fingerprint: string;
   assignments: { userId: string; fullName: string; specialtyName: string; shiftId: string; shiftName: string; workDate: string;
-    zoneId: string; zoneName: string; weeklyHoursAfter: number }[];
+    zoneId: string; zoneName: string; weeklyHoursAfter: number; additional?: boolean }[];
   gaps: { shiftId: string; shiftName: string; workDate: string; zoneId: string; zoneName: string; reason: string }[] };
 export const suggestAssignments = (weekStart: string) => post<AssignmentSuggestions>('/api/schedule/suggestions', { weekStart });
 export const applyAssignmentSuggestions = (weekStart: string, expectedFingerprint: string) =>
