@@ -1,3 +1,5 @@
+import { SlaDurationInput } from '../../components/SlaDurationInput';
+import { useConfirm } from '../../components/ConfirmDialog';
 import { displayStatus } from '../../displayStatus';
 import { ConfigFreshnessNotice } from '../../realtime/ConfigFreshnessNotice';
 import { useCallback, useEffect, useState } from 'react';
@@ -103,6 +105,10 @@ function save(scope: Scope, id: string, body: SlaTimingSave) {
 export default function SlaPolicies() {
   const [searchParams, setSearchParams] = useSearchParams();
   const scope = scopes.find(tab => tab.id.toLowerCase() === searchParams.get('scope'))?.id ?? 'EVENT';
+  const { guardDiscard, confirmDialog } = useConfirm();
+  const [escalationDirty, setEscalationDirty] = useState(false);
+  const [specialtyDirty, setSpecialtyDirty] = useState(false);
+  const [childBusy, setChildBusy] = useState(false);
   const [rows, setRows] = useState<Loaded>();
   const [selected, setSelected] = useState<string>();
   const [draft, setDraft] = useState<Draft>(emptyDraft);
@@ -139,6 +145,9 @@ export default function SlaPolicies() {
         : status === 'MISSING' ? row.issues.includes('POLICY_MISSING') : row.issues.some(issue => issue !== 'POLICY_DISABLED'))));
   const currentPage = Math.min(chosenPage, pageCount(visible.length, PAGE_SIZE));
   const chosen = catalogue.find(row => row.id === selected);
+  const timingDirty = Boolean(chosen) && JSON.stringify(draft) !== JSON.stringify(toDraft(chosen?.policy ?? null));
+  const anyDirty = timingDirty || escalationDirty || specialtyDirty;
+  useEffect(() => { if (!anyDirty) return; const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn); }, [anyDirty]);
   const history = catalogue.find(row => row.id === historyOf);
   const scopeLabel = scopes.find(item => item.id === scope)?.label ?? '';
 
@@ -154,6 +163,7 @@ export default function SlaPolicies() {
 
   async function submit() {
     if (!chosen) return;
+    if (escalationDirty || specialtyDirty) return setError('Save or cancel the other section before saving SLA deadlines.');
     const values = [draft.responseTargetSec, draft.resolutionTargetSec, draft.offerTimeoutSec, draft.warningPercent].map(Number);
     if (!values.every(value => Number.isInteger(value) && value > 0)) return setError('SLA values must be positive whole seconds or percent.');
     const [responseTargetSec, resolutionTargetSec, offerTimeoutSec, warningPercent] = values;
@@ -174,7 +184,8 @@ export default function SlaPolicies() {
   }
 
   return <AdminLayout title="SLA policies">
-    <ConfigFreshnessNotice scope="sla-policies" baseline={rows} read={loadRows} busy={busy} />
+    {confirmDialog}
+    <ConfigFreshnessNotice scope="sla-policies" baseline={rows} read={loadRows} busy={busy || childBusy || anyDirty} />
     <div className={s.page}>
         <Card className={s.list}>
           <div className={s.toolbar}>
@@ -210,46 +221,54 @@ export default function SlaPolicies() {
           {rows && <Pager label="SLA policy" page={currentPage} pageSize={PAGE_SIZE} total={visible.length} onChange={setChosenPage} />}
         </Card>
         {history?.policy && <SlaHistory name={history.name} policy={history.policy} onClose={() => setHistoryOf(undefined)} />}
-        {chosen && <Dialog title={chosen.policy ? 'Edit SLA policy' : 'Configure SLA policy'} busy={busy} className={s.drawer}
-          onClose={() => { setSelected(undefined); setError(''); setNotice(''); }}>
+        {chosen && <Dialog title={chosen.policy ? 'Edit SLA policy' : 'Configure SLA policy'} busy={busy || childBusy} className={s.drawer}
+          onClose={() => guardDiscard(anyDirty, 'Your unsaved SLA, escalation or staff changes will be lost.', () => { setSelected(undefined); setError(''); setNotice(''); })}>
           <CardHeader title={chosen.name} subtitle={chosen.policy ? `Policy v${chosen.policy.version}` : 'No policy yet'} />
           {error && <p className={s.error} role="alert">{error}</p>}
           {notice && <p className={s.success} role="status">{notice}</p>}
-          <fieldset className={s.form} disabled={busy}>
+          <h3>Priority & deadlines</h3>
+          <p className={s.muted}>{scope === 'INCIDENT' ? 'Incident resolution runs from SLA application until the Incident ends. Response settings apply to generated Tasks.' : 'Task response runs from SLA application to first acceptance. Resolution runs from the same start to verification, including reassignment and pending verification.'}</p>
+          <fieldset className={s.form} disabled={busy || childBusy}>
             <label>Priority<select data-autofocus value={draft.priorityCode} onChange={event => setDraft(d => ({ ...d, priorityCode: event.target.value as SlaPriority }))}>
               {slaPriorities.map(value => <option key={value} value={value}>{displayStatus(value)}</option>)}</select></label>
             <div className={s.toggleRow}><span>Policy</span>
               <Toggle on={draft.isEnabled} label="Policy enabled" disabled={busy} onChange={isEnabled => setDraft(d => ({ ...d, isEnabled }))} />
               <span>{draft.isEnabled ? 'Enabled' : 'Disabled'}</span></div>
-            {([['responseTargetSec', 'Response target (seconds)'], ['resolutionTargetSec', 'Resolution target (seconds)'], ['offerTimeoutSec', 'Offer timeout per dispatch ring (seconds)'], ['warningPercent', 'Warning at (% of the SLA window)']] as const)
-              .map(([key, label]) => <label key={key}>{label}<input type="number" min="1" value={draft[key]} onChange={event => setDraft(d => ({ ...d, [key]: event.target.value }))} /></label>)}
-            <Button disabled={busy} onClick={() => void submit()}>{busy ? 'Saving…' : chosen.policy ? `Save as v${chosen.policy.version + 1}` : 'Create SLA policy'}</Button>
+            {([['responseTargetSec', 'Response target (seconds)'], ['resolutionTargetSec', 'Resolution target (seconds)'], ['offerTimeoutSec', 'Task offer expiry (seconds)'], ['warningPercent', 'Notify after (% of deadline window)']] as const)
+              .map(([key, label]) => key === 'warningPercent' ? <label key={key}>{label}<input type="number" min="1" max="99" value={draft[key]} onChange={event => setDraft(d => ({ ...d, [key]: event.target.value }))} /></label> : <SlaDurationInput key={key} label={label.replace(' (seconds)', '')} value={draft[key]} onChange={value => setDraft(d => ({...d,[key]:value}))} />)}
+            {timingDirty && <span className={s.muted}>Unsaved deadline changes</span>}<Button disabled={busy || escalationDirty || specialtyDirty} onClick={() => void submit()}>{busy ? 'Saving…' : chosen.policy ? 'Save SLA' : 'Create SLA policy'}</Button>{chosen.policy && <small>Creates version {chosen.policy.version + 1}; existing work keeps its SLA snapshot.</small>}<Button variant="secondary" disabled={busy} onClick={()=>setDraft(toDraft(chosen.policy))}>Cancel deadline changes</Button>
           </fieldset>
-          {chosen.policy ? <EscalationEditor key={`${chosen.policy.policyId}:${chosen.policy.version}`} policyId={chosen.policy.policyId}
+          {chosen.policy ? <EscalationEditor key={`${chosen.policy.policyId}:${chosen.policy.version}`} policyId={chosen.policy.policyId} blocked={timingDirty || specialtyDirty || busy || childBusy} onDirtyChange={setEscalationDirty} onBusyChange={setChildBusy}
             onSaved={async () => { await reload(); setNotice('Escalation saved.'); }} />
-            : <p className={s.muted}>Create the policy first to configure who is notified at the warning milestone and at breach.</p>}
+            : <p className={s.muted}>Create the policy first to configure approaching-deadline and overdue recipients.</p>}
           {chosen.rule && rows?.rulesUnavailable && <p className={s.error} role="alert">Staff eligibility settings are currently unavailable. Try again later.</p>}
           {chosen.rule && !rows?.rulesUnavailable && <SpecialtyEditor key={`${chosen.rule.taskTypeId}:${chosen.rule.requiredSpecialtyId ?? 'any'}`} rule={chosen.rule}
-            specialties={rows?.specialties ?? []} onSaved={async () => { await reload(); setNotice('Eligible staff updated.'); }} />}
+            specialties={rows?.specialties ?? []} blocked={timingDirty || escalationDirty || busy || childBusy} onDirtyChange={setSpecialtyDirty} onBusyChange={setChildBusy} onSaved={async () => { await reload(); setNotice('Eligible staff updated.'); }} />}
         </Dialog>}
     </div>
   </AdminLayout>;
 }
 
 /** Which Staff specialties are offered and may be assigned this TaskType: one specialty or any specialty. */
-function SpecialtyEditor({ rule, specialties, onSaved }: { rule: TaskTypeSpecialtyRule; specialties: StaffSpecialtyRecord[]; onSaved: () => Promise<void> }) {
+function SpecialtyEditor({ rule, specialties, onSaved, blocked, onDirtyChange, onBusyChange }: { rule: TaskTypeSpecialtyRule; specialties: StaffSpecialtyRecord[]; onSaved: () => Promise<void>; blocked: boolean; onDirtyChange:(dirty:boolean)=>void; onBusyChange:(busy:boolean)=>void }) {
   const [chosen, setChosen] = useState(rule.requiredSpecialtyId ?? '');
+  const [baseline, setBaseline] = useState(rule.requiredSpecialtyId ?? '');
+  useEffect(()=>{onDirtyChange(chosen !== baseline); return()=>onDirtyChange(false);},[chosen,baseline,onDirtyChange]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function submit() {
-    setBusy(true); setError('');
+    if (blocked) return;
+    setBusy(true); onBusyChange(true); setError('');
     try {
       await saveTaskTypeSpecialtyRule(rule.taskTypeId, { anySpecialty: !chosen, specialtyIds: chosen ? [chosen] : [] });
+      setBaseline(chosen);
       await onSaved();
-    } catch (cause) { setError(problem(cause)); } finally { setBusy(false); }
+    } catch (cause) { setError(problem(cause)); } finally { setBusy(false); onBusyChange(false); }
   }
   return <section className={s.escalation} aria-label="Eligible staff">
     <h3>Eligible staff</h3>
+    {blocked && <p className={s.muted}>Save or cancel changes in the other section first.</p>}
+    <p className={s.muted}>Saved separately from SLA deadlines.</p>
     {error && <p className={s.error} role="alert">{error}</p>}
     <fieldset className={s.form} disabled={busy}>
       <label>Specialty<select value={chosen} onChange={event => setChosen(event.target.value)}>
@@ -257,13 +276,13 @@ function SpecialtyEditor({ rule, specialties, onSaved }: { rule: TaskTypeSpecial
         {chosen && !specialties.some(item => item.specialtyId === chosen) && <option value={chosen} disabled>Current specialty unavailable</option>}
         {specialties.map(item => <option key={item.specialtyId} value={item.specialtyId}>{item.name}</option>)}
       </select></label>
-      <Button variant="secondary" disabled={busy} onClick={() => void submit()}>{busy ? 'Saving…' : 'Save eligible staff'}</Button>
+      <Button variant="secondary" disabled={busy || blocked} onClick={() => void submit()}>{busy ? 'Saving…' : 'Save eligible staff'}</Button><Button variant="secondary" disabled={busy} onClick={()=>setChosen(baseline)}>Cancel staff changes</Button>
     </fieldset>
   </section>;
 }
 
 /** Who is notified when a Task/Incident on this policy reaches the warning milestone and when it breaches (BR-38–BR-41). */
-function EscalationEditor({ policyId, onSaved }: { policyId: string; onSaved: () => Promise<void> }) {
+function EscalationEditor({ policyId, onSaved, blocked, onDirtyChange, onBusyChange }: { policyId: string; onSaved: () => Promise<void>; blocked:boolean; onDirtyChange:(dirty:boolean)=>void; onBusyChange:(busy:boolean)=>void }) {
   const [escalation, setEscalation] = useState<SlaEscalation>();
   const [warning, setWarning] = useState<EscalationRole[]>([]);
   const [breach, setBreach] = useState<EscalationRole[]>([]);
@@ -277,26 +296,34 @@ function EscalationEditor({ policyId, onSaved }: { policyId: string; onSaved: ()
     }).catch(cause => { if (!controller.signal.aborted) setError(problem(cause)); });
     return () => controller.abort();
   }, [policyId]);
+  const sameRoles=(a:EscalationRole[],b:EscalationRole[])=>a.length===b.length&&a.every(role=>b.includes(role));
+  const dirty=Boolean(escalation)&&(!sameRoles(warning,escalation!.warningRoles)||!sameRoles(breach,escalation!.breachRoles));
+  useEffect(()=>{onDirtyChange(dirty);return()=>onDirtyChange(false);},[dirty,onDirtyChange]);
   const toggle = (list: EscalationRole[], role: EscalationRole) => list.includes(role) ? list.filter(item => item !== role) : [...list, role];
   async function submit() {
     if (!escalation) return;
-    if (warning.length === 0 || breach.length === 0) return setError('Choose at least one role for the warning and for the breach.');
-    setBusy(true); setError('');
+    if (warning.length === 0 || breach.length === 0) return setError('Choose at least one role for approaching-deadline and overdue notifications.');
+    if (blocked) return;
+    setBusy(true); onBusyChange(true); setError('');
     try {
-      await saveSlaEscalation(policyId, { expectedVersion: escalation.version, warningRoles: warning, breachRoles: breach });
+      const saved=await saveSlaEscalation(policyId, { expectedVersion: escalation.version, warningRoles: warning, breachRoles: breach });
+      setEscalation(saved); setWarning(saved.warningRoles); setBreach(saved.breachRoles);
       await onSaved();
-    } catch (cause) { setError(problem(cause)); } finally { setBusy(false); }
+    } catch (cause) { setError(problem(cause)); } finally { setBusy(false); onBusyChange(false); }
   }
   return <section className={s.escalation} aria-label="Escalation">
-    <h3>Escalation</h3>
+    <h3>Escalation notifications</h3>
+    <p className={s.muted}>SLA time-limit notifications, not monitoring Warning/Critical alerts.</p>
+    {blocked && <p className={s.muted}>Save or cancel changes in the other section first.</p>}
+    {escalation && <p className={s.muted}>{escalation.usesDefault ? 'Default recipients' : 'Custom recipients'} · Saved separately from SLA deadlines.</p>}
     {!escalation && !error && <p className={s.muted} role="status">Loading escalation…</p>}
     {error && <p className={s.error} role="alert">{error}</p>}
     {escalation && <fieldset className={s.form} disabled={busy}>
-      {([['Warning milestone', warning, setWarning], ['SLA breach', breach, setBreach]] as const).map(([label, list, set]) => <div key={label} className={s.roles}>
+      {([['Approaching deadline', warning, setWarning], ['Overdue', breach, setBreach]] as const).map(([label, list, set]) => <div key={label} className={s.roles}>
         <span>{label}</span>
         {roles.map(role => <label key={role} className={s.check}><input type="checkbox" aria-label={`${label} ${role}`} checked={list.includes(role)} onChange={() => set(toggle(list, role))} />{role === 'OPERATOR' ? 'Operator' : 'Manager'}</label>)}
       </div>)}
-      <Button variant="secondary" disabled={busy} onClick={() => void submit()}>{busy ? 'Saving…' : 'Save escalation'}</Button>
+      <Button variant="secondary" disabled={busy || blocked} onClick={() => void submit()}>{busy ? 'Saving…' : 'Save escalation'}</Button><Button variant="secondary" disabled={busy} onClick={()=>{setWarning(escalation.warningRoles);setBreach(escalation.breachRoles);}}>Cancel escalation changes</Button>
     </fieldset>}
   </section>;
 }

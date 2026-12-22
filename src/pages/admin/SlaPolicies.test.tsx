@@ -61,6 +61,35 @@ describe('SLA policy administration', () => {
     vi.mocked(getSlaEscalation).mockResolvedValue({ policyId: 'policy-1', problemDomain: 'OPERATIONAL_EVENT', version: 3, warningRoles: ['OPERATOR'], breachRoles: ['OPERATOR', 'MANAGER'], usesDefault: true });
   });
 
+  it('preserves escalation edits when saving deadlines would otherwise replace its editor', async () => {
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Overcrowding SLA policy' }));
+    fireEvent.click(await screen.findByLabelText('Approaching deadline MANAGER'));
+    expect(screen.getByRole('button', { name: 'Save SLA' })).toBeDisabled();
+    expect(screen.getByLabelText('Approaching deadline MANAGER')).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel escalation changes' }));
+    expect(screen.getByRole('button', { name: 'Save SLA' })).toBeEnabled();
+  });
+  it('confirms closing a policy with unsaved deadline changes', async () => {
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Overcrowding SLA policy' }));
+    fireEvent.change(screen.getByLabelText('Resolution target (seconds)'), { target: { value: '2400' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    expect(await screen.findByRole('button', { name: 'Keep editing' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByLabelText('Resolution target (seconds)')).toHaveValue(2400);
+  });
+
+  it('converts displayed duration units back to seconds without changing backend contracts', async () => {
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Overcrowding SLA policy' }));
+    fireEvent.change(screen.getByLabelText('Resolution target unit'), { target: { value: '60' } });
+    expect(screen.getByLabelText('Resolution target (minutes)')).toHaveValue(30);
+    fireEvent.change(screen.getByLabelText('Resolution target (minutes)'), { target: { value: '20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save SLA' }));
+    await waitFor(() => expect(saveOperationalEventSlaPolicy).toHaveBeenCalledWith('event-2', expect.objectContaining({ resolutionTargetSec: 1200 })));
+  });
+
   it('shows a policy table with explicit actions and no empty editor', async () => {
     page();
     const table = await screen.findByRole('table', { name: 'Operational events SLA policies' });
@@ -110,7 +139,7 @@ describe('SLA policy administration', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Overcrowding SLA policy' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Policy enabled' }));
     expect(screen.getByRole('switch', { name: 'Policy enabled' })).not.toBeChecked();
-    fireEvent.click(screen.getByRole('button', { name: 'Save as v4' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save SLA' }));
     await waitFor(() => expect(saveOperationalEventSlaPolicy).toHaveBeenCalledWith('event-2', expect.objectContaining({ expectedVersion: 3, isEnabled: false })));
   });
 
@@ -164,7 +193,7 @@ describe('SLA policy administration', () => {
     vi.mocked(saveOperationalEventSlaPolicy).mockResolvedValue({ ...queue, policy: { ...summary, version: 1 }, issues: [] });
     page();
     fireEvent.click(await screen.findByRole('button', { name: 'Long Queue' }));
-    expect(screen.getByText('Create the policy first to configure who is notified at the warning milestone and at breach.')).toBeInTheDocument();
+    expect(screen.getByText('Create the policy first to configure approaching-deadline and overdue recipients.')).toBeInTheDocument();
     expect(within(screen.getByLabelText('Priority')).getAllByRole('option').map(option => option.textContent)).toEqual(['Low', 'Medium', 'High', 'Critical']);
     fireEvent.change(screen.getByLabelText('Resolution target (seconds)'), { target: { value: '60' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create SLA policy' }));
@@ -183,12 +212,12 @@ describe('SLA policy administration', () => {
     vi.mocked(saveSlaEscalation).mockResolvedValue({ policyId: 'policy-1', problemDomain: 'OPERATIONAL_EVENT', version: 4, warningRoles: ['MANAGER'], breachRoles: ['OPERATOR', 'MANAGER'], usesDefault: false });
     page();
     fireEvent.click(await screen.findByRole('button', { name: 'Overcrowding' }));
-    expect(screen.getByRole('button', { name: 'Save as v4' })).toBeInTheDocument();
-    fireEvent.click(await screen.findByLabelText('Warning milestone OPERATOR'));
+    expect(screen.getByRole('button', { name: 'Save SLA' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByLabelText('Approaching deadline OPERATOR'));
     expect(screen.queryByText(/Using the default/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save escalation' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Choose at least one role');
-    fireEvent.click(screen.getByLabelText('Warning milestone MANAGER'));
+    fireEvent.click(screen.getByLabelText('Approaching deadline MANAGER'));
     fireEvent.click(screen.getByRole('button', { name: 'Save escalation' }));
     await waitFor(() => expect(saveSlaEscalation).toHaveBeenCalledWith('policy-1', { expectedVersion: 3, warningRoles: ['MANAGER'], breachRoles: ['OPERATOR', 'MANAGER'] }));
     expect(await screen.findByText('Escalation saved.')).toBeInTheDocument();
