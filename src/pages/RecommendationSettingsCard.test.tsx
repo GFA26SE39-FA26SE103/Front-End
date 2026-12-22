@@ -29,9 +29,9 @@ describe('AI recommendation settings', () => {
     expect(testAiSettings).toHaveBeenCalledWith({ apiKey: 'example-test', model: null, reasoningEffort: null, revision: 'r1', useDefaultKey: false });
     expect(saveAiSettings).not.toHaveBeenCalled();
     await userEvent.click(screen.getByText('Save AI settings'));
-    await screen.findByText('Reset key');
+    await screen.findByText('Use server key');
     expect(screen.queryByLabelText('New API key')).toBeNull();
-    await userEvent.click(screen.getByText('Reset key'));
+    await userEvent.click(screen.getByText('Use server key'));
     await userEvent.click(screen.getByText('Save AI settings'));
     expect(saveAiSettings).toHaveBeenLastCalledWith({ revision: 'r2', model: null, reasoningEffort: null, useDefaultKey: true });
   });

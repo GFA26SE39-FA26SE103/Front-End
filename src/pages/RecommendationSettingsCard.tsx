@@ -11,7 +11,9 @@ const preferredModels = [
   'gpt-5-mini', 'gpt-4.1-mini', 'gpt-4o-mini',
 ];
 
-export default function RecommendationSettingsCard() {
+type Props = { onDirtyChange?: (dirty: boolean) => void };
+
+export default function RecommendationSettingsCard({ onDirtyChange }: Props) {
   const [settings, setSettings] = useState<RecommendationSettings>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -23,14 +25,14 @@ export default function RecommendationSettingsCard() {
   }, [attempt]);
   return <Card>
     <CardHeader title="AI recommendations" />
-    {settings ? <SettingsForm initial={settings} /> : failed ?
+    {settings ? <SettingsForm initial={settings} onDirtyChange={onDirtyChange} /> : failed ?
       <div className={s.state}><p role="alert">Could not load AI settings.</p>
         <Button variant="secondary" onClick={() => { setFailed(false); setAttempt(attempt + 1); }}>Retry</Button></div>
       : <p>Loading AI settings…</p>}
   </Card>;
 }
 
-function SettingsForm({ initial }: { initial: RecommendationSettings }) {
+function SettingsForm({ initial, onDirtyChange }: Props & { initial: RecommendationSettings }) {
   const [saved, setSaved] = useState(initial);
   const [model, setModel] = useState(initial.model);
   const [keyMode, setKeyMode] = useState<'keep' | 'replace' | 'default'>('keep');
@@ -47,6 +49,7 @@ function SettingsForm({ initial }: { initial: RecommendationSettings }) {
   const models = preferredModels.filter(m => catalog.includes(m));
   const current = saved.model ?? saved.defaultModel;
   const dirty = model !== saved.model || keyMode !== 'keep';
+  useEffect(() => { onDirtyChange?.(dirty); return () => onDirtyChange?.(false); }, [dirty, onDirtyChange]);
   const hasKey = keyMode === 'replace' ? Boolean(key.trim()) :
     keyMode === 'default' || saved.keySource === 'default' ? saved.hasDefaultKey : saved.keySource === 'custom';
   const ready = !!effectiveModel && hasKey && !busy && (effectiveModel === current || models.includes(effectiveModel));
@@ -105,7 +108,7 @@ function SettingsForm({ initial }: { initial: RecommendationSettings }) {
           onClick={() => { setCatalogError(''); setLoading(true); setRequested(true); setRetry(v => v + 1); }}>
           {loading ? 'Loading…' : 'Load models'}</Button>}
         {saved.keySource !== 'default' && saved.hasDefaultKey && keyMode !== 'default' &&
-          <Button variant="secondary" disabled={!!busy} onClick={() => { clear(); switchKey('default'); }}>Reset key</Button>}
+          <Button variant="secondary" disabled={!!busy} onClick={() => { clear(); switchKey('default'); }}>Use server key</Button>}
         {keyMode !== 'replace' && <Button variant="secondary" disabled={!!busy}
           onClick={() => { clear(); switchKey('replace'); }}>{hasKey ? 'Change key' : 'Set key'}</Button>}
       </div>
@@ -115,8 +118,9 @@ function SettingsForm({ initial }: { initial: RecommendationSettings }) {
       <Button variant="secondary" disabled={!!busy} onClick={() => { setCatalogError(''); setRetry(v => v + 1); }}>Retry</Button>}</div>}
     {error && <p role="alert" className={s.error}>{error}</p>}
     {message && <p role="status" className={s.success}>{message}</p>}
+    {dirty && <p>Unsaved AI changes</p>}
     <div className={s.actions}>
-      {dirty && <Button variant="secondary" disabled={!!busy} onClick={() => reset(saved)}>Cancel</Button>}
+      {dirty && <Button variant="secondary" disabled={!!busy} onClick={() => reset(saved)}>Discard AI changes</Button>}
       <Button variant="secondary" disabled={!ready} onClick={() => void submit('test')}>{busy === 'test' ? 'Testing…' : 'Test connection'}</Button>
       <Button disabled={!ready || !dirty} onClick={() => void submit('save')}>{busy === 'save' ? 'Verifying…' : 'Save AI settings'}</Button>
     </div>

@@ -26,11 +26,11 @@ describe('Global notification settings', () => {
     });
     render(<MemoryRouter><GlobalSettings /></MemoryRouter>);
 
-    expect(await screen.findByRole('switch', { name: 'Enable FCM push notifications' })).not.toBeChecked();
+    expect(await screen.findByRole('switch', { name: 'Enable mobile push' })).not.toBeChecked();
     expect(screen.getByRole('switch', { name: 'Task offers' })).toBeDisabled();
-    await userEvent.click(screen.getByRole('switch', { name: 'Enable FCM push notifications' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Enable mobile push' }));
     await userEvent.click(screen.getByRole('switch', { name: 'Task updates' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save notifications' }));
 
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[1]).toEqual({ method: 'PUT', body: { pushEnabled: true, taskOfferPushEnabled: true, taskUpdatePushEnabled: false, shiftSwapPushEnabled: true, expectedUpdatedAt: settings.updatedAt } });
@@ -42,8 +42,46 @@ describe('Global notification settings', () => {
       json(String(input).endsWith('/recommendations/models') ? ['gpt-5-mini'] : String(input).endsWith('/settings/recommendations') ? ai : { ...settings, pushConfigured: false }));
     render(<MemoryRouter><GlobalSettings /></MemoryRouter>);
 
-    expect(await screen.findByText(/FCM is not configured on the server/i)).toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: 'Enable FCM push notifications' })).toBeDisabled();
-    expect(screen.getByText(/in-app records and web inboxes remain enabled/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Mobile push unavailable/i)).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Enable mobile push' })).toBeDisabled();
+    expect(screen.getByText(/Web and in-app notifications are unaffected/i)).toBeInTheDocument();
   });
+  it('keeps the AI draft when notifications save and protects both cards on reload', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/recommendations/models')) return json(['gpt-5-mini']);
+      if (url.endsWith('/settings/recommendations')) return json(ai);
+      return json(init?.method === 'PUT' ? { ...settings, pushEnabled: true } : settings);
+    });
+    render(<MemoryRouter><GlobalSettings /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole('button', { name: 'Change key' }));
+    await userEvent.type(screen.getByLabelText('New API key'), 'example-only');
+    await userEvent.click(screen.getByRole('switch', { name: 'Enable mobile push' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save notifications' }));
+    await screen.findByText('Notification settings saved.');
+    expect(screen.getByLabelText('New API key')).toHaveValue('example-only');
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Discard AI changes' }));
+    expect(screen.queryByLabelText('New API key')).not.toBeInTheDocument();
+    const cleanUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(cleanUnload);
+    expect(cleanUnload.defaultPrevented).toBe(false);
+  });
+
+  it('keeps notification edits after a failed save', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/recommendations/models')) return json(['gpt-5-mini']);
+      if (String(input).endsWith('/settings/recommendations')) return json(ai);
+      return init?.method === 'PUT' ? json({ message: 'Save failed' }, 500) : json(settings);
+    });
+    render(<MemoryRouter><GlobalSettings /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole('switch', { name: 'Enable mobile push' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save notifications' }));
+    await screen.findByRole('alert');
+    expect(screen.getByRole('switch', { name: 'Enable mobile push' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Discard changes' })).toBeEnabled();
+  });
+
 });
