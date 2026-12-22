@@ -117,6 +117,7 @@ describe('Users & Roles account integration', () => {
     await user.type(screen.getByLabelText('Full name'), 'New Manager');
     await user.selectOptions(screen.getByLabelText('Role'), 'role-MANAGER');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    if (screen.queryByRole('button', { name: 'Save role change' })) await user.click(screen.getByRole('button', { name: 'Save role change' }));
     await screen.findByText('Account changes saved.');
     expect(requests.find((request) => request.method === 'PATCH')).toMatchObject({ path: '/api/users/created', body: { fullName: 'New Manager', roleId: 'role-MANAGER', specialtyId: null } });
   });
@@ -157,6 +158,7 @@ describe('Users & Roles account integration', () => {
     await user.selectOptions(screen.getByLabelText('Role'), 'role-MANAGER');
     expect(screen.queryByLabelText('Staff specialty')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    if (screen.queryByRole('button', { name: 'Save role change' })) await user.click(screen.getByRole('button', { name: 'Save role change' }));
     await screen.findByText('Account changes saved.');
     expect(requests.find((request) => request.method === 'PATCH' && request.path === '/api/users/queue-staff')).toMatchObject({
       body: { roleId: 'role-MANAGER', specialtyId: null },
@@ -177,10 +179,12 @@ describe('Users & Roles account integration', () => {
     await screen.findByRole('button', { name: 'Edit new@example.test' });
     await user.click(screen.getByRole('button', { name: 'Edit new@example.test' }));
     await user.click(screen.getByRole('button', { name: 'Disable account' }));
+    if (screen.queryByRole('button', { name: 'Confirm disable' })) await user.click(screen.getByRole('button', { name: 'Confirm disable' }));
     await screen.findByText('Account disabled. Existing sessions can no longer access the system.');
     await user.click(screen.getByRole('button', { name: 'Edit new@example.test' }));
     await screen.findByRole('button', { name: 'Enable account' });
     await user.click(screen.getByRole('button', { name: 'Enable account' }));
+    if (screen.queryByRole('button', { name: 'Confirm enable' })) await user.click(screen.getByRole('button', { name: 'Confirm enable' }));
     await screen.findByText('Account enabled.');
     expect(requests.filter((request) => request.path.startsWith('/api/users/created') && request.method === 'POST').map((request) => request.path))
       .toEqual(['/api/users/created/disable', '/api/users/created/enable']);
@@ -213,9 +217,10 @@ describe('Users & Roles account integration', () => {
     users.push({ ...account('pending', 'STAFF', 'PENDING_ACTIVATION'), mustChangePassword: true, invitationEmailStatus: 'UNCONFIRMED' });
     show();
     await screen.findByRole('button', { name: 'Edit pending@example.test' });
-    expect(screen.getByText('Pending activation')).toBeVisible();
+    expect(screen.getByText(/Password change required/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Edit pending@example.test' }));
     await user.click(screen.getByRole('button', { name: 'Resend account invitation' }));
+    if (screen.queryByRole('button', { name: 'Send new invitation' })) await user.click(screen.getByRole('button', { name: 'Send new invitation' }));
     await screen.findByText('A new account invitation was sent. The previous temporary password no longer works.');
     expect(requests.find(request => request.path.endsWith('/resend-invitation'))?.bearer).toBe('Bearer admin-token');
     await user.click(screen.getByRole('button', { name: 'Edit operator@example.test' }));
@@ -253,6 +258,7 @@ describe('Users & Roles account integration', () => {
     expect(screen.getByRole('button', { name: 'Disable account' })).toBeDisabled();
     expect(screen.getByLabelText('Role')).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    if (screen.queryByRole('button', { name: 'Discard changes' })) await user.click(screen.getByRole('button', { name: 'Discard changes' }));
   });
 
   it('handles a backend rejection after a concurrent admin change', async () => {
@@ -263,6 +269,7 @@ describe('Users & Roles account integration', () => {
     await user.click(screen.getByRole('button', { name: 'Edit admin@example.test' }));
     writeError = { code: 'LAST_ACTIVE_ADMIN', detail: 'Last Admin' };
     await user.click(screen.getByRole('button', { name: 'Disable account' }));
+    if (screen.queryByRole('button', { name: 'Confirm disable' })) await user.click(screen.getByRole('button', { name: 'Confirm disable' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('last active Administrator cannot be disabled');
     expect(loadSession()).not.toBeNull();
   });
@@ -275,7 +282,9 @@ describe('Users & Roles account integration', () => {
     if (change === 'role') {
       await user.selectOptions(screen.getByLabelText('Role'), 'role-MANAGER');
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    if (screen.queryByRole('button', { name: 'Save role change' })) await user.click(screen.getByRole('button', { name: 'Save role change' }));
     } else await user.click(screen.getByRole('button', { name: 'Disable account' }));
+    if (screen.queryByRole('button', { name: 'Confirm disable' })) await user.click(screen.getByRole('button', { name: 'Confirm disable' }));
     await screen.findByText('Signed out after access change');
     expect(loadSession()).toBeNull();
   });
@@ -289,6 +298,7 @@ describe('Users & Roles account integration', () => {
     await user.clear(screen.getByLabelText('Full name'));
     await user.type(screen.getByLabelText('Full name'), 'Renamed Admin');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    if (screen.queryByRole('button', { name: 'Save role change' })) await user.click(screen.getByRole('button', { name: 'Save role change' }));
     await waitFor(() => expect(loadSession()?.user.fullName).toBe('Renamed Admin'));
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(1);
@@ -305,6 +315,17 @@ describe('Users & Roles account integration', () => {
     expect(loadSession()).toBeNull();
   });
 
+  it('keeps edited account details when a discard prompt is rejected', async () => {
+    const user = userEvent.setup(); show();
+    await user.click(await screen.findByRole('button', { name: 'Edit operator@example.test' }));
+    await user.clear(screen.getByLabelText('Full name'));
+    await user.type(screen.getByLabelText('Full name'), 'Keep this name');
+    await user.click(screen.getByRole('button', { name: 'Disable account' }));
+    await user.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByLabelText('Full name')).toHaveValue('Keep this name');
+    expect(requests.every(request => request.method === 'GET')).toBe(true);
+  });
+
   it('opens only on request and Cancel discards create and edit drafts without an API write', async () => {
     const user = userEvent.setup();
     show();
@@ -314,17 +335,20 @@ describe('Users & Roles account integration', () => {
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     await user.type(screen.getByLabelText('Full name'), 'Discard name');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    if (screen.queryByRole('button', { name: 'Discard changes' })) await user.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create account' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     expect(screen.getByLabelText('Full name')).toHaveValue('');
     expect(screen.queryByLabelText(/Password/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    if (screen.queryByRole('button', { name: 'Discard changes' })) await user.click(screen.getByRole('button', { name: 'Discard changes' }));
     await user.click(screen.getByRole('button', { name: 'Edit operator@example.test' }));
     expect(screen.getByRole('dialog', { name: 'Edit account' })).toBeVisible();
     await user.clear(screen.getByLabelText('Full name'));
     await user.type(screen.getByLabelText('Full name'), 'Discard edit');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    if (screen.queryByRole('button', { name: 'Discard changes' })) await user.click(screen.getByRole('button', { name: 'Discard changes' }));
     await user.click(screen.getByRole('button', { name: 'Edit operator@example.test' }));
     expect(screen.getByLabelText('Full name')).toHaveValue('operator');
     await user.click(screen.getByRole('button', { name: 'Close account form' }));
@@ -359,6 +383,7 @@ describe('Users & Roles account integration', () => {
     let finish!: (response: Response) => void;
     vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    if (screen.queryByRole('button', { name: 'Save role change' })) await user.click(screen.getByRole('button', { name: 'Save role change' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Close account form' })).toBeDisabled();

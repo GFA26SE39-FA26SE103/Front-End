@@ -1,3 +1,4 @@
+import { useConfirm } from '../components/ConfirmDialog';
 import { Pager } from '../components/Pager';
 import { pageCount } from '../components/paging';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -57,6 +58,9 @@ function AccountDialog({ title, busy, onClose, children }: { title: string; busy
 
 export default function UsersRoles() {
   const navigate = useNavigate();
+  const { confirm, guardDiscard, confirmDialog } = useConfirm();
+  const [initialEditor, setInitialEditor] = useState<Editor | null>(null);
+  const [statusFilter, setStatusFilter] = useState('');
   const [accounts, setAccounts] = useState<AccountRecord[]>([]);
   const [roles, setRoles] = useState<RoleRecord[]>([]);
   const [specialties, setSpecialties] = useState<StaffSpecialtyRecord[]>([]);
@@ -94,20 +98,23 @@ export default function UsersRoles() {
   const self = selected?.userId === loadSession()?.user.userId;
   const search = query.trim().toLowerCase();
   const visible = accounts.filter(user =>
+    (!statusFilter || (statusFilter === 'DISABLED' ? user.status === 'DISABLED' : user.status !== 'DISABLED')) &&
     (!roleFilter || user.roleId === roleFilter) &&
     (!specialtyFilter || user.specialtyId === specialtyFilter) &&
     (user.fullName.toLowerCase().includes(search) || user.email.toLowerCase().includes(search)));
   const page = Math.min(chosenPage, pageCount(visible.length, PAGE_SIZE));
 
+  const dirty = Boolean(editor) && JSON.stringify(editor) !== JSON.stringify(initialEditor);
+  useEffect(() => { if (!dirty) return; const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn); },[dirty]);
   function choose(next: Editor) {
+    setInitialEditor({...next});
     setEditor(next);
     setError('');
     setNotice('');
   }
   function closeEditor() {
     if (busy) return;
-    setEditor(null);
-    setError('');
+    guardDiscard(dirty, 'Your unsaved account details will be lost.', () => { setEditor(null); setError(''); });
   }
   function accept(updated: AccountRecord, message: string) {
     setAccounts((current) => current.some((user) => user.userId === updated.userId)
@@ -134,6 +141,7 @@ export default function UsersRoles() {
       setError('Please select a specialty');
       return;
     }
+    if (self && selectedRole?.name !== selected?.role && !await confirm({title:'Change your role?',message:'Saving this role change signs you out immediately.',confirmLabel:'Save role change'})) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -152,6 +160,9 @@ export default function UsersRoles() {
   }
   async function changeStatus() {
     if (!selected || busy || lastAdmin) return;
+    if (dirty && !await confirm({title:'Discard account edits?',message:'Unsaved account details will not be saved by this access change.',confirmLabel:'Discard changes',cancelLabel:'Keep editing'})) return;
+    const enabling=selected.status === 'DISABLED';
+    if (!await confirm({title:enabling?'Enable account?':'Disable account?',message:`${selected.email}: ${enabling?'Allow access again.':'Block access to the system.'}${self?' You will be signed out.':''}`,confirmLabel:enabling?'Confirm enable':'Confirm disable'})) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -168,6 +179,8 @@ export default function UsersRoles() {
   }
   async function resendInvitation() {
     if (!selected || busy) return;
+    if (dirty && !await confirm({title:'Discard account edits?',message:'Resending an invitation does not save your account edits.',confirmLabel:'Discard changes',cancelLabel:'Keep editing'})) return;
+    if (!await confirm({title:'Resend invitation?',message:`Send a new invitation to ${selected.email}. The previous temporary password will no longer work.`,confirmLabel:'Send new invitation'})) return;
     setBusy(true); setError('');
     try {
       const updated = await resendAccountInvitation(selected.userId);
@@ -188,6 +201,7 @@ export default function UsersRoles() {
 
   return (
     <AdminLayout title="Users & Roles">
+      {confirmDialog}
       <div className={s.workspace}>
         <Card className={s.users}>
           <CardHeader title="Users">
@@ -199,6 +213,7 @@ export default function UsersRoles() {
             : <>
               <div className={s.filters}>
                 <label className={s.search}>Search accounts<input type="search" placeholder="Name or email" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
+                <label className={s.search}>Account status<select value={statusFilter} onChange={event=>{setStatusFilter(event.target.value);setPage(1);}}><option value="">All statuses</option><option value="ACTIVE">Active</option><option value="DISABLED">Disabled</option></select></label>
                 <label className={s.search}>Filter by role<select value={roleFilter} onChange={event => { setRoleFilter(event.target.value); setPage(1); }}>
                   <option value="">All roles</option>
                   {roles.map(role => <option key={role.roleId} value={role.roleId}>{roleLabel(role.name)}</option>)}
@@ -216,7 +231,7 @@ export default function UsersRoles() {
                     <td className={s.email}>{user.email}</td>
                     <td><Chip tone={roleTone[user.role] ?? 'neutral'} pill>{roleLabel(user.role)}</Chip></td>
                     <td className={s.specialty}>{user.role === 'STAFF' ? user.specialtyName || 'Not assigned' : '—'}</td>
-                    <td><Chip tone={user.status === 'DISABLED' ? 'neutral' : user.mustChangePassword ? 'warning' : 'success'}>{user.status === 'DISABLED' ? 'Disabled' : user.mustChangePassword ? 'Pending activation' : 'Active'}</Chip>{user.mustChangePassword && <p className={s.note}>{user.invitationEmailStatus === 'SENT' ? 'Invitation sent' : 'Email not confirmed'}</p>}</td>
+                    <td><Chip tone={user.status === 'DISABLED' ? 'neutral' : 'success'}>{user.status === 'DISABLED' ? 'Disabled' : 'Active'}</Chip>{user.mustChangePassword && <p className={s.note}>Password change required · {user.invitationEmailStatus === 'SENT' ? 'Invitation sent' : 'Invitation delivery unconfirmed'}</p>}</td>
                     <td><Button variant="secondary" disabled={busy} aria-label={`Edit ${user.email}`} onClick={() => choose(editUser(user))}>Edit</Button></td>
                   </tr>)}</tbody>
                 </table>
@@ -229,7 +244,7 @@ export default function UsersRoles() {
         {ready && editor && <AccountDialog title={editor.userId ? 'Edit account' : 'Create account'} busy={busy} onClose={closeEditor}>
             {self && <p className={s.note}>You are editing your own account.</p>}
             <form className={s.form} onSubmit={save} aria-busy={busy}>
-              <fieldset disabled={busy}>
+              <fieldset disabled={busy}><legend>Account details</legend>
                 <label>Full name<input autoComplete="name" required maxLength={150} value={editor.fullName} onChange={(event) => setEditor({ ...editor, fullName: event.target.value })} /></label>
                 <label>Email<input type="email" autoComplete="off" required maxLength={255} readOnly={Boolean(editor.userId)} value={editor.email} onChange={(event) => setEditor({ ...editor, email: event.target.value })} /></label>
                 {!editor.userId && <p className={s.note}>Temporary password will be emailed (valid for 24 hours).</p>}
@@ -240,8 +255,8 @@ export default function UsersRoles() {
                 }}>
                   {roles.map((role) => <option key={role.roleId} value={role.roleId}>{roleLabel(role.name)}</option>)}
                 </select></label>
-                {selectedRole?.name === 'STAFF' && <label>Staff specialty<select aria-label="Staff specialty" value={editor.specialtyId} onChange={(event) => { setEditor({ ...editor, specialtyId: event.target.value }); if (event.target.value && error === 'Please select a specialty') setError(''); }}>
-                  <option value="">No specialty assigned</option>
+                {selectedRole?.name === 'STAFF' && <label>Staff specialty (required)<select aria-required="true" aria-label="Staff specialty" value={editor.specialtyId} onChange={(event) => { setEditor({ ...editor, specialtyId: event.target.value }); if (event.target.value && error === 'Please select a specialty') setError(''); }}>
+                  <option value="">Select specialty</option>
                   {specialties.map((specialty) => <option key={specialty.specialtyId} value={specialty.specialtyId}>{specialty.name}</option>)}
                 </select></label>}
                 {lastAdmin && <p className={s.note}>This is the last active Administrator. Its role and active status must be preserved.</p>}
@@ -250,8 +265,9 @@ export default function UsersRoles() {
                   <Button variant="secondary" disabled={busy} onClick={closeEditor}>Cancel</Button>
                   <Button type="submit" disabled={busy || !roles.length}>{busy ? 'Saving…' : editor.userId ? 'Save changes' : 'Create account'}</Button>
                 </div>
-                {selected && <Button block variant={selected.status !== 'DISABLED' ? 'dangerGhost' : 'secondary'} disabled={busy || lastAdmin} onClick={() => void changeStatus()}>{selected.status !== 'DISABLED' ? 'Disable account' : 'Enable account'}</Button>}
-                {selected?.mustChangePassword && selected.status !== 'DISABLED' && <Button block variant="secondary" disabled={busy} onClick={() => void resendInvitation()}>Resend account invitation</Button>}
+                {dirty && <p className={s.note}>Unsaved account details</p>}
+                {selected && <section className={s.accessSection}><h3>Account access</h3><p className={s.note}>{selected.status === 'DISABLED' ? 'Disabled' : 'Active'}</p><Button block variant={selected.status !== 'DISABLED' ? 'dangerGhost' : 'secondary'} disabled={busy || lastAdmin} onClick={() => void changeStatus()}>{selected.status !== 'DISABLED' ? 'Disable account' : 'Enable account'}</Button></section>}
+                {selected?.mustChangePassword && selected.status !== 'DISABLED' && <section className={s.accessSection}><h3>Invitation</h3><p className={s.note}>Password change required · {selected.invitationEmailStatus === 'SENT' ? 'Invitation sent' : 'Invitation delivery unconfirmed'}</p><Button block variant="secondary" disabled={busy} onClick={() => void resendInvitation()}>Resend account invitation</Button></section>}
               </fieldset>
               {error && <p className={s.error} role="alert">{error}</p>}
             </form>
