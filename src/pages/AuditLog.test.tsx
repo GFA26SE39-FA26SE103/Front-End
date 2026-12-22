@@ -25,6 +25,36 @@ describe('Audit log inspector', () => {
     vi.mocked(listAuditLogs).mockResolvedValue({ items: [dismissed, setting], totalCount: 2, page: 1, pageSize: 50, generatedAt: '2026-11-12T04:00:00Z', timeZone: 'Asia/Ho_Chi_Minh' });
   });
 
+  it('keeps audit results usable when filter options fail and retries facets separately', async () => {
+    vi.mocked(getAuditLogFacets).mockRejectedValueOnce(new Error('Unavailable'));
+    render(<MemoryRouter><AuditLog /></MemoryRouter>);
+    expect(await screen.findByLabelText('Event details')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Retry filters' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry filters' }));
+    await waitFor(() => expect(getAuditLogFacets).toHaveBeenCalledTimes(2));
+    expect(listAuditLogs).toHaveBeenCalledTimes(1);
+  });
+  it('applies typed search only when Search is pressed', async () => {
+    render(<MemoryRouter><AuditLog /></MemoryRouter>);
+    await screen.findByLabelText('Event details');
+    fireEvent.change(screen.getByPlaceholderText(/Search action/), { target: { value: 'duplicate' } });
+    expect(listAuditLogs).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(listAuditLogs).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'duplicate', page: 1 }), expect.any(AbortSignal)));
+  });
+  it('copies the exact recorded snapshot without replacing technical keys or values', async () => {
+    const user=userEvent.setup();
+    const write=vi.spyOn(navigator.clipboard,'writeText').mockResolvedValue();
+    render(<MemoryRouter><AuditLog /></MemoryRouter>);
+    const details=within(await screen.findByLabelText('Event details'));
+    await user.click(details.getByText('Technical details'));
+    await user.click(details.getByText('Raw before JSON'));
+    expect(details.getByText(dismissed.oldValuesJson!)).toBeInTheDocument();
+    await user.click(details.getByRole('button', { name: 'Copy raw before JSON' }));
+    expect(write).toHaveBeenCalledWith(dismissed.oldValuesJson);
+    expect(await details.findByText('Copied')).toBeInTheDocument();
+  });
+
   it('shows real backend entries with the recorded before/after change', async () => {
     render(<MemoryRouter><AuditLog /></MemoryRouter>);
     const details = await screen.findByLabelText('Event details');

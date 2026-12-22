@@ -118,6 +118,9 @@ export default function AuditLog() {
   const [data, setData] = useState<AuditLogPage>();
   const [facets, setFacets] = useState<AuditLogFacets>();
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [facetsError, setFacetsError] = useState('');
+  const [facetRetry,setFacetRetry]=useState(0);
   const [selectedId, setSelectedId] = useState<string>();
 
   const filter = useMemo<AuditLogFilter>(() => ({
@@ -128,19 +131,21 @@ export default function AuditLog() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void getAuditLogFacets(controller.signal).then(value => { if (!controller.signal.aborted) setFacets(value); }).catch(() => undefined);
+    setFacetsError('');
+    void getAuditLogFacets(controller.signal).then(value => { if (!controller.signal.aborted) setFacets(value); }).catch(() => {if(!controller.signal.aborted)setFacetsError('Filter options could not be loaded. Audit results are still available.');});
     return () => controller.abort();
-  }, [reload]);
+  }, [reload,facetRetry]);
   useEffect(() => {
     const controller = new AbortController();
+    setLoading(true); setError(''); setSelectedId(undefined);
     void listAuditLogs(filter, controller.signal).then(value => {
       if (controller.signal.aborted) return;
       setData(value); setError('');
-    }).catch(cause => { if (!controller.signal.aborted) setError(problem(cause)); });
+    }).catch(cause => { if (!controller.signal.aborted) setError(problem(cause)); }).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return () => controller.abort();
   }, [filter, reload]);
 
-  const items = useMemo(() => error ? [] : data?.items ?? [], [data, error]);
+  const items = useMemo(() => error || loading ? [] : data?.items ?? [], [data, error, loading]);
   const selected = items.find(item => item.auditLogId === selectedId) ?? items[0];
   const pages = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : 1;
   const failed = items.filter(item => item.resultStatus && item.resultStatus !== 'SUCCESS').length;
@@ -173,18 +178,19 @@ export default function AuditLog() {
       </details>}>
       <div className={`${s.page} ${s.auditPage}`}>
         <div className={s.stats}>
-          <StatCard label="EVENTS IN RANGE" value={data && !error ? data.totalCount.toLocaleString('en-GB') : '—'} note={ranges.find(r => r.value === range)?.label ?? ''} tone="primary" />
-          <StatCard label="NOT SUCCESSFUL" value={data && !error ? String(failed) : '—'} note="On this page" tone="danger" />
+          <StatCard label="EVENTS IN RANGE" value={data && !error && !loading ? data.totalCount.toLocaleString('en-GB') : '—'} note={ranges.find(r => r.value === range)?.label ?? ''} tone="primary" />
+          <StatCard label="NOT SUCCESSFUL" value={data && !error && !loading ? String(failed) : '—'} note="On this page" tone="danger" />
           <StatCard label="ACTION TYPES" value={facets ? String(facets.actions.length) : '—'} note="Recorded so far" tone="warning" />
           <StatCard label="ACTORS" value={facets ? String(facets.actors.length) : '—'} note="Users with recorded actions" tone="success" />
         </div>
 
         <form className={s.filters} onSubmit={event => { event.preventDefault(); setAppliedSearch(search); setPage(1); }}>
-          <SearchBox value={search} onChange={setSearch} placeholder="Search action, entity, reason or user · Enter" width={300} height={34} />
+          <SearchBox value={search} onChange={setSearch} placeholder="Search action, entity, reason or user" width={300} height={34} />
+          <Button type="submit" disabled={loading}>Search</Button>
           <div style={{ width: 170 }}><Select ariaLabel="Actor" value={userId} onChange={choose(setUserId)} chevron="chevron-down-small" chevronSize={13} height={34}
             options={[{ value: 'all', label: 'All actors' }, ...(facets?.actors ?? []).map(a => ({ value: a.userId, label: `${a.fullName}${a.role ? ` · ${a.role}` : ''}` }))]} /></div>
           <div style={{ width: 200 }}><Select ariaLabel="Action" value={action} onChange={choose(setAction)} chevron="chevron-down-small" chevronSize={13} height={34}
-            options={[{ value: 'all', label: 'All actions' }, ...(facets?.actions ?? []).map(a => ({ value: a, label: actionLabel(a) }))]} /></div>
+            options={[{ value: 'all', label: 'All actions' }, ...(facets?.actions ?? []).map(a => ({ value: a, label: `${actionLabel(a)} · ${a}` }))]} /></div>
           <div style={{ width: 160 }}><Select ariaLabel="Entity type" value={entityType} onChange={choose(setEntityType)} chevron="chevron-down-small" chevronSize={13} height={34}
             options={[{ value: 'all', label: 'All entities' }, ...(facets?.entityTypes ?? []).map(t => ({ value: t, label: words(t) }))]} /></div>
           <div style={{ width: 130 }}><Select ariaLabel="Result" value={result} onChange={choose(setResult)} chevron="chevron-down-small" chevronSize={13} height={34}
@@ -193,27 +199,30 @@ export default function AuditLog() {
           <Button variant="secondary" onClick={clear} style={{ height: 36, color: 'var(--color-text-muted)', width: 110 }}>Clear filters</Button>
         </form>
 
+        {search.trim() !== appliedSearch.trim() && <p role="status">Search text not applied. Press Search or Enter.</p>}
+        {facetsError && <p role="alert">{facetsError} <Button variant="secondary" onClick={()=>setFacetRetry(n=>n+1)}>Retry filters</Button></p>}
+        {loading && <p role="status">Updating results…</p>}
         {error && <p className={s.empty} role="alert">{error} <Button variant="secondary" onClick={() => setReload(n => n + 1)}>Retry</Button></p>}
         <div className={s.split}>
           <div className={s.box} style={{ flex: 1, minWidth: 0, overflow: 'auto' }}>
             <div className={s.headRow}><Overline>AUDIT EVENTS</Overline>
-              <span>{data && !error ? `Page ${data.page} of ${pages} · ${data.totalCount.toLocaleString('en-GB')} events` : 'Loading…'}</span></div>
+              <span>{data && !error && !loading ? `Page ${data.page} of ${pages} · ${data.totalCount.toLocaleString('en-GB')} events` : loading ? 'Loading…' : 'Results unavailable'}</span></div>
             <div className={s.divider} />
-            <div className={s.list} role="table" aria-label="Audit events">
+            <div className={s.list} role="table" aria-label="Audit events" aria-busy={loading}>
               {items.map(e => {
                 const subject = target(e);
                 return (
                 <button key={e.auditLogId} role="row" className={`${s.auditRow} ${e.auditLogId === selected?.auditLogId ? s.auditSelected : ''}`} onClick={() => setSelectedId(e.auditLogId)}>
                   <span className={s.time}>{date.format(new Date(e.createdAt))}<br />{time.format(new Date(e.createdAt))}</span>
-                  <span><p className={s.evTitle}>{title(e)}</p>{subject && <p className={s.evSub}>{subject}</p>}</span>
+                  <span><p className={s.evTitle}>{title(e)}</p><code className={s.evSub}>{e.action}</code>{subject && <p className={s.evSub}>{subject}</p>}</span>
                   <span className={s.actor}>{actor(e)}{e.userRole && <p className={s.evSub}>{words(e.userRole)}</p>}</span>
                   <Badge tone={resultTone(e.resultStatus)} width={84}>{e.resultStatus ?? '—'}</Badge>
                 </button>
                 );
               })}
-              {data && !error && items.length === 0 && <p className={s.empty}>No audit events match these filters.</p>}
+              {data && !error && !loading && items.length === 0 && <p className={s.empty}>No audit events match these filters.</p>}
             </div>
-            {data && !error && pages > 1 && <div className={s.headRow}>
+            {data && !error && !loading && pages > 1 && <div className={s.headRow}>
               <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</Button>
               <Button variant="secondary" disabled={page >= pages} onClick={() => setPage(p => p + 1)}>Next</Button>
             </div>}
@@ -250,8 +259,19 @@ function Details({ e, actors }: { e: AuditLogEntry; actors: AuditLogFacets['acto
         <p>Entity · {e.entityType} {e.entityId}</p>
         {e.userId && <p>User ID · {e.userId}</p>}
         {e.ipAddress && <p>IP address · {e.ipAddress}</p>}
-        <p>Audit ID · {e.auditLogId}</p>
+        <p>Audit ID · {e.auditLogId} <CopyAuditValue label="Copy Audit ID" value={e.auditLogId}/></p>
+        {e.entityId && <CopyAuditValue label="Copy Entity ID" value={e.entityId}/>}
+        {e.userId && <CopyAuditValue label="Copy User ID" value={e.userId}/>}
+        <p>Recorded timestamp · {e.createdAt}</p>
+        <details><summary>Raw before JSON</summary>{e.oldValuesJson !== null && <CopyAuditValue label="Copy raw before JSON" value={e.oldValuesJson}/>}<pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:280,overflow:'auto'}}>{e.oldValuesJson ?? 'Not recorded'}</pre></details>
+        <details><summary>Raw after JSON</summary>{e.newValuesJson !== null && <CopyAuditValue label="Copy raw after JSON" value={e.newValuesJson}/>}<pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:280,overflow:'auto'}}>{e.newValuesJson ?? 'Not recorded'}</pre></details>
       </details>
     </div>
   );
+}
+
+function CopyAuditValue({label,value}:{label:string;value:string}) {
+  const [notice,setNotice]=useState('');
+  async function copy(){try{if(!navigator.clipboard?.writeText)throw new Error('Clipboard unavailable');await navigator.clipboard.writeText(value);setNotice('Copied');}catch{setNotice('Could not copy. Select the value and copy manually.');}}
+  return <><Button variant="secondary" aria-label={label} onClick={()=>void copy()}>{label}</Button><span aria-live="polite">{notice}</span></>;
 }
