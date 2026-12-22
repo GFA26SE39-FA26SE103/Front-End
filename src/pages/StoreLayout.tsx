@@ -26,7 +26,7 @@ import { FloorEditor } from '../components/FloorEditor';
 import { ZoneAdjacencyEditor } from '../components/ZoneAdjacencyEditor';
 import type { ZoneEditorSave } from '../components/ZoneEditorOverlay';
 import { Icon } from '../components/Icon';
-import { Button, Card, CardHeader, Chip, Overline, Segmented } from '../components/ui';
+import { Button, Card, CardHeader, Chip, Segmented } from '../components/ui';
 import s from './StoreLayout.module.css';
 
 const MAX_MAP_BYTES = 20 * 1024 * 1024;
@@ -427,7 +427,6 @@ export default function StoreLayout() {
           {!zones.length && <p className={s.state}>No zones on this floor.</p>}
         </div>}
         <div hidden={listTab !== 'cameras'}>
-        <Overline>CAMERAS ON THIS FLOOR</Overline>
         <div className={s.cameraList}>
           {detailsLoading ? <p className={s.state}>Loading cameras…</p> : listedCameras.map((camera) => (
             <button
@@ -452,8 +451,7 @@ export default function StoreLayout() {
         </div>
 
         </div>
-        <details className={s.source} open={!selectedFloor?.mapAssetUrl ? true : undefined}><summary>Floor plan settings</summary>
-          <Overline>FLOOR PLAN SOURCE</Overline>
+        <details className={s.source} open={!selectedFloor?.mapAssetUrl ? true : undefined}><summary>Floor plan</summary>
           {!selectedFloor?.mapAssetUrl && <p className={s.sourceName}>No floor plan uploaded</p>}
           {selectedFloor?.mapWidth && selectedFloor.mapHeight && <p className={s.meta}>{selectedFloor.mapWidth} × {selectedFloor.mapHeight} px</p>}
           <input
@@ -468,7 +466,7 @@ export default function StoreLayout() {
           <Button variant="secondary" icon="upload" block disabled={!selectedFloor || uploading} onClick={() => fileInput.current?.click()}>
             {uploading ? 'Uploading…' : selectedFloor?.mapAssetUrl ? 'Replace floor plan' : 'Upload floor plan'}
           </Button>
-          <p className={s.meta}>PNG, JPEG, or PDF · maximum 20 MB</p>
+          <p className={s.meta}>PNG, JPG, PDF · Max 20 MB</p>
         </details>
       </Card>
 

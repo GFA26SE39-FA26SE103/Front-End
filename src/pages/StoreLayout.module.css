@@ -121,16 +121,10 @@
   text-transform: uppercase;
 }
 
-.source {
-  margin-top: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 9px;
-  background: var(--color-surface-2);
-}
+ .source { padding: 12px 0 0; border: 0; border-top: 1px solid var(--color-border); background: transparent; }
+.source summary { cursor: pointer; font-size: 12px; margin-bottom: 10px; }
+.source > .meta { font-size: 10px; line-height: 1.4; margin: 8px 0 0; }
+
 
 .sourceName {
   font-size: 11px;
