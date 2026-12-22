@@ -1,3 +1,4 @@
+import { TaskMappingPanel } from '../components/TaskMappingPanel';
 import { Pager } from '../components/Pager';
 import { useTablePage } from '../components/useTablePage';
 import { displayStatus } from '../displayStatus';
@@ -97,7 +98,7 @@ function TaskPicker({ scope, id, busy, value, onChange }: {
 
   const visible = options.filter(t => `${t.code} ${t.name}`.toLowerCase().includes(query.trim().toLowerCase()));
   return <fieldset className={s.fall} disabled={busy}>
-    <legend>Applicable task types{value ? ` (${value.selected.length})` : ''}</legend>
+    <legend>{scope === 'incident-types' ? 'Available in staff reports' : 'Available for critical responses'}{value ? ` (${value.selected.length})` : ''}</legend>
     {failed ? <div role="alert">Could not load task types. <Button type="button" variant="secondary" onClick={() => setRetry(n => n + 1)}>Retry</Button></div>
       : !value ? <span role="status">Loading task types…</span> : <>
         <span className={s.help}>{scope === 'incident-types' ? 'Staff can select these tasks when reporting this incident.'
@@ -205,7 +206,7 @@ export default function IncidentTypes() {
   }
   async function saveType(draft: TypeDraft) {
     const { existing } = draft;
-    if (busy || (!selection && existing?.code !== FALLEN_PERSON)) return;
+    if (busy || (!selection && !existing)) return;
     const changed = selection && (selection.original.length !== selection.selected.length
       || selection.selected.some(id => !selection.original.includes(id)));
     const code = draft.code.trim();
@@ -346,7 +347,9 @@ export default function IncidentTypes() {
         : <p className={s.help}>Before photo: {chosen.requiresBeforePhoto ? 'Required' : 'Not required'}</p>}
       {chosen.code === FALLEN_PERSON && fall && <p className={s.help}>Fall detection: {chosen.status === 'ACTIVE' ? 'On' : 'Off'} · lying {fall.sustainSeconds} s · clear {fall.clearSeconds} s · confidence {fall.minConfidencePercent}%</p>}
       <p className={s.help}><PolicyLink type={chosen} policies={policies} /></p>
-      <Button variant="secondary" onClick={() => setSelected(undefined)}>Close details</Button>
+      <TaskMappingPanel key={typeId(chosen)} id={typeId(chosen)} scope={cameraEvents ? 'operational-event-types' : 'incident-types'} fixed={chosen.code === FALLEN_PERSON} onBusyChange={setBusy} />
+      <section aria-label="SLA policy"><h3>SLA policy</h3><PolicyLink type={chosen} policies={policies} /></section>
+      <Button variant="secondary" disabled={busy} onClick={() => setSelected(undefined)}>Close details</Button>
     </Card>}
     {editor && <Dialog title={cameraEvents ? (editor.existing ? 'Edit operational event type' : 'Add operational event type')
       : (editor.existing ? 'Edit staff incident type' : 'Add staff incident type')}
@@ -374,9 +377,9 @@ export default function IncidentTypes() {
         </label>}
         {editor.existing?.code === FALLEN_PERSON
           ? <p className={s.help}>Applicable task type: Respond to Fallen Person (required).</p>
-          : <TaskPicker scope={cameraEvents ? 'operational-event-types' : 'incident-types'} busy={busy}
+          : !editor.existing || selection ? <TaskPicker scope={cameraEvents ? 'operational-event-types' : 'incident-types'} busy={busy}
               id={editor.existing && ('eventTypeId' in editor.existing ? editor.existing.eventTypeId : editor.existing.incidentTypeId)}
-              value={selection} onChange={setSelection} />}
+              value={selection} onChange={setSelection} /> : <p className={s.help}>Edit task mapping from type details.</p>}
         {editor.existing?.code === FALLEN_PERSON && <fieldset className={s.fall} disabled={busy || !fallDraft}>
           <legend>Fall detection</legend>
           {fallError && <p className={s.error} role="alert">{fallError}</p>}
@@ -394,7 +397,7 @@ export default function IncidentTypes() {
         {formError && <p className={s.error} role="alert">{formError}</p>}
         <div className={s.actions}>
           <Button variant="secondary" disabled={busy} onClick={() => setEditor(undefined)}>Cancel</Button>
-          <Button type="submit" disabled={busy || (!selection && editor.existing?.code !== FALLEN_PERSON)}>{busy ? 'Saving…' : editor.existing ? 'Save changes'
+          <Button type="submit" disabled={busy || (!selection && !editor.existing)}>{busy ? 'Saving…' : editor.existing ? 'Save changes'
             : cameraEvents ? 'Create operational event type' : 'Create incident type'}</Button>
         </div>
       </form>

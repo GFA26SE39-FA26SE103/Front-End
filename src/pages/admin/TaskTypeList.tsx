@@ -73,14 +73,14 @@ export function TaskTypeList({ tabs }: { tabs: ReactNode }) {
     }}>Retry</Button></div> : <p role="status">Loading task types…</p>)}
     {rows && <div className={s.tableWrap}>
       <table className={s.table} aria-label="Task types">
-        <thead><tr><th>Type</th><th>Specialty</th><th>SLA policy</th><th className={s.status}>Status</th><th>Action</th></tr></thead>
+        <thead><tr><th>Type</th><th>Eligible specialty</th><th>SLA policy</th><th className={s.status}>Status</th><th>Action</th></tr></thead>
         <tbody>{items.map(row => {
           const active = row.status === 'ACTIVE';
           const label = active ? 'Deactivate' : 'Activate';
           return <tr key={row.taskTypeId}>
             <td><button className={s.name} type="button" onClick={() => open(row)}>{row.name}</button></td>
             <td>{row.requiredSpecialtyId === null ? 'Any specialty' : names.get(row.requiredSpecialtyId) ?? 'Unavailable'}</td>
-            <td><Link className={s.policyLink} to="/admin/sla-policies?scope=task">Task SLA</Link></td>
+            <td><Link className={s.policyLink} to={`/admin/sla-policies?scope=task&typeId=${encodeURIComponent(row.taskTypeId)}`}>Standalone task SLA</Link></td>
             <td className={s.status}><Badge tone={active ? 'success' : 'neutral'}>{active ? 'Active' : 'Inactive'}</Badge></td>
             <td className={s.action}><div className={s.rowActions}>
               <Button variant="secondary" aria-label={`Edit ${row.name}`} onClick={() => open(row)}>Edit</Button>

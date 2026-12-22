@@ -1,0 +1,15 @@
+import { useEffect, useState } from 'react';
+import { getTaskTypeMapping, listTaskTypes, saveTaskTypeMapping, type MappingScope, type TaskType } from '../api/taskTypes';
+import { Button } from './ui';
+export function TaskMappingPanel({scope,id,fixed=false,onBusyChange}:{scope:MappingScope;id:string;fixed?:boolean;onBusyChange?:(busy:boolean)=>void}) {
+ const [tasks,setTasks]=useState<TaskType[]>();const [ids,setIds]=useState<string[]>([]);const [saved,setSaved]=useState<string[]>([]);
+ const [editing,setEditing]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [retry,setRetry]=useState(0);const [search,setSearch]=useState('');
+ useEffect(()=>{const c=new AbortController();setTasks(undefined);setError('');Promise.all([listTaskTypes(c.signal),getTaskTypeMapping(scope,id,c.signal)]).then(([types,mapping])=>{if(!c.signal.aborted){setTasks(types);setIds(mapping.taskTypeIds);setSaved(mapping.taskTypeIds);}},()=>{if(!c.signal.aborted)setError('Could not load task mapping.');});return()=>c.abort();},[scope,id,retry]);
+ async function save(){setBusy(true);onBusyChange?.(true);setError('');try{const result=await saveTaskTypeMapping(scope,id,ids);setSaved(result.taskTypeIds);setIds(result.taskTypeIds);setEditing(false);}catch(cause){setError(cause instanceof Error?cause.message:'Could not save task mapping.');}finally{setBusy(false);onBusyChange?.(false);}}
+ const visible=(tasks??[]).filter(t=>(t.status==='ACTIVE'||ids.includes(t.taskTypeId))&&t.name.toLowerCase().includes(search.toLowerCase()));
+ return <section aria-label="Task mapping"><h3>Task mapping</h3><p>{scope==='incident-types'?'Available in staff reports':'Available for critical responses'}</p>
+ {error&&<p role="alert">{error}{!tasks&&<Button onClick={()=>setRetry(n=>n+1)}>Retry mapping</Button>}</p>}
+ {!tasks&&!error&&<p role="status">Loading task mapping…</p>}
+ {tasks&&(editing?<><label>Search tasks<input type="search" value={search} disabled={busy} onChange={e=>setSearch(e.target.value)}/></label><div style={{maxHeight:240,overflowY:'auto'}}>{visible.map(t=><label key={t.taskTypeId} style={{display:'block'}}><input type="checkbox" checked={ids.includes(t.taskTypeId)} disabled={busy||(!ids.includes(t.taskTypeId)&&(t.status!=='ACTIVE'||ids.length>=100))} onChange={e=>setIds(current=>e.target.checked?[...current,t.taskTypeId]:current.filter(value=>value!==t.taskTypeId))}/>{t.name}{t.status!=='ACTIVE'?' (inactive)':''}</label>)}</div><Button disabled={busy} onClick={()=>void save()}>Save mapping</Button><Button variant="secondary" disabled={busy} onClick={()=>{setIds([...saved]);setEditing(false);setError('');}}>Cancel mapping</Button></>:<>{saved.length?<ul>{saved.map(value=><li key={value}>{tasks.find(t=>t.taskTypeId===value)?.name??'Unavailable task type'}</li>)}</ul>:<p>No tasks mapped</p>}{fixed?<p>Required mapping for Fallen Person.</p>:<Button variant="secondary" onClick={()=>{setEditing(true);setSearch('');}}>Edit mapping</Button>}</>)}
+ </section>;
+}

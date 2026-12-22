@@ -242,14 +242,13 @@ it('creates an inactive event type and edits its measurement through the event c
   fireEvent.change(form.getByLabelText('Name'), { target: { value: edited.name } });
   fireEvent.change(form.getByLabelText('Description'), { target: { value: 'Details' } });
   expect(mappingWrite).toHaveBeenCalledWith(eventPath + '/event-custom/task-types', ['custom']);
-  const mapped = await form.findByRole('checkbox', { name: /Check aisle/ });
-  expect(mapped).toBeChecked();
-  fireEvent.click(mapped);
+  expect(form.queryByRole('checkbox', { name: /Check aisle/ })).not.toBeInTheDocument();
+  expect(form.getByText('Edit task mapping from type details.')).toBeInTheDocument();
   fireEvent.change(form.getByLabelText('Measurement type'), { target: { value: edited.measurementType } });
   fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
 
   expect(await screen.findByRole('button', { name: 'Edit New name' })).toBeVisible();
-  expect(mappingWrite).toHaveBeenLastCalledWith(eventPath + '/event-custom/task-types', []);
+  expect(mappingWrite).toHaveBeenLastCalledWith(eventPath + '/event-custom/task-types', ['custom']);
   expect(endpoint(fetchEventApi.mock.calls[2][0])).toBe(`${eventPath}/${id}`);
   expect(fetchEventApi.mock.calls[2][1]?.method).toBe('PUT');
   expect(JSON.parse(String(fetchEventApi.mock.calls[2][1]?.body))).toEqual({
@@ -326,7 +325,7 @@ it('adds and edits a staff incident type through the catalogue actions', async (
   expect(form.getByLabelText('Code')).toHaveAttribute('readonly');
   fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Other issue' } });
   expect(mappingWrite).toHaveBeenCalledWith('/api/incident-types/other/task-types', ['custom']);
-  expect(await form.findByRole('checkbox', { name: /Check aisle/ })).toBeChecked();
+  expect(form.queryByRole('checkbox', { name: /Check aisle/ })).not.toBeInTheDocument();
   fireEvent.click(form.getByRole('switch', { name: 'Require before photo' }));
   fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
 
