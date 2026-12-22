@@ -298,7 +298,7 @@ describe('API-backed monitoring configuration', () => {
     expect(screen.getByRole('button', { name: 'Create configuration' })).toBeInTheDocument();
     expect(writes).toEqual([{ path: '/api/zones/zone-1/monitoring', method: 'DELETE', body: { configId: 'config-1', expectedUpdatedAt: '2026-10-03T01:00:00Z' }, bearer: 'Bearer admin-token' }]);
     fireEvent.click(screen.getByRole('button', { name: '‹ All zones' }));
-    expect(await screen.findByText('Not configured')).toBeInTheDocument();
+    expect(await screen.findByText('Not configured', { selector: 'span' })).toBeInTheDocument();
   });
 
   it('keeps the saved configuration when deletion fails and allows reload after cancellation', async () => {
@@ -317,7 +317,7 @@ describe('API-backed monitoring configuration', () => {
     config = savedConfig('ACTIVE'); show();
     expect(await screen.findByRole('button', { name: 'Delete configuration' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Deactivate configuration' }));
-    await screen.findByRole('heading', { name: 'Configuration activation' });
+    await screen.findByRole('heading', { name: 'Activation' });
     expect(screen.getByRole('button', { name: 'Review configuration' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Delete configuration' })).toBeEnabled();
     expect(writes.filter(r => r.method === 'DELETE')).toHaveLength(0);
@@ -390,7 +390,7 @@ describe('API-backed monitoring configuration', () => {
     await waitFor(() => expect(writes.some(r => r.path.endsWith('/activate'))).toBe(true));
     expect(writes.find(r => r.path.endsWith('/activate'))?.body).toEqual({ expectedUpdatedAt: '2026-10-03T01:00:00Z' });
     fireEvent.click(screen.getByRole('button', { name: '‹ All zones' }));
-    expect(await screen.findByText('Active')).toBeInTheDocument();
+    expect(await screen.findByText('Active', { selector: 'span' })).toBeInTheDocument();
   });
 
   it('preserves draft input and never claims a failed save succeeded', async () => {

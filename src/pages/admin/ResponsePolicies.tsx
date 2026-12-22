@@ -80,8 +80,8 @@ export default function ResponsePolicies() {
   </AdminLayout>;
 }
 
-export function ResponsePolicyEditor({ ruleId, eventTypeId, onBusyChange, compact = false }: {
-  ruleId: string; eventTypeId?: string; onBusyChange?: (busy: boolean) => void; compact?: boolean;
+export function ResponsePolicyEditor({ ruleId, eventTypeId, onBusyChange, onSaved, compact = false }: {
+  ruleId: string; eventTypeId?: string; onBusyChange?: (busy: boolean) => void; onSaved?: () => void; compact?: boolean;
 }) {
   const [drafts, setDrafts] = useState<Record<PolicyPriority, Draft>>({ WARNING: emptyDraft(), CRITICAL: emptyDraft() });
   const [loadedRuleId, setLoadedRuleId] = useState<string | null>(null);
@@ -205,6 +205,7 @@ export function ResponsePolicyEditor({ ruleId, eventTypeId, onBusyChange, compac
       // Advance the canonical baseline without replacing the other level's unsaved draft.
       setSavedPolicies(await listResponsePolicies(ruleId).catch(() => undefined));
       setNotice(`${priority === 'WARNING' ? 'Warning notification' : 'Critical task dispatch'} saved.`);
+      onSaved?.();
     } catch (reason) {
       setNeedsReload(true);
       setError(`${message(reason)} Reload saved state to confirm the current policy before saving again.`);

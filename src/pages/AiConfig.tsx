@@ -1,6 +1,8 @@
+import { RuleResponses } from '../components/RuleResponses';
+import { listTaskTypes, type TaskType } from '../api/taskTypes';
 import { displayStatus } from '../displayStatus';
 import { ConfigFreshnessNotice } from '../realtime/ConfigFreshnessNotice';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AnnotatedPreview } from '../components/AnnotatedPreview';
 import { AdminLayout } from '../components/AdminLayout';
@@ -208,14 +210,15 @@ export default function AiConfig() {
   </AdminLayout>;
 }
 
-function Overview({ floors, summaries, types, missingZone, floorId, onFloorChange, mappedZones, onOpen }: {
+function Overview({ floors, summaries, types, missingZone, floorId, onFloorChange, onOpen }: {
   floors: FloorGroup[]; summaries: Record<string, ConfigSummary>; types: MonitoringEventType[]; missingZone: boolean;
   floorId: string; onFloorChange: (id: string) => void; mappedZones: Set<string>; onOpen: (zoneId: string) => void;
 }) {
-  function rank(zone: ZoneRecord) {
-    const config = summaries[zone.zoneId];
-    const active = config && config !== 'error' && config.status === 'ACTIVE';
-    return (active ? 2 : 0) + Number(mappedZones.has(zone.zoneId));
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  function matchesZone(zone: ZoneRecord) {
+    const summary = summaries[zone.zoneId];
+    return zone.name.toLowerCase().includes(search.trim().toLowerCase()) && (statusFilter === 'ALL' || (summary === null ? statusFilter === 'NONE' : summary && summary !== 'error' && summary.status === statusFilter));
   }
   const zoneCount = floors.reduce((n, f) => n + f.zones.length, 0);
   const configured = Object.values(summaries).filter(c => c && c !== 'error').length;
@@ -226,12 +229,13 @@ function Overview({ floors, summaries, types, missingZone, floorId, onFloorChang
       {missingZone && <p className={s.alertBox} role="alert">The requested zone was not found. Choose a zone below.</p>}
       <div className={s.stats}><div><strong>{zoneCount}</strong><span>Zones</span></div><div><strong>{configured}</strong><span>Saved configurations</span></div><div><strong>{activeCount}</strong><span>Active configurations</span></div></div>
       <label className={s.floorFilter}>Floor<select aria-label="Filter by floor" value={floorId} onChange={e => onFloorChange(e.target.value)}><option value="">All floors</option>{floors.map(f => <option key={f.floorId} value={f.floorId}>Floor {f.floorNumber} · {f.name}</option>)}</select></label>
+      <div className={s.actions}><label>Search zones<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label><label>Status<select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="ALL">All statuses</option><option value="NONE">Not configured</option><option value="DRAFT">Draft</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label></div>
       {!floors.length && <p className={s.help}>Create a floor and zone in <a href="/admin/store-layout">Store layout</a> first.</p>}
     </section>
     {floors.filter(f => !floorId || f.floorId === floorId).map(f => <section key={f.floorId} className={s.panel} aria-label={'Floor ' + f.floorNumber + ': ' + f.name}>
       <div className={s.head}><div><p className={s.eyebrow}>Floor {f.floorNumber}</p><h2 className={s.title}>{f.name}</h2></div><span className={s.help}>{f.zones.length} zone{f.zones.length === 1 ? '' : 's'}</span></div>
       {!f.zones.length && <p className={s.help}>No zones on this floor. Add a zone in <a href="/admin/store-layout">Store layout</a>.</p>}
-      <div className={s.zoneGrid}>{[...f.zones].sort((a, b) => rank(b) - rank(a)).map(z => {
+      <div className={s.zoneGrid}>{[...f.zones].filter(z => matchesZone(z)).sort((a,b) => a.name.localeCompare(b.name) || a.zoneId.localeCompare(b.zoneId)).map(z => {
         const summary = summaries[z.zoneId];
         const saved = summary && summary !== 'error' ? summary : null;
         return <button key={z.zoneId} type="button" className={s.zoneCard} aria-label={'View rules for ' + z.name} onClick={() => onOpen(z.zoneId)}>
@@ -250,6 +254,9 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
   onOpen: (edit: boolean) => void; onBack: () => void; onChanged: (config: MonitoringConfiguration | null) => void;
 }) {
   const zoneId = zone.zoneId;
+  const [responseRevision, setResponseRevision] = useState(0);
+  const [responseTasks, setResponseTasks] = useState<TaskType[]>([]);
+  useEffect(() => { const c = new AbortController(); listTaskTypes(c.signal).then(rows => { if (!c.signal.aborted) setResponseTasks(rows); }).catch(() => {}); return () => c.abort(); }, []);
   const [config, setConfig] = useState<MonitoringConfiguration | null>(null);
   const [name, setName] = useState('Zone monitoring');
   const [confidence, setConfidence] = useState('0.5');
@@ -400,7 +407,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
       if (!mounted.current) return;
       apply(result.configuration);
       setReview(result);
-      requestAnimationFrame(() => document.getElementById('configuration-review')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }));
+      requestAnimationFrame(() => { document.getElementById('configuration-review-title')?.focus({ preventScroll: true }); document.getElementById('configuration-review')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); });
     });
   }
   async function removeConfiguration() {
@@ -447,7 +454,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
         <div>
           <h2 ref={detailHeading} tabIndex={-1} className={s.title}>{showForm ? (config ? 'Edit configuration' : 'Create configuration') + ' · ' + zone.name : zone.name}</h2>
         </div>
-        {!loading && !loadFailed && <Chip tone={statusTone(config?.status)}>{config?.status ?? 'NOT CONFIGURED'}</Chip>}
+        {!loading && !loadFailed && <Chip tone={statusTone(config?.status)}>{config ? displayStatus(config.status) : 'Not configured'}</Chip>}
       </div>
       {loading && <p className={s.help} role="status">Loading configuration…</p>}
       {error && !deleting && <p className={s.alertBox} role="alert">{error}</p>}
@@ -460,8 +467,6 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
           <dl className={s.facts}>
             <div><dt>Configuration name</dt><dd>{config.name}</dd></div>
             <div><dt>Detection confidence</dt><dd>{config.confidenceThreshold}</dd></div>
-            <div><dt>Status</dt><dd>{displayStatus(config.status)}</dd></div>
-            {!active && <div><dt>Activation readiness</dt><dd>{!review || dirty ? 'Not checked' : review.canActivate && !densityBlocked && !needsThresholdUpdate ? 'Ready to activate' : 'Needs setup'}</dd></div>}
             <div><dt>Last saved</dt><dd>{formatTime(config.updatedAt)}</dd></div>
           </dl>
           {densityBlocked && <p className={s.missingBox}>{active ? 'This density trigger is still active. Deactivate and replace it with a people-count rule.' : 'Replace the density trigger with a people-count rule before activation.'}</p>}
@@ -469,7 +474,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
           <h3 className={s.section}>Operational event rules</h3>
           {config.rules.length ? <div className={s.ruleTable} role="table" aria-label="Operational event rules">
             <div role="row" className={s.ruleHeadRow}><span role="columnheader">Operational event type</span><span role="columnheader">Warning</span><span role="columnheader">Critical</span><span role="columnheader">Sustain</span><span role="columnheader">Cooldown</span><span role="columnheader">Rule setting</span><span role="columnheader">Actions</span></div>
-            {config.rules.map(r => <div role="row" key={r.eventTypeId} className={r.ruleId && policyRuleId === r.ruleId ? s.selectedRule : undefined}>
+            {config.rules.map(r => <Fragment key={r.eventTypeId}><div role="row" className={r.ruleId && policyRuleId === r.ruleId ? s.selectedRule : undefined}>
               <span role="cell"><strong>{ruleName(r, types)}</strong><small>{modeLabel(ruleMode(r, types))}</small></span>
               <span role="cell">{band(r.warningThreshold, r.warningExitThreshold, unitName(r.thresholdUnit))}</span>
               <span role="cell">{band(r.criticalThreshold, r.criticalExitThreshold, unitName(r.thresholdUnit))}</span>
@@ -478,16 +483,16 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
               <span role="cell"><Chip tone={needsPeopleCount(r) ? 'warning' : r.enabled && active ? 'success' : 'neutral'}>{needsPeopleCount(r) ? 'Density-based trigger' : r.enabled ? active ? 'Enabled' : 'Enabled when active' : 'Disabled'}</Chip></span>
               <div role="cell">{r.ruleId && <>
                 <Button variant="secondary" disabled={busy} aria-haspopup="dialog"
-                  aria-label={`Manage response policy for ${ruleName(r, types)}`} onClick={() => setPolicyRuleId(r.ruleId!)}>Manage policy</Button>
+                  aria-label={`Manage response policy for ${ruleName(r, types)}`} onClick={() => setPolicyRuleId(r.ruleId!)}>Edit responses</Button>
               </>}</div>
-            </div>)}
+            </div><div className={s.responseSummary} role="row"><div role="cell" aria-colspan={7}>{!r.enabled ? <small>Rule disabled · configured responses</small> : !active ? <small>Responses apply when the configuration is active</small> : null}{r.ruleId ? <RuleResponses ruleId={r.ruleId} revision={responseRevision} tasks={responseTasks} /> : 'Save draft to configure responses.'}</div></div></Fragment>)}
           </div> : <p className={s.missingBox}>This configuration has no operational event rules. Edit it and add at least one rule.</p>}
           <div className={s.actions}>
             <Button disabled={busy || active} onClick={() => { fillForm(config); setReview(null); setPolicyRuleId(null); setError(''); setNotice(''); onOpen(true); }}>Edit configuration</Button>
             <Button variant="secondary" className={s.deleteButton} disabled={busy || active} onClick={() => { setError(''); setNotice(''); setDeleting(config); }}>Delete configuration</Button>
           </div>
           <div className={s.activation}>
-            <div><h3>{active ? 'Configuration activated' : 'Configuration activation'}</h3><p>{active ? 'Configuration is enabled. Check live monitoring status to confirm it is running.' : 'Review and activate the saved configuration.'}</p></div>
+            <div><h3>{active ? 'Configuration active' : 'Activation'}</h3>{!active && !review && <Chip tone="neutral">Not checked</Chip>}<p>{active ? 'Configuration is enabled. Check live monitoring status to confirm it is running.' : 'Review and activate the saved configuration.'}</p></div>
             {!active && <Button disabled={busy} onClick={() => void reviewConfiguration()}>Review configuration</Button>}
             {active && <Button variant="secondary" disabled={busy} onClick={() => void changeActive(false)}>Deactivate configuration</Button>}
           </div>
@@ -595,7 +600,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
 
 
     {review && !showForm && <section className={`${s.panel} ${s.review}`} id="configuration-review" aria-labelledby="configuration-review-title">
-      <h2 className={s.title} id="configuration-review-title">Review & activate</h2>
+      <h2 tabIndex={-1} className={s.title} id="configuration-review-title">Review & activate</h2>
       {!active && <Chip tone={review.canActivate && !dirty && !densityBlocked && !needsThresholdUpdate ? 'success' : 'warning'}>{dirty ? 'Not checked' : review.canActivate && !densityBlocked && !needsThresholdUpdate ? 'Ready to activate' : 'Needs setup'}</Chip>}
       <h3>Mapped cameras & camera ROI</h3>
       {review.cameras.some(camera => camera.sourceType === 'RECORDED') && <Chip tone="warning">Recorded test footage</Chip>}
@@ -623,7 +628,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
     {policyRule && policyRule.ruleId && <Dialog title="Response policy" className={s.policyDialog} busy={policyBusy} onClose={() => setPolicyRuleId(null)}>
       <strong>{ruleName(policyRule, types)} · {zone.name}</strong>
       <ResponsePolicyEditor key={policyRule.ruleId} ruleId={policyRule.ruleId} eventTypeId={policyRule.eventTypeId}
-        compact onBusyChange={setPolicyBusy} />
+        compact onSaved={() => { setResponseRevision(n => n + 1); setReview(null); }} onBusyChange={setPolicyBusy} />
     </Dialog>}
   </div>;
 }
