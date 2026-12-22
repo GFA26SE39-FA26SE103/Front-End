@@ -16,6 +16,8 @@ export type ZoneEditorSave = {
 };
 
 export type ZoneEditorOverlayProps = {
+  toolbarContainer?: HTMLElement | null;
+  onSelectZone?: (zoneId: string | undefined) => void;
   initialZoneId?: string;
   zones: ZoneRecord[];
   saving: boolean;
@@ -96,7 +98,7 @@ const textColorFor = (color: string) => {
   return red * 0.299 + green * 0.587 + blue * 0.114 > 160 ? '#111827' : '#FFFFFF';
 };
 
-export function ZoneEditorOverlay({ initialZoneId, zones, saving, onSave, onDelete, onCancel }: ZoneEditorOverlayProps) {
+export function ZoneEditorOverlay({ toolbarContainer, onSelectZone, initialZoneId, zones, saving, onSave, onDelete, onCancel }: ZoneEditorOverlayProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const drawingLayerRef = useRef<SVGSVGElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
@@ -142,6 +144,7 @@ export function ZoneEditorOverlay({ initialZoneId, zones, saving, onSave, onDele
   const selectZone = (zone: ZoneRecord) => {
     if (selectedZoneId === zone.zoneId) return;
     setSelectedZoneId(zone.zoneId);
+    onSelectZone?.(zone.zoneId);
     setUsageOpen(false);
     const xs = zone.mapPolygon.map(point => point.x);
     const ys = zone.mapPolygon.map(point => point.y);
@@ -340,7 +343,7 @@ export function ZoneEditorOverlay({ initialZoneId, zones, saving, onSave, onDele
       className={s.toolbar}
       role="toolbar"
       aria-label="Zone drawing tools"
-      style={{ position: 'fixed', left: toolbarPosition.x, top: toolbarPosition.y }}
+      style={toolbarContainer ? { position: 'static', width: '100%' } : { position: 'fixed', left: toolbarPosition.x, top: toolbarPosition.y }}
     >
       <button
         type="button"
@@ -536,7 +539,7 @@ export function ZoneEditorOverlay({ initialZoneId, zones, saving, onSave, onDele
         />
       ))}
 
-      {typeof document !== 'undefined' && createPortal(complete ? toolbar : null, document.body)}
+      {typeof document !== 'undefined' && createPortal(complete ? toolbar : null, toolbarContainer ?? document.body)}
     </div>
   );
 }

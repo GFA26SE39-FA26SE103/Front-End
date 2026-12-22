@@ -65,7 +65,7 @@ const camera = {
   lastSeenAt: null,
 };
 
-const renderPage = (path = '/admin/store-layout') => render(<MemoryRouter initialEntries={[path]}><StoreLayout /></MemoryRouter>);
+const renderPage = (path = '/admin/store-layout') => { const result = render(<MemoryRouter initialEntries={[path]}><StoreLayout /></MemoryRouter>); fireEvent.click(screen.getByRole('tab', { name: 'Cameras' })); return result; };
 
 describe('StoreLayout', () => {
   beforeEach(() => {
@@ -126,7 +126,7 @@ describe('StoreLayout', () => {
     await screen.findByText('Floor created. Upload its floor plan to continue setup.');
     expect(createFloor).toHaveBeenCalledWith('store-1', { name: 'Upper floor', floorNumber: 2 }, expect.any(AbortSignal));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Upper floor.*Floor 2/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('combobox', { name: 'Select floor' })).toHaveValue('floor-2');
     expect(screen.getByLabelText('Upload floor plan')).toBeEnabled();
     expect(screen.getByRole('heading', { name: 'Upper floor' })).toBeInTheDocument();
   });
@@ -318,7 +318,7 @@ describe('StoreLayout', () => {
 
     expect(await screen.findByRole('heading', { name: 'Camera coverage' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Frozen aisle' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Ground floor.*Floor 1/ }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Select floor' }), { target: { value: 'floor-1' } });
     expect(await screen.findByRole('img', { name: /uploaded floor plan/i })).toHaveAttribute('src', 'blob:floor-map');
     expect(screen.queryByRole('heading', { name: 'Camera coverage' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Camera placement' })).not.toBeInTheDocument();
@@ -366,12 +366,12 @@ describe('StoreLayout', () => {
         x: 0, y: 0, left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100, toJSON: () => ({}),
       });
       fireEvent.click(layer, { clientX: 10, clientY: 10 });
-      await user.click(screen.getByRole('button', { name }));
+      if (typeof name === 'string') await user.click(screen.getByRole('button', { name })); else fireEvent.change(screen.getByRole('combobox', { name: 'Select floor' }), { target: { value: 'floor-2' } });
       await user.click(await screen.findByRole('button', { name: 'Keep editing' }));
       expect(screen.getByRole('heading', { name: 'Camera coverage' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'CAM-01 Entrance camera' })).toHaveAttribute('aria-pressed', 'true');
 
-      await user.click(screen.getByRole('button', { name }));
+      if (typeof name === 'string') await user.click(screen.getByRole('button', { name })); else fireEvent.change(screen.getByRole('combobox', { name: 'Select floor' }), { target: { value: 'floor-2' } });
       await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
       await waitFor(() => expect(screen.queryByRole('heading', { name: 'Camera coverage' })).not.toBeInTheDocument());
     });
@@ -389,7 +389,7 @@ describe('StoreLayout', () => {
       await user.click(screen.getByRole('button', { name: 'Save ROI' }));
       await waitFor(() => expect(createCameraRoi).toHaveBeenCalledOnce());
 
-      await user.click(screen.getByRole('button', { name }));
+      if (typeof name === 'string') await user.click(screen.getByRole('button', { name })); else fireEvent.change(screen.getByRole('combobox', { name: 'Select floor' }), { target: { value: 'floor-2' } });
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(screen.getByRole('heading', { name: 'Camera coverage' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'CAM-01 Entrance camera' })).toHaveAttribute('aria-pressed', 'true');
@@ -397,7 +397,7 @@ describe('StoreLayout', () => {
       await act(async () => finishSave({ cameraZoneId: 'mapping-1', cameraId: camera.cameraId,
         zoneId: zone.zoneId, roiPolygon: [{ x: .1, y: .1 }, { x: .8, y: .1 }, { x: .7, y: .8 }], status: 'ACTIVE' }));
       expect(await screen.findByText('ROI saved for Frozen aisle.')).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name }));
+      if (typeof name === 'string') await user.click(screen.getByRole('button', { name })); else fireEvent.change(screen.getByRole('combobox', { name: 'Select floor' }), { target: { value: 'floor-2' } });
       await waitFor(() => expect(screen.queryByRole('heading', { name: 'Camera coverage' })).not.toBeInTheDocument());
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
@@ -409,9 +409,9 @@ describe('StoreLayout', () => {
         x: 0, y: 0, left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100, toJSON: () => ({}),
       });
       fireEvent.click(layer, { clientX: 10, clientY: 10 });
-      await user.click(screen.getByRole('button', { name: /Upper floor.*Floor 2/ }));
+      fireEvent.change(screen.getByRole('combobox', { name: 'Select floor' }), { target: { value: 'floor-2' } });
       expect(screen.getByRole('heading', { name: 'Camera coverage' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Ground floor.*Floor 1/ })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('combobox', { name: 'Select floor' })).toHaveValue('floor-1');
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'CAM-02 Aisle camera' }));
@@ -435,7 +435,9 @@ describe('StoreLayout', () => {
     renderPage();
     await screen.findByRole('img', { name: /uploaded floor plan/i });
 
-    await user.click(screen.getByRole('button', { name: 'Configure zone adjacency' }));
+    await user.click(screen.getByRole('tab', { name: 'Zones' }));
+    await user.click(within(screen.getByRole('region', { name: 'Zones on this floor' })).getByRole('button', { name: 'Queue' }));
+    await user.click(screen.getByRole('button', { name: 'Adjacent zones' }));
 
     expect(await screen.findByRole('heading', { name: 'Zone adjacency' })).toBeInTheDocument();
     expect(screen.getByLabelText('Checkout (CHECKOUT)')).toBeChecked();

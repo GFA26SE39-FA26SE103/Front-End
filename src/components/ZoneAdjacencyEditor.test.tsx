@@ -43,6 +43,21 @@ describe('ZoneAdjacencyEditor', () => {
     expect(saved).toHaveBeenCalledWith('Queue');
   });
 
+  it('opens the requested source and ranks checked zones then nearby edges without auto-selecting', async () => {
+    const polygon=(x:number)=>[{x,y:0},{x:x+.1,y:0},{x:x+.1,y:.1},{x,y:.1}];
+    const source={...queue,mapPolygon:polygon(0)};
+    const near={...produce,name:'Z near',mapPolygon:polygon(.11)};
+    const far={...checkout,name:'A far',mapPolygon:polygon(.8)};
+    vi.mocked(listZoneAdjacency).mockResolvedValue([]);
+    render(<ZoneAdjacencyEditor initialZoneId={source.zoneId} zones={[far,source,near]} onClose={vi.fn()} onSaved={vi.fn()}/>);
+    await waitFor(()=>expect(screen.getByLabelText('Z near (PRODUCE)')).toBeEnabled());
+    expect(screen.getAllByRole('checkbox').map(item=>item.getAttribute('value') ?? item.getAttribute('type'))).toHaveLength(2);
+    const boxes=screen.getAllByRole('checkbox');
+    expect(boxes[0]).toBe(screen.getByLabelText('Z near (PRODUCE)'));
+    boxes.forEach(box=>expect(box).not.toBeChecked());
+    expect(replaceZoneAdjacency).not.toHaveBeenCalled();
+  });
+
   it('reloads when the source zone changes and lets the admin retry a failed read', async () => {
     vi.mocked(listZoneAdjacency).mockRejectedValueOnce(new Error('Backend unavailable')).mockResolvedValueOnce([checkout]);
     const user = userEvent.setup();

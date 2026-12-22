@@ -27,6 +27,8 @@ export type FloorPlanSurfaceProps = {
   zones?: ZoneRecord[];
   onSelectZone?: (zoneId: string) => void;
   zoneEditor?: {
+    toolbarContainer?: HTMLElement | null;
+    onSelectZone?: (zoneId: string | undefined) => void;
     initialZoneId?: string;
     zones: ZoneRecord[];
     saving: boolean;

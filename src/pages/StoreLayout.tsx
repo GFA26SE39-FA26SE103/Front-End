@@ -26,7 +26,7 @@ import { FloorEditor } from '../components/FloorEditor';
 import { ZoneAdjacencyEditor } from '../components/ZoneAdjacencyEditor';
 import type { ZoneEditorSave } from '../components/ZoneEditorOverlay';
 import { Icon } from '../components/Icon';
-import { Button, Callout, Card, CardHeader, Chip, Overline } from '../components/ui';
+import { Button, Card, CardHeader, Chip, Overline, Segmented } from '../components/ui';
 import s from './StoreLayout.module.css';
 
 const MAX_MAP_BYTES = 20 * 1024 * 1024;
@@ -76,6 +76,10 @@ export default function StoreLayout() {
   const [saving, setSaving] = useState(false);
   const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [zoneToolbarHost, setZoneToolbarHost] = useState<HTMLDivElement | null>(null);
+  const [listTab, setListTab] = useState<'zones' | 'cameras'>(requestedCameraId ? 'cameras' : 'zones');
+  const [focusedZoneId, setFocusedZoneId] = useState<string | undefined>(requestedZoneId ?? undefined);
+  const focusedZone = zones.find(zone => zone.zoneId === focusedZoneId);
   const [zoneEditing, setZoneEditing] = useState(false);
   const [zoneSaving, setZoneSaving] = useState(false);
   const [coverageEditing, setCoverageEditing] = useState(false);
@@ -225,6 +229,7 @@ export default function StoreLayout() {
   };
 
   const openFloor = (floorId: string | null) => {
+    setFocusedZoneId(undefined);
     if (floorId !== selectedFloorId) setMapState(initialMapState);
     setSelectedFloorId(floorId);
     setSelectedCameraId(null);
@@ -376,7 +381,7 @@ export default function StoreLayout() {
         : await createZone(selectedFloorId, request);
       setZones((current) => [...current.filter((zone) => zone.zoneId !== saved.zoneId), saved]);
       setActionMessage(existing ? 'Zone updated.' : 'Zone saved.');
-      if (!existing) { setNextZone({zoneId: saved.zoneId, floorId: saved.floorId, name: saved.name}); setNextCameraId(''); }
+      if (!existing) { setFocusedZoneId(saved.zoneId); setNextZone({zoneId: saved.zoneId, floorId: saved.floorId, name: saved.name}); setNextCameraId(''); }
     } catch (reason) {
       const message = messageOf(reason, 'Could not save the zone.');
       setActionError(message);
@@ -401,42 +406,27 @@ export default function StoreLayout() {
 
   return (
     <AdminLayout title="Store layout" actions={params.get('from') === 'monitoring' && requestedZoneId ? <a href={`/admin/ai-config?zoneId=${encodeURIComponent(requestedZoneId)}`}>Back to monitoring rules</a> : undefined}>
-      {nextZone?.floorId === selectedFloorId && nextZone && <div className={s.nextStep}>
-        <strong>{nextZone.name}</strong>
-        <select aria-label="Camera for new zone" value={nextCameraId} onChange={event => setNextCameraId(event.target.value)}>
-          <option value="">Choose camera</option>
-          {cameras.filter(camera => camera.status === 'ACTIVE').map(camera => <option key={camera.cameraId} value={camera.cameraId}>{cameraName(camera)}</option>)}
-        </select>
-        <Button disabled={!nextCameraId || zoneSaving || coverageBusy} onClick={() => {
-          setInitialZoneId(nextZone.zoneId); setSelectedCameraId(nextCameraId); setZoneEditing(false); setCoverageEditing(true); setNextZone(null);
-        }}>Set camera coverage</Button>
-      </div>}
-      <Card className={s.structure}>
-        <CardHeader title="Store structure" />
+      <div className={s.page}>
+      <div className={s.floorToolbar}>
         <div className={s.floorActions}>
           <Button disabled={loading || !stores[0] || floorChangesBlocked} onClick={() => setFloorEditor('new')}>Create floor</Button>
           <Button variant="secondary" disabled={loading || !selectedFloor || floorChangesBlocked} onClick={() => selectedFloor && setFloorEditor(selectedFloor)}>Edit floor</Button>
         </div>
         {floorChangesBlocked && <p className={s.meta}>Finish the current camera or zone edits before changing floors.</p>}
-        {loading ? <p className={s.state}>Loading floors…</p> : floors.length === 0 ? (
-          <Callout tone="warning" icon="alert-warning">{stores[0] ? 'No floors yet. Create the first floor, then upload its floor plan.' : 'No default store is configured. Contact support before adding floors.'}</Callout>
-        ) : (
-          <div className={s.floorList} aria-label="Floors">
-            {floors.map((floor) => (
-              <button
-                key={floor.floorId}
-                className={`${s.floorRow} ${selectedFloorId === floor.floorId ? s.activeRow : ''}`}
-                aria-pressed={selectedFloorId === floor.floorId}
-                onClick={() => selectFloor(floor.floorId)}
-              >
-                <Icon name="layers" size={14} />
-                <span><strong>{floor.name || `Floor ${floor.floorNumber}`}</strong><small>Floor {floor.floorNumber}</small></span>
-                <Chip tone={floor.mapAssetUrl ? 'success' : 'neutral'}>{floor.mapAssetUrl ? 'Map' : 'No map'}</Chip>
-              </button>
-            ))}
-          </div>
-        )}
-
+        {!loading && !floors.length && <p>{stores[0] ? 'No floors yet. Create the first floor, then upload its floor plan.' : 'No default store is configured. Contact support before adding floors.'}</p>}
+        <label>Floor<select aria-label="Select floor" value={selectedFloorId ?? ''} disabled={loading} onChange={event => selectFloor(event.target.value)}>
+          {!floors.length && <option value="">No floors</option>}
+          {floors.map(floor => <option key={floor.floorId} value={floor.floorId}>{floor.name || `Floor ${floor.floorNumber}`}</option>)}
+        </select></label>
+      </div>
+      <div className={s.layoutBody}>
+      <Card className={s.structure}>
+        <Segmented value={listTab} onChange={setListTab} options={[{value:'zones',label:'Zones'},{value:'cameras',label:'Cameras'}]} />
+        {listTab === 'zones' && <div className={s.cameraList} role="region" aria-label="Zones on this floor">
+          {zones.map(zone => <button key={zone.zoneId} className={`${s.cameraRow} ${focusedZoneId === zone.zoneId ? s.activeRow : ''}`} disabled={coverageEditing || zoneSaving} onClick={() => { setFocusedZoneId(zone.zoneId); setSelectedCameraId(null); setInitialZoneId(zone.zoneId); setZoneEditing(true); }}>{zone.name}</button>)}
+          {!zones.length && <p className={s.state}>No zones on this floor.</p>}
+        </div>}
+        <div hidden={listTab !== 'cameras'}>
         <Overline>CAMERAS ON THIS FLOOR</Overline>
         <div className={s.cameraList}>
           {detailsLoading ? <p className={s.state}>Loading cameras…</p> : listedCameras.map((camera) => (
@@ -444,6 +434,7 @@ export default function StoreLayout() {
               key={camera.cameraId}
               className={`${s.cameraRow} ${selectedCameraId === camera.cameraId ? s.activeRow : ''}`}
               onClick={() => leaveCoverage(() => {
+                setFocusedZoneId(undefined);
                 setSelectedCameraId(camera.cameraId);
                 setCameraSelectionError('');
                 setCoverageEditing(false);
@@ -460,7 +451,8 @@ export default function StoreLayout() {
           {!detailsLoading && listedCameras.length === 0 && <p className={s.state}>{cameras.length ? 'No active cameras on this floor.' : 'No cameras registered on this floor.'}</p>}
         </div>
 
-        <div className={s.source}>
+        </div>
+        <details className={s.source} open={!selectedFloor?.mapAssetUrl ? true : undefined}><summary>Floor plan settings</summary>
           <Overline>FLOOR PLAN SOURCE</Overline>
           {!selectedFloor?.mapAssetUrl && <p className={s.sourceName}>No floor plan uploaded</p>}
           {selectedFloor?.mapWidth && selectedFloor.mapHeight && <p className={s.meta}>{selectedFloor.mapWidth} × {selectedFloor.mapHeight} px</p>}
@@ -477,7 +469,7 @@ export default function StoreLayout() {
             {uploading ? 'Uploading…' : selectedFloor?.mapAssetUrl ? 'Replace floor plan' : 'Upload floor plan'}
           </Button>
           <p className={s.meta}>PNG, JPEG, or PDF · maximum 20 MB</p>
-        </div>
+        </details>
       </Card>
 
       {floorEditor && stores[0] && <FloorEditor
@@ -508,7 +500,7 @@ export default function StoreLayout() {
         }}
       />}
       {adjacencyOpen && <ZoneAdjacencyEditor
-        zones={zones}
+        zones={zones} initialZoneId={focusedZoneId} mapWidth={Math.max(1, selectedFloor?.mapWidth ?? 1)} mapHeight={Math.max(1, selectedFloor?.mapHeight ?? 1)}
         onClose={() => setAdjacencyOpen(false)}
         onSaved={zoneName => {
           setActionError('');
@@ -531,19 +523,9 @@ export default function StoreLayout() {
                 <Chip tone="neutral">{zones.length} zones</Chip>
                 <Button
                   variant="secondary"
-                  disabled={zones.length === 0 || zoneEditing || coverageEditing}
-                  onClick={() => {
-                    setAdjacencyOpen(true);
-                    setActionError('');
-                    setActionMessage('');
-                  }}
-                >
-                  Configure zone adjacency
-                </Button>
-                <Button
-                  variant="secondary"
                   disabled={mapState.status !== 'ready'}
                   onClick={() => {
+                    setFocusedZoneId(undefined);
                     setInitialZoneId(undefined);
                     if (!zoneEditing) setSelectedCameraId(null);
                     setZoneEditing(!zoneEditing);
@@ -568,13 +550,14 @@ export default function StoreLayout() {
               onChangePlacement={changePlacement}
               zones={zones}
               onSelectZone={coverageEditing || adjacencyOpen ? undefined : id => {
+                setFocusedZoneId(id); setListTab('zones');
                 setInitialZoneId(id);
                 setZoneEditing(true);
                 setSelectedCameraId(null);
                 setActionError('');
                 setActionMessage('');
               }}
-              zoneEditor={zoneEditing ? { zones, initialZoneId, saving: zoneSaving, onSave: saveZone, onDelete: removeZone, onCancel: () => setZoneEditing(false) } : undefined}
+              zoneEditor={zoneEditing ? { toolbarContainer: zoneToolbarHost, onSelectZone: setFocusedZoneId, zones, initialZoneId, saving: zoneSaving, onSave: saveZone, onDelete: removeZone, onCancel: () => setZoneEditing(false) } : undefined}
             />
           ) : mapState.status === 'loading' || (mapState.status === 'idle' && Boolean(selectedFloor?.mapAssetUrl)) ? (
             <div className={s.emptyPlan}><Icon name="scan" size={20} /><p>Loading floor plan…</p></div>
@@ -599,6 +582,22 @@ export default function StoreLayout() {
         )}
       </div>
 
+      {(focusedZone || zoneEditing) && !coverageEditing && <Card className={s.props}>
+        <CardHeader title={focusedZone?.name ?? 'New zone'} />
+        <div ref={setZoneToolbarHost} />
+      {nextZone?.floorId === selectedFloorId && nextZone && <div className={s.nextStep}>
+        <strong>{nextZone.name}</strong>
+        <select aria-label="Camera for new zone" value={nextCameraId} onChange={event => setNextCameraId(event.target.value)}>
+          <option value="">Choose camera</option>
+          {cameras.filter(camera => camera.status === 'ACTIVE').map(camera => <option key={camera.cameraId} value={camera.cameraId}>{cameraName(camera)}</option>)}
+        </select>
+        <Button disabled={!nextCameraId || zoneSaving || coverageBusy} onClick={() => {
+          setInitialZoneId(nextZone.zoneId); setSelectedCameraId(nextCameraId); setZoneEditing(false); setCoverageEditing(true); setNextZone(null);
+        }}>Set camera coverage</Button>
+      </div>}
+
+        {focusedZone && <Button variant="secondary" disabled={zoneSaving} onClick={() => setAdjacencyOpen(true)}>Adjacent zones</Button>}
+      </Card>}
       {selectedCamera && !zoneEditing && !coverageEditing && <Card className={s.props}>
         <CardHeader title="Camera placement" />
         <div className={s.cameraTitle}>
@@ -651,6 +650,8 @@ export default function StoreLayout() {
           <Button variant="dangerGhost" disabled={removing} onClick={() => void removePlacement()}>{removing ? 'Removing…' : 'Remove from map'}</Button>
         </div>
       </Dialog>}
+      </div>
+      </div>
     </AdminLayout>
   );
 }

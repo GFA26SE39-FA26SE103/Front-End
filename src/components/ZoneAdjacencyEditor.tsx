@@ -1,15 +1,17 @@
+import { zoneBoundaryDistance } from './zoneBoundaryDistance';
 import { useEffect, useMemo, useState } from 'react';
 import { listZoneAdjacency, replaceZoneAdjacency, type ZoneRecord } from '../api/floors';
 import { Button, Callout } from './ui';
 import { Dialog } from './Dialog';
 import s from './ZoneAdjacencyEditor.module.css';
 
-export function ZoneAdjacencyEditor({ zones, onClose, onSaved }: {
+export function ZoneAdjacencyEditor({ zones, initialZoneId, mapWidth = 1, mapHeight = 1, onClose, onSaved }: {
   zones: ZoneRecord[];
+  initialZoneId?: string; mapWidth?: number; mapHeight?: number;
   onClose: () => void;
   onSaved: (zoneName: string) => void;
 }) {
-  const [sourceId, setSourceId] = useState(zones[0]?.zoneId ?? '');
+  const [sourceId, setSourceId] = useState(initialZoneId ?? zones[0]?.zoneId ?? '');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -19,7 +21,9 @@ export function ZoneAdjacencyEditor({ zones, onClose, onSaved }: {
   const source = zones.find(zone => zone.zoneId === sourceId);
   const candidates = useMemo(() => zones
     .filter(zone => zone.zoneId !== sourceId && zone.floorId === source?.floorId)
-    .sort((a, b) => a.name.localeCompare(b.name)), [source?.floorId, sourceId, zones]);
+    .map(zone => ({zone, distance: zoneBoundaryDistance(source?.mapPolygon ?? [], zone.mapPolygon, mapWidth, mapHeight)}))
+    .sort((a, b) => Number(selectedIds.has(b.zone.zoneId)) - Number(selectedIds.has(a.zone.zoneId)) || a.distance - b.distance || a.zone.name.localeCompare(b.zone.name) || a.zone.zoneId.localeCompare(b.zone.zoneId))
+    .map(item => item.zone), [source, sourceId, zones, selectedIds, mapWidth, mapHeight]);
 
   useEffect(() => {
     if (!sourceId) {
