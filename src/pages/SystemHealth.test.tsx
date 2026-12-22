@@ -55,7 +55,7 @@ describe('System health', () => {
     expect(within(table).getByText('Not ready')).toBeInTheDocument();
     expect(within(table).getByText('Investigate camera connectivity.')).toBeInTheDocument();
     expect(within(table).queryByText(/Processing:/)).not.toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'Camera status' })).getByText('Needs attention')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Camera monitoring health' })).getByText('Needs attention')).toBeInTheDocument();
     expect(screen.getByText(/Unresolved camera alerts/)).toBeInTheDocument();
     expect(screen.queryByText('AI PROCESSING')).not.toBeInTheDocument();
     expect(screen.queryByText('MOBILE SYNC')).not.toBeInTheDocument();
@@ -80,13 +80,33 @@ describe('System health', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check health' }));
     await screen.findByText('Online');
     expect(within(screen.getByRole('table', { name: 'Camera health' })).getByText('Ready')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'Camera status' })).getByText('Healthy')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Camera monitoring health' })).getByText('Healthy')).toBeInTheDocument();
     expect(calls).toEqual([
       { path: '/api/setup/overview', method: 'GET' },
       { path: '/api/cameras/camera-1/health/check', method: 'POST' },
       { path: '/api/setup/overview', method: 'GET' },
     ]);
     expect(screen.queryByText(/Unresolved camera alerts/)).not.toBeInTheDocument();
+  });
+
+  it('shows paused checks instead of an old online status for inactive cameras', async () => {
+    data.cameras[0].status='INACTIVE'; data.cameras[0].healthStatus='ONLINE';
+    render(<MemoryRouter><SystemHealth /></MemoryRouter>);
+    const table=await screen.findByRole('table',{name:'Camera health'});
+    expect(within(table).getByText('Checks paused')).toBeInTheDocument();
+    expect(within(table).getByText('Camera inactive')).toBeInTheDocument();
+    expect(within(table).queryByText('Online')).not.toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'Check health'})).toBeDisabled();
+  });
+  it('does not report a successful request as a healthy camera when checks still find issues', async () => {
+    const original=vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation((input,init)=>new URL(String(input)).pathname.endsWith('/health/check')
+      ? Promise.resolve(json({cameraId:'camera-1',connectionStatus:'ONLINE',monitoringReadiness:'NOT_READY',processingAvailability:'UNAVAILABLE',activeHealthIssues:['CAMERA_VIEW_BLURRED']})) : original(input,init));
+    render(<MemoryRouter><SystemHealth /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button',{name:'Check health'}));
+    const result=await screen.findByRole('status');
+    expect(result).toHaveTextContent('Needs attention');
+    expect(result).toHaveTextContent('Camera view blurred');
   });
 
   it('refreshes camera health on a server hint without waiting for the polling interval', async () => {

@@ -46,6 +46,7 @@ describe('Service health panel', () => {
     for (const status of ['Healthy', 'Unavailable', 'Degraded', 'Unknown']) expect(within(table).getByText(status)).toBeInTheDocument();
     expect(within(table).getAllByText('11 Dec 2026, 5:05:00 PM')).toHaveLength(4);
     expect(screen.queryByText(/Reference|ref-1/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Service issues and recoveries'));
     const history = screen.getByRole('table', { name: 'Service issue history' });
     expect(within(history).getByText('Open')).toBeInTheDocument();
     expect(within(history).getByText('Resolved 11 Dec 2026, 4:02:00 PM')).toBeInTheDocument();

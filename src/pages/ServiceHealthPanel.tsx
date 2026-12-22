@@ -1,3 +1,4 @@
+import { formatHealthTime, healthOffset } from './healthTime';
 import { displayStatus } from '../displayStatus';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { readServiceHealth, runServiceChecks, type ServiceHealthView } from '../api/serviceHealth';
@@ -6,21 +7,11 @@ import { Button, Chip } from '../components/ui';
 import s from './SetupHealth.module.css';
 import { observeRealtimeRefresh } from '../realtime/refresh';
 
-// The API includes the configured store offset. Preserve it even on a remote administrator's device.
-const storeDateTime = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric',
-  hour: 'numeric', minute: '2-digit', second: '2-digit', hourCycle: 'h12',
-});
-const storeTime = (iso: string) => {
-  // Format the store's supplied wall-clock time, not the administrator's device timezone.
-  if (!/(?:Z|[+-]\d{2}:\d{2})$/.test(iso)) return '—';
-  const date = new Date(iso.replace(/(?:Z|[+-]\d{2}:\d{2})$/, 'Z'));
-  if (!Number.isFinite(date.getTime())) return '—';
-  return storeDateTime.formatToParts(date).map(part => part.type === 'dayPeriod' ? part.value.toUpperCase() : part.value).join('');
-};
+const storeTime=(value:string)=>formatHealthTime(value,healthOffset(value));
 
-export default function ServiceHealthPanel() {
+export default function ServiceHealthPanel({onStoreOffset}:{onStoreOffset?:(offset:string)=>void}) {
   const [data, setData] = useState<ServiceHealthView | null>(null);
+  useEffect(()=>{const offset=data?.services.map(service=>healthOffset(service.checkedAt)).find(Boolean);if(offset)onStoreOffset?.(offset);},[data,onStoreOffset]);
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -63,12 +54,13 @@ export default function ServiceHealthPanel() {
         <td>{check.responseMs === null ? '—' : check.responseMs + ' ms'}</td>
         <td>{displayStatus(check.severity)} · {check.summary}</td>
       </tr>)}</tbody></table></div>
-      <h3>Service issues and recoveries</h3>
+      <details><summary>Service issues and recoveries</summary>
       {!data.historyAvailable ? <p role="alert">Service issue history is temporarily unavailable.</p>
         : !data.issues.length ? <p className={s.empty}>No recorded service issues.</p>
         : <div className={s.tableWrap}><table aria-label="Service issue history"><thead><tr><th>Service</th><th>Issue</th><th>Detected</th><th>Recovery</th></tr></thead>
           <tbody>{data.issues.map(issue => <tr key={issue.id}><td>{issue.service}</td><td>{issue.status} · {issue.summary}</td>
             <td>{storeTime(issue.detectedAt)}</td><td>{issue.resolvedAt ? 'Resolved ' + storeTime(issue.resolvedAt) : 'Open'}</td></tr>)}</tbody></table></div>}
+      </details>
     </>}
   </section>;
 }
