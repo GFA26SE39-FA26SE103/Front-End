@@ -43,21 +43,32 @@
   color: var(--color-text-muted);
   font-size: 13px;
 }
-.filters {
-  align-items: flex-end;
+.toolbar, .navigator, .filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-.filters label {
-  display: grid;
-  gap: 6px;
+.toolbar { gap: 12px 18px; font-size: 13px; }
+.toolbar .modes { margin-right: 0; }
+.filters { margin-left: auto; }
+.filters select { max-width: min(200px, 100%); }
+.navigator { flex-wrap: wrap; }
+.navigator strong { min-width: 132px; text-align: center; }
+.navigator button {
+  height: 36px;
+  min-width: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  color: var(--color-text);
   font-weight: 600;
-  font-size: 13px;
-  flex: 1 1 130px;
-  min-width: 0;
 }
-.filters label:nth-child(4) {
-  flex-grow: 2;
-}
-.filters input,
+.navigator button[aria-label] { font-size: 20px; }
+.navigator button:disabled { opacity: .45; cursor: default; }
+.navigator button:enabled:hover { background: var(--color-surface-2); }
+.navigator span { color: var(--color-danger); }
+.navigator input,
 .page select,
 .drawer select {
   min-width: 0;
@@ -219,11 +230,7 @@
   display: block;
   font-size: 1.25em;
 }
-.grid strong small {
-  color: var(--color-text-muted);
-  font-weight: 400;
-  margin-left: 6px;
-}
+.future { height: 30px; border-radius: 5px; border: 1px dashed var(--color-border); opacity: .5; }
 dialog.drawer {
   margin: 0 0 0 auto;
   max-height: 100dvh;
