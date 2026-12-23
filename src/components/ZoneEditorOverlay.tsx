@@ -344,7 +344,7 @@ export function ZoneEditorOverlay({ onEditAdjacency, compact = false, toolbarCon
   const toolbar = (
     <div
       ref={toolbarRef}
-      className={s.toolbar}
+      className={`${s.toolbar} ${compact ? s.adminToolbar : ''}`}
       role="toolbar"
       aria-label="Zone drawing tools"
       style={toolbarContainer ? { position: 'static', width: '100%' } : { position: 'fixed', left: toolbarPosition.x, top: toolbarPosition.y }}
@@ -378,6 +378,9 @@ export function ZoneEditorOverlay({ onEditAdjacency, compact = false, toolbarCon
       </label>
       <details className={s.appearance}>
         <summary>Appearance &amp; area</summary>
+      <div className={s.appearanceFields}>
+      <div>
+      {compact && <span className={s.colorHeading}>Color</span>}
       <div className={s.palette} aria-label="Preset zone colors">
         {colors.map(([label, value]) => (
           <button
@@ -392,14 +395,16 @@ export function ZoneEditorOverlay({ onEditAdjacency, compact = false, toolbarCon
         ))}
         <label className={s.customColor}>Custom<input aria-label="Custom zone color" type="color" value={colorHex} onChange={(event) => setColorHex(event.target.value.toUpperCase())} /></label>
       </div>
+      </div>
 
       <label className={s.field}>Zone area (m²)
         <input aria-label="Zone area (m²)" inputMode="decimal" value={areaM2}
           onChange={(event) => { setAreaM2(event.target.value); setAreaEdited(true); }} />
       </label>
+      </div>
       </details>
       {selectedZoneId && onEditAdjacency && <button type="button" className={s.adjacency} disabled={saving}
-        onClick={() => onEditAdjacency(selectedZoneId)}>Adjacent zones</button>}
+        onClick={() => onEditAdjacency(selectedZoneId)}><span>Adjacent zones</span>{compact && <span aria-hidden="true">›</span>}</button>}
       {selectedZoneId && <details className={s.appearance} open={usageOpen} onToggle={event => setUsageOpen(event.currentTarget.open)}>
         <summary>Usage</summary>
         {usageOpen && <ZoneUsageSummary key={`${selectedZoneId}:${usageRevision}`} zoneId={selectedZoneId} />}

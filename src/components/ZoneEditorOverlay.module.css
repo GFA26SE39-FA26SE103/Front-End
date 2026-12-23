@@ -367,3 +367,21 @@
 .destructiveActions { display: flex; justify-content: flex-end; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--color-border); }
 .destructiveActions button { padding: 4px 0; border: 0; background: transparent; color: var(--color-danger); font: inherit; cursor: pointer; }
 .destructiveActions button:disabled { opacity: .5; cursor: default; }
+
+/* Scoped to the Admin editor, including its portaled inspector content. */
+.adminToolbar .appearanceFields { display: grid; gap: 16px; padding: 4px 0 8px; }
+.adminToolbar .colorHeading { display: block; margin-bottom: 10px; color: var(--color-text-muted); font-size: 11px; font-weight: 500; }
+.adminToolbar .palette { gap: 6px; }
+.adminToolbar .swatch { box-sizing: border-box; flex: 0 0 18px; width: 18px; height: 18px; min-height: 18px; border-width: 1px; cursor: pointer; }
+.adminToolbar .swatch[aria-pressed='true'] { outline: 1px solid var(--color-text); outline-offset: 2px; box-shadow: none; }
+.adminToolbar .customColor { gap: 5px; margin-left: 4px; font-size: 10px; white-space: nowrap; }
+.adminToolbar .customColor input { box-sizing: border-box; width: 24px; height: 24px; padding: 2px; border: 1px solid var(--color-border); border-radius: 5px; background: var(--color-surface); cursor: pointer; }
+.adminToolbar .customColor input::-webkit-color-swatch-wrapper { padding: 0; }
+.adminToolbar .customColor input::-webkit-color-swatch { border: 0; border-radius: 2px; }
+.adminToolbar .customColor input::-moz-color-swatch { border: 0; border-radius: 2px; }
+.adminToolbar .appearanceFields > .field { gap: 8px; font-size: 11px; font-weight: 500; }
+.adminToolbar .appearanceFields > .field input { box-sizing: border-box; min-height: 38px; }
+.adminToolbar .adjacency { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; padding: 8px 0; border: 0; border-radius: 0; background: none; font-size: 12px; font-weight: 400; cursor: pointer; }
+.adminToolbar .adjacency:hover:not(:disabled) { color: var(--color-primary); }
+.adminToolbar .adjacency:disabled { opacity: .5; cursor: default; }
+.adminToolbar .swatch:focus-visible, .adminToolbar .customColor input:focus-visible, .adminToolbar .adjacency:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
