@@ -47,10 +47,13 @@ beforeEach(() => {
     calls.push({ url, headers: new Headers(init?.headers), signal: init?.signal });
     if (fail && url.pathname.endsWith(fail)) return json({ detail: 'Analytics data is temporarily unavailable. Retry later.', code: 'ANALYTICS_UNAVAILABLE' }, 503);
     const metadata = { ...period, from: url.searchParams.get('from') || period.from, to: url.searchParams.get('to') || period.to, zoneId: url.searchParams.get('zoneId') };
+    if (url.pathname.endsWith('/floors/f/map')) return new Response(new Blob(['map'], {type:'image/png'}));
     if (url.pathname.endsWith('/records')) return json({ counts:{Queue:3}, records:[{id:'e1',isEvent:true,typeName:'Queue',recordedAt:period.generatedAt}] });
+    const preset = url.searchParams.get('preset');
+    if (preset) metadata.from = preset === 'Day' ? period.to : preset === 'Week' ? '2026-11-02' : '2026-11-01';
     if (url.pathname.endsWith('/heatmap')) return json({ period:metadata,
-      zones: [{ zoneId: 'checkout', name: 'Checkout', floorId: 'f', floor: 'First', polygon: '[{"X":0,"Y":0},{"X":1,"Y":1}]' }],
-      cells: empty ? [] : [{ zoneId: 'checkout', weekday: 0, hour: 18, events: 3, incidents: 1 }],
+      zones: [{ zoneId: 'checkout', name: 'Checkout', floorId: 'f', floor: 'First', polygon: '[{"X":0,"Y":0},{"X":1,"Y":0},{"X":0.5,"Y":1}]' }],
+      cells: empty ? [] : [{ zoneId: 'checkout', date: '2026-11-02', weekday: 0, hour: 18, events: 3, incidents: 1 }],
     });
     if (url.pathname.endsWith('/overview')) return json({ period: metadata, summary: stats });
     if (url.pathname.endsWith('/trends')) return json({ period: metadata, days: [{ date: metadata.from, summary: stats }] });
@@ -83,12 +86,38 @@ describe('Manager analytics', () => {
     fireEvent.click(screen.getByRole('button', {name:'Floor map'}));
     expect(screen.getByTitle('Checkout · 0 records')).toBeDisabled();
     fireEvent.click(screen.getByText('Day × Hour'));
-    expect(screen.getByTitle('Sun · 00:00–01:00 · 0 records')).toBeDisabled();
+    expect(screen.getByTitle('Tue 3 Nov · 00:00–01:00 · 0 records')).toBeDisabled();
     empty = false;
     listeners.forEach(listener => listener('events'));
-    expect(await screen.findByTitle('Mon · 18:00–19:00 · 4 records')).toBeEnabled();
+    expect(await screen.findByTitle('Mon 2 Nov · 18:00–19:00 · 4 records')).toBeEnabled();
     page.unmount();
     expect(listeners.size).toBe(0);
+  });
+
+  it('moves between calendar periods and scopes drill-down to one date', async () => {
+    render(<MemoryRouter><Heatmap /></MemoryRouter>);
+    expect(await screen.findByText('Week')).toHaveAttribute('aria-pressed','true');
+    expect(calls.some(c => c.url.searchParams.get('preset') === 'Week')).toBe(true);
+    fireEvent.click(screen.getByLabelText('Previous week'));
+    await screen.findByText(/26 Oct.*1 Nov 2026/);
+    fireEvent.click(screen.getByLabelText('Next week'));
+    fireEvent.click(screen.getByText('Month'));
+    fireEvent.click(screen.getByLabelText('Previous month'));
+    await screen.findByText('October 2026');
+    fireEvent.click(screen.getByText('Day'));
+    expect(screen.queryByText('Day × Hour')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Previous day'));
+    expect(await screen.findByText('5 Nov 2026')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Custom'));
+    fireEvent.change(screen.getByLabelText('From'), {target:{value:'2026-10-19'}});
+    fireEvent.click(screen.getByText('Day × Hour'));
+    expect(await screen.findByText('Mon 19 Oct')).toBeInTheDocument();
+    expect(screen.getByText('Mon 26 Oct')).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle('Mon 2 Nov · 18:00–19:00 · 4 records'));
+    await screen.findByText(/View records/);
+    const params = calls.find(c => c.url.pathname.endsWith('/records'))!.url.searchParams;
+    expect(params.get('from')).toBe('2026-11-02');
+    expect(params.get('to')).toBe('2026-11-02');
   });
 
   it('shows counts by zone, weekday and floor and links to the selected source', async () => {
@@ -99,11 +128,15 @@ describe('Manager analytics', () => {
     expect(screen.getByRole('link',{name:/Queue/})).toHaveAttribute('href','/manager/events/e1');
     fireEvent.click(screen.getByLabelText('Close dialog'));
     fireEvent.click(screen.getByText('Day × Hour'));
-    expect(screen.getByRole('button', { name: 'Mon · 18:00–19:00 · 4 records' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Mon 2 Nov · 18:00–19:00 · 4 records' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button',{name:'Floor map'}));
     fireEvent.change(screen.getByLabelText('Record type'), { target: { value: 'INCIDENTS' } });
-    fireEvent.click(screen.getByText('Apply filters'));
     expect(await screen.findByTitle('Checkout · 1 incident')).toHaveStyle({ backgroundColor: '#86dab0' });
+    const image = await screen.findByAltText('Floor plan');
+    expect(screen.getByTitle('Checkout · 1 incident').style.clipPath).toBe('polygon(0% 0%, 100% 0%, 50% 100%)');
+    fireEvent.error(image);
+    expect(screen.queryByAltText('Floor plan')).toBeNull();
+    expect(screen.getByTitle('Checkout · 1 incident')).toBeEnabled();
     expect(screen.getByText('10+')).toBeInTheDocument();
   });
   it('links to Recommendations with the applied dates and zone without generating here', async () => {

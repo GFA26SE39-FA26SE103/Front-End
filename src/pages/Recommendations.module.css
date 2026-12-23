@@ -114,3 +114,15 @@
 
 .compactBasis > button { justify-self: start; }
 .page .table a { white-space: normal; overflow-wrap: anywhere; }
+.badges, .quickReasons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.badges { margin-left: auto; }
+.staffEvidence { display: grid; gap: 10px; }
+.staffEvidence h4 { font-size: 14px; margin: 4px 0 0; }
+.staffEvidence dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; margin: 0; }
+.staffEvidence dl > div { display: grid; align-content: space-between; gap: 6px; padding: 12px; background: var(--color-surface-2); border-radius: 8px; }
+.staffEvidence dt, .staffEvidence p { color: var(--color-text-muted); font-size: 13px; line-height: 1.45; }
+.staffEvidence dd { margin: 0; font-size: 18px; font-weight: 650; }
+.quickReasons { margin-bottom: 12px; }
+.form .quickReasons button { width: auto; margin: 0; padding: 6px 10px; border-radius: 7px; font-size: 13px; color: var(--color-text); border: 1px solid var(--color-border); }
+.quickReasons button:is(:hover, [aria-pressed=true]) { background: var(--color-primary-tint); border-color: var(--color-primary); }
+.field textarea[aria-invalid=true] { border-color: var(--color-danger); }

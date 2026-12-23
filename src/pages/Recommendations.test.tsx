@@ -122,6 +122,43 @@ describe('D14 recommendation screens', () => {
     expect(screen.queryByRole('button', { name: /Generate recommendation/ })).not.toBeInTheDocument();
   });
 
+  it.each([['Review later', 'Need more data', 'DEFERRED', 'Review later'],
+    ['Do not accept', 'Already resolved', 'DISMISSED', 'Not accepted']] as const)(
+    'restores analysis after saving %s with a quick reason', async (label, reason, decision, badge) => {
+      const suggestion = { ...row, eventId: null, recommendationType: 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE',
+        historicalEvidence: { ...analysisSummary, eventTypeName: 'Long queue', zoneName: 'Checkout 1',
+          localHour: 18, eventCount: 8, daysWithEvents: 6, periodDays: 12, source: 'EVENTS' },
+        staffing: { sampleSize: 8, verifiedSamples: 8, meanScheduledStaff: 1, meanCheckedInStaff: 1,
+          samplesWithoutSchedule: 0, enabledCountersNow: 2, traffic: { adjacentZone: 'Checkout 3',
+            matchedSourceQueue: 8, adjacentQueue: 1, matchedSamples: 7 } } };
+      const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, options) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith('/analyze')) return json({ recommendations: [suggestion], summary: analysisSummary });
+        if (path.endsWith('/decision')) {
+          expect(JSON.parse(String(options?.body))).toEqual({ decision, reason });
+          return json({ ...suggestion, status: decision, decisionReason: reason });
+        }
+        if (path.endsWith('/' + id)) return json(suggestion);
+        if (path.endsWith('/recommendations')) return json({ items: [], page: 1, hasMore: false });
+        return json([]);
+      });
+      view('/manager/recommendations');
+      await userEvent.selectOptions(screen.getByLabelText('Period'), '30');
+      await userEvent.click(screen.getByText('Analyze activity'));
+      await userEvent.click(await screen.findByText('Review recommendation'));
+      expect(await screen.findByText('8 waiting')).toBeVisible();
+      expect(screen.getByText('1 waiting')).toBeVisible();
+      await userEvent.click(screen.getByRole('radio', { name: label }));
+      await userEvent.click(screen.getByRole('button', { name: reason }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+      await screen.findByText(reason);
+      await userEvent.click(screen.getByText('← Recommendations'));
+      expect(await screen.findByText('Activity summary')).toBeVisible();
+      expect(screen.getByLabelText('Period')).toHaveValue('30');
+      expect(within(screen.getByLabelText('Generated recommendations')).getByText(badge)).toBeVisible();
+      expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/analyze'))).toHaveLength(1);
+    });
+
   it('generates historical advice with carried filters, displays evidence and refreshes history', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, options) => {
       const path = new URL(String(input)).pathname;
@@ -185,7 +222,8 @@ describe('D14 recommendation screens', () => {
     view(`/manager/recommendations/${id}`);
     await userEvent.click(await screen.findByRole('radio', { name: /Review later/ }));
     const save = screen.getByRole('button', { name: 'Save decision' });
-    expect(save).toBeDisabled();
+    await userEvent.click(save);
+    expect(screen.getByText('Choose or enter a reason to save.')).toBeVisible();
     await userEvent.type(screen.getByLabelText(/Reason/), '  Review later  ');
     await userEvent.click(save);
     expect(await screen.findByText('Review later')).toBeInTheDocument();
@@ -395,7 +433,8 @@ describe('D14 recommendation screens', () => {
     expect(screen.getByText('1 of 2 records')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
     await userEvent.click(screen.getByRole('radio', { name: /Do not accept/ }));
-    expect(save).toBeDisabled();
+    await userEvent.click(save);
+    expect(screen.getByText('Choose or enter a reason to save.')).toBeVisible();
     await userEvent.type(screen.getByLabelText(/Reason/), 'Already addressed');
     expect(save).toBeEnabled();
     expect(screen.getByText('Record your review. Tasks and schedules stay unchanged.')).toBeInTheDocument();

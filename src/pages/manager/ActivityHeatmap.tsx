@@ -2,36 +2,95 @@ import { observeRealtimeRefresh } from '../../realtime/refresh';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../../api/client';
-import { Button, Card } from '../../components/ui';
+import { getFloorMap } from '../../api/floors';
+import { PdfPage } from '../../components/FloorPlanSurface';
+import { addDays, isoDate, parseDate, weekStart } from './dates';
+import { Card } from '../../components/ui';
 import dash from './Dashboard.module.css';
 import { ManagerLayout } from '../../components/ManagerLayout';
 import { Dialog } from '../../components/Dialog';
 import s from './ActivityHeatmap.module.css';
 
 type Zone = { zoneId: string; name: string; floorId: string; floor: string; polygon: string };
-type Cell = { zoneId: string; weekday: number; hour: number; events: number; incidents: number };
+type Cell = { zoneId: string; date: string; hour: number; events: number; incidents: number };
 type Activity = { period: Period; zones: Zone[]; cells: Cell[] };
-const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const hours = Array.from({ length: 24 }, (_, i) => i);
 const label = (hour: number) => String(hour).padStart(2, '0');
+
+function FloorBackground({ floorId }: { floorId: string }) {
+  const [asset, setAsset] = useState<{ url: string; pdf: boolean } | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    let url: string | undefined;
+    void getFloorMap(floorId, controller.signal).then((blob) => {
+      if (controller.signal.aborted) return;
+      url = URL.createObjectURL(blob);
+      setAsset({ url, pdf: blob.type === 'application/pdf' });
+    }).catch(() => {
+      if (!controller.signal.aborted) setAsset(null);
+    });
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [floorId]);
+  if (asset === undefined) return <span className={s.loading} role="status">Loading floor plan…</span>;
+  if (!asset) return null;
+  return asset.pdf ? <PdfPage url={asset.url} /> : (
+    <img src={asset.url} alt="Floor plan" draggable={false} onError={() => setAsset(null)} />
+  );
+}
+
+const periodFormat = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+});
+function periodLabel({ from, to }: Dates) {
+  return periodFormat.formatRange(new Date(from), new Date(to));
+}
+
+type Span = 'Day' | 'Week' | 'Month' | 'Custom';
+type Dates = { from: string; to: string };
+const rowFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+function calendarDates(span: Span, anchor: string): Dates {
+  const date = parseDate(anchor);
+  if (span === 'Month') {
+    const y = date.getFullYear(), m = date.getMonth();
+    return { from: isoDate(new Date(y, m, 1)), to: isoDate(new Date(y, m + 1, 0)) };
+  }
+  if (span === 'Week') {
+    const from = weekStart(date);
+    return { from, to: addDays(from, 6) };
+  }
+  return { from: anchor, to: anchor };
+}
+
+function dateRows(dates?: Dates) {
+  const rows = [];
+  if (dates) {
+    for (let id = dates.from; id <= dates.to; id = addDays(id, 1)) {
+      rows.push({ id, name: rowFormat.format(new Date(id)) });
+    }
+  }
+  return rows;
+}
 
 function bounds(zone: Zone) {
   try {
     const points: { x?: number; X?: number; y?: number; Y?: number }[] = JSON.parse(zone.polygon);
-    const x = points.map((p) => (p.x ?? p.X ?? NaN) * 900);
-    const y = points.map((p) => (p.y ?? p.Y ?? NaN) * 450);
+    const x = points.map((p) => (p.x ?? p.X ?? NaN) * 100);
+    const y = points.map((p) => (p.y ?? p.Y ?? NaN) * 100);
     if (
       Math.max(...x) <= Math.min(...x) ||
       Math.max(...y) <= Math.min(...y) ||
-      !x.length ||
+      x.length < 3 ||
       ![...x, ...y].every(Number.isFinite)
     )
       return null;
     return {
-      x: Math.min(...x),
-      y: Math.min(...y),
+      x: (Math.max(...x) + Math.min(...x)) / 2,
+      y: (Math.max(...y) + Math.min(...y)) / 2,
       width: Math.max(...x) - Math.min(...x),
-      height: Math.max(...y) - Math.min(...y),
+      shape: 'polygon(' + x.map((v, i) => v + '% ' + y[i] + '%').join(', ') + ')',
     };
   } catch {
     return null;
@@ -40,7 +99,7 @@ function bounds(zone: Zone) {
 
 type Period = { from: string; to: string; timeZone: string; generatedAt: string };
 type Filters = { from: string; to: string; floor: string; zone: string; source: string };
-type Picked = { zones: Zone[]; hour?: number; day?: number };
+type Picked = { zones: Zone[]; hour?: number; day?: string };
 type Details = {
   counts: Record<string, number>;
   records: { id: string; typeName: string; isEvent: boolean; recordedAt: string }[];
@@ -108,10 +167,15 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
   const [mode, change] = useState('zone');
   const [hour, setHour] = useState('');
   const [picked, select] = useState<Picked>();
-  const query = filters.from ? '?' + new URLSearchParams({ from: filters.from, to: filters.to }) : '';
+  const [span, setSpan] = useState<Span>('Week');
+  const query = preview ? '' : filters.from ? '?' + new URLSearchParams({ from: filters.from, to: filters.to }) : '?preset=' + span;
   const { data, failed, reload } = useActivity<Activity>('/api/manager/analytics/heatmap' + query);
   const [catalog, save] = useState<Activity>();
   const current = data ?? catalog;
+  const today = current?.period ? new Intl.DateTimeFormat('en-CA', {
+    timeZone: current.period.timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date(current.period.generatedAt)) : '';
+  const dates = span === 'Custom' ? filters : calendarDates(span, filters.from || today || '2000-01-01');
   const map = mode === 'map';
   const zones = current?.zones ?? [];
   const floor =
@@ -122,7 +186,7 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
   const sums = new Map<string, number>();
   const cells = (data?.cells ?? []).filter((c) => ids.has(c.zoneId) && (!map || !hour || c.hour === Number(hour)));
   for (const c of cells) {
-    const key = map ? c.zoneId : (mode === 'day' ? c.weekday : c.zoneId) + '-' + c.hour;
+    const key = map ? c.zoneId : (mode === 'day' ? c.date : c.zoneId) + '-' + c.hour;
     const n = total(c, filters.source);
     counts.set(key, (counts.get(key) ?? 0) + n);
     sums.set(c.zoneId, (sums.get(c.zoneId) ?? 0) + n);
@@ -131,31 +195,32 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
   const ranked = [...filtered].sort((a, b) => sum(b) - sum(a));
   const rows =
     mode === 'day'
-      ? weekdays.map((name, i) => ({ name, id: String(i) }))
+      ? dateRows(dates)
       : (preview ? ranked.slice(0, 5) : filtered).map((z) => ({ name: z.name, id: z.zoneId }));
-  const scale = heatScale(current?.period?.from ?? '2000-01-01', current?.period?.to ?? '2000-01-01');
+  const scale = mode === 'day' ? heatScale(dates.from, dates.from) : heatScale(current?.period?.from ?? '2000-01-01', current?.period?.to ?? '2000-01-01');
   const color = (n: number) => scale.filter((band) => band.start <= n).at(-1)?.background;
   const count = [...sums.values()].reduce((a, b) => a + b, 0);
   const metric = filters.source === 'BOTH' ? 'records' : filters.source.toLowerCase();
   const unit = (n: number) => n + ' ' + (n === 1 ? metric.slice(0, -1) : metric);
   return (
     <div className={s.page}>
-      {!preview && current && (
-        <FiltersBar
-          key={mode}
-          map={map}
-          zones={zones}
-          period={current.period}
-          initial={{ ...filters, floor, from: current.period.from, to: current.period.to }}
-          onApply={(next) => {
-            save(current);
-            apply(next);
-            setHour('');
-            if (failed || (next.from === filters.from && next.to === filters.to)) reload();
-          }}
-        />
-      )}
       <Card className={s.card}>
+        {!preview && current && (
+          <FiltersBar
+            map={map} zones={zones} filters={filters} floor={floor || ''} dates={dates} today={today} span={span}
+            onChange={apply}
+            onPeriod={(next, anchor, custom) => {
+              const target = custom ?? calendarDates(next, anchor ?? today);
+              if (target.from < '2000-01-01') return;
+              const live = next !== 'Custom' && target.to >= today;
+              save(current);
+              setSpan(next);
+              apply({ ...filters, from: live ? '' : target.from, to: live ? '' : target.to });
+              if (mode === 'day' && target.from === target.to) change('zone');
+              select(undefined);
+            }}
+          />
+        )}
         <div className={s.bar}>
           {preview ? (
             <>
@@ -168,7 +233,7 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
           ) : (
             <>
               <div className={s.modes}>
-                {Object.entries({ zone: 'Zone × Hour', day: 'Day × Hour', map: 'Floor map' }).map(([key, name]) => (
+                {Object.entries({ zone: 'Zone × Hour', day: 'Day × Hour', map: 'Floor map' }).filter(([key]) => key !== 'day' || dates.from !== dates.to).map(([key, name]) => (
                   <button key={key} aria-pressed={mode === key} onClick={() => change(key)}>
                     {name}
                   </button>
@@ -184,7 +249,7 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
                   ))}
                 </select>
               )}
-              {data && <span>{unit(count)}</span>}
+              {data && <span>{unit(count)}{span !== 'Day' && dates.to > today ? ' · Through ' + rowFormat.format(new Date(today)) : ''}</span>}
             </>
           )}
         </div>
@@ -199,35 +264,35 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
         ) : (
           <>
             {map ? (
-              <div className={s.map}>
-                {filtered.map((z) => {
-                  const box = bounds(z),
-                    n = sum(z);
-                  return (
-                    box && (
-                      <button
-                        key={z.zoneId}
-                        disabled={!n}
-                        title={z.name + ' · ' + unit(n)}
-                        style={{
-                          left: box.x / 9 + '%',
-                          top: box.y / 4.5 + '%',
-                          width: box.width / 9 + '%',
-                          height: box.height / 4.5 + '%',
-                          background: color(n),
-                        }}
-                        onClick={() => select({ zones: [z], hour: hour ? Number(hour) : undefined })}
-                      >
-                        {z.name} <strong>{n}</strong>
-                      </button>
-                    )
-                  );
-                })}
+              <div className={s.scroll}>
+                <div className={s.map}>
+                  {floor && <FloorBackground key={floor} floorId={floor} />}
+                  {filtered.map((z) => {
+                    const box = bounds(z);
+                    if (!box) return null;
+                    const n = sum(z);
+                    const title = z.name + ' · ' + unit(n);
+                    return (
+                      <div className={s.area} key={z.zoneId}>
+                        <button
+                          disabled={!n}
+                          title={title}
+                          aria-label={title}
+                          style={{ clipPath: box.shape, background: color(n) }}
+                          onClick={() => select({ zones: [z], hour: hour ? Number(hour) : undefined })}
+                        />
+                        <span aria-hidden="true" style={{ left: box.x + '%', top: box.y + '%', maxWidth: box.width + '%' }}>
+                          {z.name} <strong>{n}</strong>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             ) : (
               <div className={s.scroll}>
                 <div className={s.grid}>
-                  <span>{mode === 'day' ? 'Day' : 'Zone'}</span>
+                  <span>{mode === 'day' ? 'Date' : 'Zone'}</span>
                   {hours.map((h) => (
                     <span key={h}>{label(h)}</span>
                   ))}
@@ -235,6 +300,7 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
                     <div className={s.line} key={row.id}>
                       <strong>{row.name}</strong>
                       {hours.map((h) => {
+                        if (mode === 'day' && row.id > today) return <i key={h} className={s.future} aria-hidden="true" />;
                         const n = counts.get(row.id + '-' + h) ?? 0;
                         const title = row.name + ' · ' + range(h) + ' · ' + unit(n);
                         return (
@@ -245,12 +311,12 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
                             title={title}
                             style={{ background: color(n) }}
                             onClick={() => {
-                              const day = mode === 'day' ? Number(row.id) : undefined;
+                              const day = mode === 'day' ? row.id : undefined;
                               const matches = cells.filter(
                                 (c) =>
                                   c.hour === h &&
                                   total(c, filters.source) > 0 &&
-                                  (day === undefined ? c.zoneId === row.id : c.weekday === day),
+                                  (day === undefined ? c.zoneId === row.id : c.date === day),
                               );
                               select({
                                 hour: h,
@@ -289,99 +355,79 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
   );
 }
 
-function FiltersBar({
-  period,
-  zones,
-  initial,
-  onApply,
-  map,
-}: {
-  map: boolean;
+function FiltersBar({ zones, filters, floor, map, span, dates, today, onPeriod, onChange }: {
   zones: Zone[];
-  period: Period;
-  initial: Filters;
-  onApply: (value: Filters) => void;
+  filters: Filters;
+  floor: string;
+  map: boolean;
+  span: Span;
+  dates: Dates;
+  today: string;
+  onPeriod: (span: Span, anchor?: string, custom?: Dates) => void;
+  onChange: (next: Filters) => void;
 }) {
-  const [draft, set] = useState(initial);
-  const [error, fail] = useState(false);
-  const today = new Intl.DateTimeFormat('en-CA', {
-    timeZone: period.timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(period.generatedAt));
-  const floors = new Map(zones.map((z) => [z.floorId, z.floor]));
+  const floors = new Map(zones.map(z => [z.floorId, z.floor]));
+  const current = dates.to >= today;
+  const title = span === 'Month'
+    ? parseDate(dates.from).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+    : periodLabel(dates);
+  const shortcut = span === 'Day' ? 'Today' : span === 'Week' ? 'This week' : 'This month';
   return (
-    <Card>
-      <form
-        className={s.filters}
-        onSubmit={(e) => {
-          e.preventDefault();
-          const days = (Date.parse(draft.to) - Date.parse(draft.from)) / 86400000;
-          if (days < 0 || days >= 93) {
-            fail(true);
-            return;
-          }
-          fail(false);
-          onApply(draft);
-        }}
-      >
-        <label>
-          From
-          <input
-            type="date"
-            min="2000-01-01"
-            required
-            value={draft.from}
-            onChange={(e) => set({ ...draft, from: e.target.value })}
-          />
-        </label>
-        <label>
-          To
-          <input
-            type="date"
-            required
-            max={today}
-            value={draft.to}
-            onChange={(e) => set({ ...draft, to: e.target.value })}
-          />
-        </label>
-        <label>
-          Floor
-          <select value={draft.floor} onChange={(e) => set({ ...draft, floor: e.target.value, zone: '' })}>
-            {!map && <option value="">All floors</option>}
-            {[...floors].map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Zone
-          <select value={draft.zone} onChange={(e) => set({ ...draft, zone: e.target.value })}>
-            <option value="">All zones</option>
-            {zones
-              .filter((z) => !draft.floor || draft.floor === z.floorId)
-              .map((z) => (
-                <option key={z.zoneId} value={z.zoneId}>
-                  {z.name}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label>
-          Record type
-          <select value={draft.source} onChange={(e) => set({ ...draft, source: e.target.value })}>
-            <option value="BOTH">All records</option>
-            <option value="EVENTS">Events</option>
-            <option value="INCIDENTS">Incidents</option>
-          </select>
-        </label>
-        <Button type="submit">Apply filters</Button>
-        {error && <span role="alert">Choose 1–93 days.</span>}
-      </form>
-    </Card>
+    <div className={s.toolbar}>
+      <div className={s.modes}>
+        {(['Day', 'Week', 'Month', 'Custom'] as const).map(option => (
+          <button key={option} aria-pressed={span === option} onClick={() => {
+            if (option !== span) onPeriod(option, undefined, option === 'Custom' ? { from: dates.from, to: current ? today : dates.to } : undefined);
+          }}>{option}</button>
+        ))}
+      </div>
+      {span === 'Custom' ? (
+        <CustomDates dates={dates} today={today} onValid={value => onPeriod('Custom', undefined, value)} />
+      ) : (
+        <div className={s.navigator}>
+          <button aria-label={'Previous ' + span.toLowerCase()} disabled={dates.from <= '2000-01-01'}
+            onClick={() => onPeriod(span, addDays(dates.from, -1))}>‹</button>
+          <strong>{title}</strong>
+          <button aria-label={'Next ' + span.toLowerCase()} disabled={current}
+            onClick={() => onPeriod(span, addDays(dates.to, 1))}>›</button>
+          <button disabled={current} onClick={() => onPeriod(span)}>{shortcut}</button>
+        </div>
+      )}
+      <div className={s.filters}>
+        <select aria-label="Floor" value={floor} onChange={e => onChange({ ...filters, floor: e.target.value, zone: '' })}>
+          {!map && <option value="">All floors</option>}
+          {[...floors].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
+        <select aria-label="Zone" value={filters.zone} onChange={e => onChange({ ...filters, zone: e.target.value, floor })}>
+          <option value="">All zones</option>
+          {zones.filter(z => !floor || floor === z.floorId).map(z => <option key={z.zoneId} value={z.zoneId}>{z.name}</option>)}
+        </select>
+        <select aria-label="Record type" value={filters.source} onChange={e => onChange({ ...filters, source: e.target.value })}>
+          <option value="BOTH">All records</option>
+          <option value="EVENTS">Events</option>
+          <option value="INCIDENTS">Incidents</option>
+        </select>
+      </div>
+    </div>
+  );
+}
+
+function CustomDates({ dates, today, onValid }: { dates: Dates; today: string; onValid: (dates: Dates) => void }) {
+  const [draft, setDraft] = useState(dates);
+  const valid = (d: Dates) => d.from >= '2000-01-01' && d.to <= today && d.from <= d.to
+    && Date.parse(d.to) - Date.parse(d.from) < 93 * 86400000;
+  function update(next: Dates) {
+    setDraft(next);
+    if (valid(next)) onValid(next);
+  }
+  return (
+    <div className={s.navigator}>
+      <label>From <input type="date" min="2000-01-01" max={today} value={draft.from}
+        onChange={e => update({ ...draft, from: e.target.value })} /></label>
+      <label>To <input type="date" min="2000-01-01" max={today} value={draft.to}
+        onChange={e => update({ ...draft, to: e.target.value })} /></label>
+      {!valid(draft) && <span role="alert">Choose 1–93 days through today.</span>}
+    </div>
   );
 }
 
@@ -401,7 +447,10 @@ function Breakdown({
   const { from, to, timeZone } = period;
   const params = new URLSearchParams({ from, to, source, zoneId });
   const records = new URLSearchParams(params);
-  if (day !== undefined) records.set('weekday', String(day));
+  if (day) {
+    records.set('from', day);
+    records.set('to', day);
+  }
   if (hour !== undefined) records.set('hour', String(hour));
   const { data, failed, reload } = useActivity<Details>('/api/manager/analytics/heatmap/records?' + records);
   const format = new Intl.DateTimeFormat('en-GB', {
@@ -419,8 +468,7 @@ function Breakdown({
       className={s.drawer}
     >
       <strong>
-        {day !== undefined && weekdays[day] + ' · '}
-        {hour === undefined ? 'All hours' : range(hour)}
+        {day ? rowFormat.format(new Date(day)) : periodLabel(period)} · {hour === undefined ? 'All hours' : range(hour)}
       </strong>
       {zones.length > 1 && (
         <select aria-label="Review zone" value={zoneId} onChange={(e) => set(e.target.value)}>
