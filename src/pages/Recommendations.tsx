@@ -347,7 +347,12 @@ function Detail({ workspace, id }: { workspace: RecommendationWorkspace; id: str
   const { value, error, refresh, replace } = useResource(load);
   const stale = useConfigFreshness('recommendation:' + workspace + ':' + id,
     value ? [value.recommendationId, value.status, value.reviewedAt] : undefined,
-    async signal => { const saved = await load(signal); return [saved.recommendationId, saved.status, saved.reviewedAt]; },
+    async signal => {
+      const saved = await load(signal);
+      if (!signal.aborted && value?.status === 'ACCEPTED' && saved.status === value.status
+        && JSON.stringify(saved.impacts) !== JSON.stringify(value.impacts)) replace(saved);
+      return [saved.recommendationId, saved.status, saved.reviewedAt];
+    },
     false, 'recommendations');
   return <Layout workspace={workspace} detail>
     {stale && <p role="status">This recommendation has changed. Refresh before reviewing it. Your current input has been kept.</p>}
@@ -365,6 +370,33 @@ function Detail({ workspace, id }: { workspace: RecommendationWorkspace; id: str
   </Layout>;
 }
 
+function StaffingResults({ item }: { item: Recommendation }) {
+  const labels: Record<string, string> = {
+    PENDING: 'Awaiting coverage', SCHEDULED: 'Scheduled', MONITORING: 'Monitoring',
+    IMPROVED: 'Improved', STABLE: 'Little change', WORSENED: 'Worsened', INSUFFICIENT: 'Insufficient data',
+  };
+  const date = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDateString('en-GB',
+    { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const metric = item.recommendationType === 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE' ? 'Average queue' : 'Average occupancy';
+  return <>{item.impacts?.map(row => {
+    const hour = row.hour == null ? '' : ' · ' + String(row.hour).padStart(2, '0') + ':00–' + String(row.hour + 1).padStart(2, '0') + ':00';
+    return <section key={row.workDate + row.role + hour} className={s.staffEvidence}>
+      <div className={s.toolbar}><h3>Before &amp; after{hour}</h3>
+        <strong className={row.status === 'IMPROVED' ? s.improved : row.status === 'WORSENED' ? s.error : undefined}>{labels[row.status]}</strong>
+      </div>
+      {row.before != null && row.after != null && row.baseline ? <div className={s.tableWrap}>
+        <table className={s.table + ' ' + s.impact}>
+          <thead><tr><th>Period</th><th>Before · {date(row.baseline)}</th><th>After · {date(row.workDate)}</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">{row.role} checked in</th><td>{row.beforeStaff}</td><td>{row.afterStaff}</td></tr>
+            <tr><th scope="row">{metric} (people)</th><td>{row.before}</td><td><strong>{row.after}</strong></td></tr>
+          </tbody>
+        </table>
+      </div> : <p>{date(row.workDate)} · {row.role} × {row.target}{row.reason && ' · ' + row.reason}</p>}
+    </section>;
+  })}</>;
+}
+
 function StaffingEvidence({ item, checkout }: { item: Recommendation; checkout: boolean }) {
   const staff = item.staffing;
   if (!staff) return null;
@@ -378,7 +410,7 @@ function StaffingEvidence({ item, checkout }: { item: Recommendation; checkout: 
       <div><dt>Average scheduled</dt><dd>{scheduled ? staff.meanScheduledStaff : 'No schedule found'}</dd></div>
       <div><dt>Average checked in</dt><dd>{staff.meanCheckedInStaff ?? 'Unknown'}</dd></div>
       {verified < staff.sampleSize && <div><dt>Attendance data</dt><dd>{verified}/{staff.sampleSize} events</dd></div>}
-      {checkout && <div><dt>Configured counters</dt><dd>{staff.enabledCountersNow}</dd></div>}
+      {checkout && <div><dt>Cashier positions at analysis</dt><dd>{staff.enabledCountersNow}</dd></div>}
     </dl>
     {traffic && (traffic.adjacentZone ? <>
       <h4>Average queue length</h4>
@@ -415,6 +447,7 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
         <Card className={s.reviewCard}>
           <div className={s.sectionHeading}><span className={s.sectionIcon}><Icon name="nav-recommendation" size={20} /></span><h3>{value.historicalEvidence ? value.title : 'Suggested next step'}</h3></div>
           <p className={s.actionDescription}>{value.description}</p>
+          <StaffingResults item={value} />
           <StaffingEvidence item={value} checkout={value.recommendationType === 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE'} />
           {value.historicalEvidence && <HistoricalEvidenceCard evidence={value.historicalEvidence} records={value.historicalRecords} />}
         {value.guidance && <div className={s.guidance}>

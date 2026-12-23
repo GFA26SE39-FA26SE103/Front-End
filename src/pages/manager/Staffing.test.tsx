@@ -89,6 +89,19 @@ it('loads the approved total from Schedule and updates it instead of creating a 
   }));
 });
 
+it('defaults to queue support at a single cashier position', async () => {
+  fetchApi.mockResolvedValueOnce([{ zoneId: 'z', specialty: 'Cashier', zoneName: 'A', specialtyId: 'c', capacity: 1, checkout: true },
+    { zoneId: 'z', specialty: 'Floor Staff', zoneName: 'A', specialtyId: 'f', capacity: null, checkout: true }])
+    .mockResolvedValueOnce([{ shiftId: 's', name: 'Evening', startTime: '18:00', endTime: '22:00', status: 'ACTIVE' }])
+    .mockResolvedValueOnce({ requirements: [] });
+  render(<MemoryRouter><PlanStaffing id="r" zone="z" coverage hour={18} /><Path /></MemoryRouter>);
+  fireEvent.click(screen.getByText('Plan staffing'));
+  await screen.findByText(/Evening/);
+  expect(screen.getByLabelText(/Zone · Specialty/)).toHaveDisplayValue(/Floor Staff/);
+  fireEvent.change(screen.getByLabelText(/Zone · Specialty/), { target: { value: '1' } });
+  expect(screen.getByLabelText(/Total staff/)).toHaveAttribute('max', '1');
+});
+
 it('approves only the selected total before opening the corresponding schedule', async () => {
   fetchApi.mockResolvedValueOnce([{ zoneId: 'z', specialty: 'Cashier', zoneName: 'A', specialtyId: 'c', capacity: 2, checkout: true },
     { zoneId: 'z', specialty: 'Floor Staff', zoneName: 'A', specialtyId: 'f', capacity: null, checkout: true }])

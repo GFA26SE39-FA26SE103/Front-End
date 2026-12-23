@@ -50,6 +50,9 @@ export type Recommendation = {
   reviewedAt: string | null;
   historicalEvidence?: HistoricalRecommendationEvidence | null;
   historicalModel?: string | null;
+  impacts?: { workDate: string; role: string; target: number; status: string; baseline?: string | null;
+    hour?: number | null; beforeStaff?: number | null; afterStaff?: number | null; before?: number | null;
+    after?: number | null; reason?: string | null }[] | null;
   staffing?: { enabledCountersNow: number; sampleSize: number; meanScheduledStaff: number; samplesWithoutSchedule: number;
     meanCheckedInStaff?: number | null; verifiedSamples?: number;
     traffic?: { samples: number; meanPeople: number; meanQueue: number | null; adjacentZone: string | null; adjacentQueue: number | null; matchedSamples: number; matchedSourceQueue: number | null } | null;
