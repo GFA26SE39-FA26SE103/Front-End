@@ -380,7 +380,10 @@ export default function StoreLayout() {
         : await createZone(selectedFloorId, request);
       setZones((current) => [...current.filter((zone) => zone.zoneId !== saved.zoneId), saved]);
       setActionMessage(existing ? 'Zone updated.' : 'Zone saved.');
+      setFocusedZoneId(saved.zoneId);
+      setInitialZoneId(saved.zoneId);
       if (!existing) { setFocusedZoneId(saved.zoneId); setNextZone({zoneId: saved.zoneId, floorId: saved.floorId, name: saved.name}); setNextCameraId(''); }
+      return saved;
     } catch (reason) {
       const message = messageOf(reason, 'Could not save the zone.');
       setActionError(message);

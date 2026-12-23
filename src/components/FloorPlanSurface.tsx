@@ -34,7 +34,7 @@ export type FloorPlanSurfaceProps = {
     initialZoneId?: string;
     zones: ZoneRecord[];
     saving: boolean;
-    onSave: (zone: ZoneEditorSave) => Promise<void> | void;
+    onSave: (zone: ZoneEditorSave) => Promise<ZoneRecord | void> | ZoneRecord | void;
     onDelete: (zoneId: string) => Promise<void> | void;
     onCancel: () => void;
   };

@@ -47,6 +47,23 @@ const renderEditor = (zones: typeof rectangleZone[] = []) => {
 };
 
 describe('ZoneEditorOverlay', () => {
+  it('keeps the saved zone selected and reloads its form for another update', async () => {
+    const saved = { ...rectangleZone, name: 'Saved produce', zoneType: 'STORE_AISLE', areaM2: 42 };
+    const onSave = vi.fn().mockResolvedValue(saved);
+    render(<ZoneEditorOverlay zones={[rectangleZone]} initialZoneId={rectangleZone.zoneId}
+      saving={false} onSave={onSave} onDelete={vi.fn()} onCancel={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Save zone' }));
+    await waitFor(() => expect(screen.getByLabelText('Zone name')).toHaveValue('Saved produce'));
+    expect(screen.getByLabelText('Zone type')).toHaveValue('STORE_AISLE');
+    await userEvent.click(screen.getByText('Appearance & area'));
+    expect(screen.getByLabelText('Zone area (m²)')).toHaveValue('42');
+    expect(screen.getByRole('button', { name: 'Delete zone' })).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText('Zone name'));
+    await userEvent.type(screen.getByLabelText('Zone name'), 'Second update');
+    await userEvent.click(screen.getByRole('button', { name: 'Save zone' }));
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ zoneId: rectangleZone.zoneId, name: 'Second update' }));
+  });
+
   beforeEach(() => vi.mocked(listZoneAdjacency).mockReset().mockResolvedValue([]));
   it('keeps adjacency inline, stages changes and includes them in Save zone', async () => {
     const onSave = vi.fn();

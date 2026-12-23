@@ -25,7 +25,7 @@ export type ZoneEditorOverlayProps = {
   initialZoneId?: string;
   zones: ZoneRecord[];
   saving: boolean;
-  onSave: (zone: ZoneEditorSave) => Promise<void> | void;
+  onSave: (zone: ZoneEditorSave) => Promise<ZoneRecord | void> | ZoneRecord | void;
   onDelete: (zoneId: string) => Promise<void> | void;
   onCancel: () => void;
 };
@@ -167,8 +167,8 @@ export function ZoneEditorOverlay({ adjacency, compact = false, toolbarContainer
     return layer ? clientToNormalized(layer.getBoundingClientRect(), clientX, clientY) : { x: 0, y: 0 };
   };
 
-  const selectZone = (zone: ZoneRecord) => {
-    if (selectedZoneId === zone.zoneId) return;
+  const selectZone = (zone: ZoneRecord, reload = false) => {
+    if (!reload && selectedZoneId === zone.zoneId) return;
     setSelectedZoneId(zone.zoneId);
     onSelectZone?.(zone.zoneId);
     setUsageOpen(false);
@@ -340,9 +340,16 @@ export function ZoneEditorOverlay({ adjacency, compact = false, toolbarContainer
       return setError('Enter a zone area with up to 10 digits and 2 decimal places.');
     setError('');
     try {
-      await onSave({ zoneId: selectedZoneId, name: trimmedName, zoneType, colorHex: colorHex.toUpperCase(), mapPolygon: points,
+      const saved = await onSave({ zoneId: selectedZoneId, name: trimmedName, zoneType, colorHex: colorHex.toUpperCase(), mapPolygon: points,
         ...(areaEdited ? { areaM2: area } : {}), ...(adjacencyEnabled ? { adjacentZoneIds: adjacent.ids } : {}) });
-      resetDraft();
+      if (saved) {
+        initialSelection.current = saved.zoneId;
+        selectZone(saved, true);
+      } else if (selectedZoneId) {
+        setName(trimmedName);
+        setHistory([]);
+        setAreaEdited(false);
+      } else resetDraft();
     } catch (reason) {
       setError(reason instanceof Error && reason.message ? reason.message : 'Could not save the zone.');
     }
