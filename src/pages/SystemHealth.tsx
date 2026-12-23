@@ -40,7 +40,7 @@ export default function SystemHealth() {
   const [refreshing, setRefreshing] = useState(true);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<{ title: string; detail: string } | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
   const actionController = useRef<AbortController | null>(null);
 
@@ -68,13 +68,17 @@ export default function SystemHealth() {
   async function check(camera: SetupCamera) {
     if (pausedReason(camera) || checking !== null) return;
     const controller = new AbortController(); actionController.current = controller;
-    setChecking(camera.cameraId); setActionError(''); setNotice('');
+    setChecking(camera.cameraId); setActionError(''); setNotice(null);
     try {
       const result=await checkCameraHealth(camera.cameraId, controller.signal);
       if (controller.signal.aborted) return;
       const healthy=result.connectionStatus==='ONLINE'&&result.monitoringReadiness==='READY'&&result.activeHealthIssues.length===0;
       setNoticeTone(healthy?'success':'warning');
-      setNotice(`${camera.code}: ${healthy?'Ready':'Needs attention'} · Connection: ${displayStatus(result.connectionStatus)} · Monitoring: ${result.monitoringReadiness==='READY'?'Ready':result.monitoringReadiness==='UNKNOWN'?'Not checked':'Not ready'}${result.activeHealthIssues.length?' · '+result.activeHealthIssues.map(healthIssueLabel).join(', '):''}`);
+      setNotice({ title: `${cameraName(camera)} — ${healthy ? 'Healthy' : 'Needs attention'}`,
+        detail: result.activeHealthIssues.map(healthIssueLabel).join(', ') || (healthy ? '' :
+          result.connectionStatus === 'OFFLINE' ? 'Camera stream unavailable' :
+          result.connectionStatus !== 'ONLINE' ? 'Camera connection has not been confirmed' :
+          result.monitoringReadiness === 'UNKNOWN' ? 'Awaiting image check' : 'Monitoring is not ready') });
       setRefreshKey(key => key + 1);
     } catch (e) {
       if (!controller.signal.aborted) setActionError(e instanceof Error ? e.message : 'Health check failed.');
@@ -102,10 +106,13 @@ export default function SystemHealth() {
           <Stat label="Active camera alerts" value={String(data.totals.unresolvedHealthEventCount)} />
         </div>
 
-        <section className={s.panel}>
+        <section className={`${s.panel} ${s.cameraHealthPanel}`}>
           <div className={s.head}><div><h2>Camera health</h2></div><Link className={s.linkButton} to="/admin/cameras">Manage cameras</Link></div>
           {actionError && <p className={s.alert} role="alert">{actionError}</p>}
-          {notice && <p role="status"><Chip tone={noticeTone}>{notice}</Chip></p>}
+          {notice && <div role="status" className={s.checkResult} data-tone={noticeTone}>
+            <strong>{notice.title}</strong>
+            {notice.detail && <p>{notice.detail}</p>}
+          </div>}
           <div className={s.filters}><label>Search cameras<input type="search" value={query} onChange={e=>setQuery(e.target.value)} /></label><label>Floor<select value={floor} onChange={e=>setFloor(e.target.value)}><option value="">All floors</option>{Array.from(new Map(cameras.map(camera=>[camera.floorId,camera.floorName])).entries()).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label><label>Camera status<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="ALL">All cameras</option><option value="ATTENTION">Needs attention</option><option value="READY">Ready</option><option value="PAUSED">Checks paused</option></select></label></div>
           {!cameras.length ? <p className={s.empty}>No cameras registered yet. <Link to="/admin/cameras">Add and configure a camera</Link>.</p> :
             <div className={s.tableWrap}><table aria-label="Camera health"><thead><tr><th>Camera</th><th>Connection</th><th>Monitoring</th><th>Last frame received</th><th>Issue</th><th>Action</th></tr></thead><tbody>

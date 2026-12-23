@@ -162,14 +162,15 @@ export function ZoneEditorOverlay({ toolbarContainer, onSelectZone, initialZoneI
     setError('');
   };
 
-  const initialSelection = useRef(initialZoneId);
+  const initialSelection = useRef<string | undefined>(undefined);
   useEffect(() => {
-    const zone = zones.find(item => item.zoneId === initialSelection.current);
+    if (!initialZoneId || initialSelection.current === initialZoneId) return;
+    const zone = zones.find(item => item.zoneId === initialZoneId);
     if (zone) {
-      initialSelection.current = undefined;
+      initialSelection.current = initialZoneId;
       selectZone(zone);
     }
-  }, [zones]);
+  }, [initialZoneId, zones]);
 
   const remember = (snapshot: MapPoint[]) => {
     setHistory((current) => [...current, clonePoints(snapshot)].slice(-HISTORY_LIMIT));

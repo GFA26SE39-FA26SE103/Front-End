@@ -45,6 +45,24 @@ const renderEditor = (zones: typeof rectangleZone[] = []) => {
 };
 
 describe('ZoneEditorOverlay', () => {
+  it('follows sidebar selection changes without retaining the first zone', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const onSelectZone = vi.fn();
+    const props = { zones: [rectangleZone, polygonZone], saving: false, onSave,
+      onSelectZone, onDelete: vi.fn(), onCancel: vi.fn() };
+    const { rerender } = render(<ZoneEditorOverlay {...props} initialZoneId={rectangleZone.zoneId} />);
+    expect(screen.getByLabelText('Zone name')).toHaveValue('Produce');
+    rerender(<ZoneEditorOverlay {...props} initialZoneId={polygonZone.zoneId} />);
+    expect(screen.getByLabelText('Zone name')).toHaveValue('Bakery');
+    await userEvent.click(screen.getByRole('button', { name: 'Save zone' }));
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ zoneId: polygonZone.zoneId }));
+    rerender(<ZoneEditorOverlay {...props} initialZoneId={rectangleZone.zoneId} />);
+    expect(screen.getByLabelText('Zone name')).toHaveValue('Produce');
+    expect(onSelectZone.mock.calls.map(call => call[0])).toEqual([
+      rectangleZone.zoneId, polygonZone.zoneId, rectangleZone.zoneId,
+    ]);
+  });
+
   it('draws a rectangle by dragging, names and colors it, then saves four normalized points', async () => {
     const user = userEvent.setup();
     const { layer, onSave } = renderEditor();

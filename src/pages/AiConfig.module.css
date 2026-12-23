@@ -102,3 +102,10 @@ dialog.policyDialog { width: 620px; }
 .responseSummary { font-size: 12px; line-height: 1.6; margin-top: 10px; font-weight: 400; }
 
 .ruleTable > .responseSummary { display: block; margin: 0; padding: 10px 14px; background: var(--color-surface-2); }
+
+/* Keep overview filters aligned without changing editor action rows. */
+.overviewFilters { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(200px, 2fr) minmax(150px, 1fr); gap: 16px; align-items: end; margin-top: 20px; }
+.overviewFilters > label { display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: 13px; color: var(--color-text-muted); }
+.overviewFilters input, .overviewFilters select { box-sizing: border-box; width: 100%; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text); font: inherit; }
+.overviewFilters input:focus-visible, .overviewFilters select:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+@media (max-width: 640px) { .overviewFilters { grid-template-columns: minmax(0, 1fr); } }

@@ -107,6 +107,9 @@ describe('System health', () => {
     const result=await screen.findByRole('status');
     expect(result).toHaveTextContent('Needs attention');
     expect(result).toHaveTextContent('Camera view blurred');
+    expect(result).toHaveTextContent('Checkout camera');
+    expect(result).not.toHaveTextContent('Connection:');
+    expect(result).not.toHaveTextContent('Monitoring:');
   });
 
   it('refreshes camera health on a server hint without waiting for the polling interval', async () => {
