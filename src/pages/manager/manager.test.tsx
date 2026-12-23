@@ -182,6 +182,21 @@ describe('Manager console', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Published 1 assignment. Notified 1 staff.');
   });
 
+  it('shows the shift target and specialty shortfall in the roster', async () => {
+    storeRoutes();
+    routes['GET /api/schedule'] = () => json({ ...scheduleWith(), requirements: [
+      { id: 'target', workDate: day, shiftId: morning.shiftId, zoneId: 'z-b', specialty: 'Cashier', requiredStaff: 2, planned: 1, published: 0 },
+    ] });
+    routes['GET /api/shifts'] = () => json([evening, morning]);
+    routes['GET /api/swap-requests'] = () => json([]);
+    show('/manager/schedule', <Schedule />);
+    await userEvent.click(await screen.findByRole('button', { name: /View roster for Morning.*1 staff/ }));
+    const roster = within(screen.getByRole('dialog'));
+    await userEvent.click(roster.getByRole('checkbox', { name: 'Needs staff only' }));
+    expect(roster.getByText('1 of 2 staff · Target unmet')).toBeVisible();
+    expect(roster.getByText('Cashier · 1/2 planned')).toBeVisible();
+  });
+
   it('highlights missing zones and opens their filtered roster instead of a publish dialog', async () => {
     storeRoutes();
     const schedule = scheduleWith();

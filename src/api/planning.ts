@@ -20,7 +20,7 @@ export type ZoneCoverage = {
   workDate: string; shiftId: string; shiftName: string; zoneId: string; zoneName: string;
   minStaff: number; planned: number; published: number; belowMinimum: boolean;
 };
-export type Requirement = { id: string; recommendationId: string; workDate: string; shiftId: string;
+export type Requirement = { id: string; zoneId: string; specialtyId: string; capacity: number | null; recommendationId: string; workDate: string; shiftId: string;
   zoneName: string; specialty: string; requiredStaff: number; planned: number; published: number };
 export type ScheduleView = { requirements?: Requirement[]; from: string; to: string; assignments: ScheduledShift[]; coverage: ZoneCoverage[]; draftCount: number; gapCount: number };
 export type StaffOption = {

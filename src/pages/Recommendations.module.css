@@ -116,6 +116,8 @@
 .page .table a { white-space: normal; overflow-wrap: anywhere; }
 .badges, .quickReasons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .badges { margin-left: auto; }
+.snapshot { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 10px 14px; border-radius: 8px; background: var(--color-surface-2); font-size: 13px; color: var(--color-text-muted); }
+.snapshot strong, .staffEvidence p strong { color: var(--color-text); }
 .staffEvidence { display: grid; gap: 10px; }
 .staffEvidence h4 { font-size: 14px; margin: 4px 0 0; }
 .staffEvidence dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; margin: 0; }

@@ -58,7 +58,7 @@ describe('D14 recommendation screens', () => {
         assessment: { trigger: 'PROLONGED', priority: 'HIGH', longestMinutes: 40, repeatHour: null, canPlanStaffing: false } } }));
     view(`/manager/recommendations/${id}`);
     expect(await screen.findByText('High priority')).toBeVisible();
-    expect(screen.getByText('1 event · 40 min max')).toBeVisible();
+    expect(screen.getByText('1 event · Longest 40 min')).toBeVisible();
     expect(screen.queryByText('Open Schedule')).not.toBeInTheDocument();
   });
 
@@ -145,6 +145,7 @@ describe('D14 recommendation screens', () => {
       view('/manager/recommendations');
       await userEvent.selectOptions(screen.getByLabelText('Period'), '30');
       await userEvent.click(screen.getByText('Analyze activity'));
+      expect(await screen.findByText('2 counters configured at analysis')).toBeVisible();
       await userEvent.click(await screen.findByText('Review recommendation'));
       expect(await screen.findByText('8 waiting')).toBeVisible();
       expect(screen.getByText('1 waiting')).toBeVisible();
