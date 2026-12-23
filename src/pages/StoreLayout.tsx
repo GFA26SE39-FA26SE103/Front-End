@@ -26,7 +26,7 @@ import { FloorEditor } from '../components/FloorEditor';
 import { ZoneAdjacencyEditor } from '../components/ZoneAdjacencyEditor';
 import type { ZoneEditorSave } from '../components/ZoneEditorOverlay';
 import { Icon } from '../components/Icon';
-import { Button, Card, CardHeader, Chip, Segmented } from '../components/ui';
+import { Button, CardHeader, Chip, Segmented } from '../components/ui';
 import s from './StoreLayout.module.css';
 
 const MAX_MAP_BYTES = 20 * 1024 * 1024;
@@ -77,6 +77,7 @@ export default function StoreLayout() {
   const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [zoneToolbarHost, setZoneToolbarHost] = useState<HTMLDivElement | null>(null);
+  const [listOpen, setListOpen] = useState(true);
   const [listTab, setListTab] = useState<'zones' | 'cameras'>(requestedCameraId ? 'cameras' : 'zones');
   const [focusedZoneId, setFocusedZoneId] = useState<string | undefined>(requestedZoneId ?? undefined);
   const focusedZone = zones.find(zone => zone.zoneId === focusedZoneId);
@@ -408,6 +409,7 @@ export default function StoreLayout() {
     <AdminLayout title="Store layout" actions={params.get('from') === 'monitoring' && requestedZoneId ? <a href={`/admin/ai-config?zoneId=${encodeURIComponent(requestedZoneId)}`}>Back to monitoring rules</a> : undefined}>
       <div className={s.page}>
       <div className={s.floorToolbar}>
+        <Button variant="secondary" aria-expanded={listOpen} aria-controls="store-layout-list" onClick={() => setListOpen(open => !open)}>{listOpen ? 'Hide list' : 'Show list'}</Button>
         <div className={s.floorActions}>
           <Button disabled={loading || !stores[0] || floorChangesBlocked} onClick={() => setFloorEditor('new')}>Create floor</Button>
           <Button variant="secondary" disabled={loading || !selectedFloor || floorChangesBlocked} onClick={() => selectedFloor && setFloorEditor(selectedFloor)}>Edit floor</Button>
@@ -420,7 +422,7 @@ export default function StoreLayout() {
         </select></label>
       </div>
       <div className={s.layoutBody}>
-      <Card className={s.structure}>
+      <section id="store-layout-list" aria-label="Floor objects" hidden={!listOpen} className={s.structure}>
         <Segmented value={listTab} onChange={setListTab} options={[{value:'zones',label:'Zones'},{value:'cameras',label:'Cameras'}]} />
         {listTab === 'zones' && <div className={s.cameraList} role="region" aria-label="Zones on this floor">
           {zones.map(zone => <button key={zone.zoneId} className={`${s.cameraRow} ${focusedZoneId === zone.zoneId ? s.activeRow : ''}`} disabled={coverageEditing || zoneSaving} onClick={() => { setFocusedZoneId(zone.zoneId); setSelectedCameraId(null); setInitialZoneId(zone.zoneId); setZoneEditing(true); }}>{zone.name}</button>)}
@@ -468,7 +470,7 @@ export default function StoreLayout() {
           </Button>
           <p className={s.meta}>PNG, JPG, PDF · Max 20 MB</p>
         </details>
-      </Card>
+      </section>
 
       {floorEditor && stores[0] && <FloorEditor
         storeId={stores[0].supermarketId}
@@ -507,7 +509,7 @@ export default function StoreLayout() {
       />}
 
       <div className={s.workspace}>
-        <Card className={s.canvas}>
+        <section className={s.canvas}>
           {coverageEditing && selectedCamera ? (
             <CameraCoverageEditor camera={selectedCamera} zones={zones} initialZoneId={initialZoneId} onClose={() => setCoverageEditing(false)}
               onDirtyChange={setCoverageDirty} onBusyChange={setCoverageBusy} />
@@ -538,7 +540,7 @@ export default function StoreLayout() {
             )}
           </div>
           {mapState.status === 'ready' ? (
-            <FloorPlanSurface
+            <FloorPlanSurface compactZones
               mapUrl={mapState.url}
               mapContentType={mapState.contentType}
               cameras={mapCameras}
@@ -555,7 +557,7 @@ export default function StoreLayout() {
                 setActionError('');
                 setActionMessage('');
               }}
-              zoneEditor={zoneEditing ? { toolbarContainer: zoneToolbarHost, onSelectZone: setFocusedZoneId, zones, initialZoneId, saving: zoneSaving, onSave: saveZone, onDelete: removeZone, onCancel: () => setZoneEditing(false) } : undefined}
+              zoneEditor={zoneEditing ? { toolbarContainer: zoneToolbarHost, onSelectZone: setFocusedZoneId, zones, initialZoneId, saving: zoneSaving, onSave: saveZone, onDelete: removeZone, onCancel: () => { setZoneEditing(false); setFocusedZoneId(undefined); setInitialZoneId(undefined); } } : undefined}
             />
           ) : mapState.status === 'loading' || (mapState.status === 'idle' && Boolean(selectedFloor?.mapAssetUrl)) ? (
             <div className={s.emptyPlan}><Icon name="scan" size={20} /><p>Loading floor plan…</p></div>
@@ -569,7 +571,7 @@ export default function StoreLayout() {
             </div>
           )}
           </>}
-        </Card>
+        </section>
         {(loadError || cameraSelectionError || actionError || actionMessage) && (
           <div className={s.feedback}>
             {loadError && <p className={s.error} role="alert">{loadError}</p>}
@@ -580,8 +582,10 @@ export default function StoreLayout() {
         )}
       </div>
 
-      {(focusedZone || zoneEditing) && !coverageEditing && <Card className={s.props}>
-        <CardHeader title={focusedZone?.name ?? 'New zone'} />
+      {(focusedZone || zoneEditing) && !coverageEditing && <aside className={s.props} aria-label="Zone details">
+        <div className={s.panelHeader}><CardHeader title={focusedZone?.name ?? 'New zone'} />
+          <Button variant="secondary" disabled={zoneSaving} onClick={() => { setZoneEditing(false); setFocusedZoneId(undefined); setInitialZoneId(undefined); }}>Close panel</Button>
+        </div>
         <div ref={setZoneToolbarHost} />
       {nextZone?.floorId === selectedFloorId && nextZone && <div className={s.nextStep}>
         <strong>{nextZone.name}</strong>
@@ -595,9 +599,11 @@ export default function StoreLayout() {
       </div>}
 
         {focusedZone && <Button variant="secondary" disabled={zoneSaving} onClick={() => setAdjacencyOpen(true)}>Adjacent zones</Button>}
-      </Card>}
-      {selectedCamera && !zoneEditing && !coverageEditing && <Card className={s.props}>
-        <CardHeader title="Camera placement" />
+      </aside>}
+      {selectedCamera && !zoneEditing && !coverageEditing && <aside className={s.props} aria-label="Camera details">
+        <div className={s.panelHeader}><CardHeader title="Camera placement" />
+          <Button variant="secondary" disabled={saving || removing} onClick={() => setSelectedCameraId(null)}>Close panel</Button>
+        </div>
         <div className={s.cameraTitle}>
           <Icon name="camera-row" size={17} />
           <div><strong>{cameraName(selectedCamera)}</strong>{cameraCode(selectedCamera) && <small>{cameraCode(selectedCamera)}</small>}</div>
@@ -639,7 +645,7 @@ export default function StoreLayout() {
             Remove from map
           </Button>
         )}
-      </Card>}
+      </aside>}
       {confirmDialog}
       {selectedCamera && removeConfirmOpen && <Dialog title="Remove camera from map?" busy={removing} onClose={() => setRemoveConfirmOpen(false)}>
         <p className={s.placementHelp}><strong>{selectedCamera.code}</strong> will return to the “Not on map” list. Its camera record, connection settings and coverage configuration will be kept.</p>

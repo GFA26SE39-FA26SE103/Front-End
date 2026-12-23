@@ -25,6 +25,7 @@ export type FloorPlanSurfaceProps = {
   onChangePlacement: (cameraId: string, placement: PlacementChange) => void;
   /** Zones shown read-only under the cameras whenever the zone editor is closed. */
   zones?: ZoneRecord[];
+  compactZones?: boolean;
   onSelectZone?: (zoneId: string) => void;
   zoneEditor?: {
     toolbarContainer?: HTMLElement | null;
@@ -54,6 +55,7 @@ export function FloorPlanSurface({
   onSelectCamera,
   onChangePlacement,
   zones = [],
+  compactZones = false,
   onSelectZone,
   zoneEditor,
 }: FloorPlanSurfaceProps) {
@@ -114,7 +116,7 @@ export function FloorPlanSurface({
         {mapContentType === 'application/pdf'
           ? <PdfPage url={mapUrl} />
           : <img className={s.map} src={mapUrl} alt="Uploaded floor plan" draggable={false} />}
-        {!zoneEditor && zones.length > 0 && <ZoneLayer zones={zones} onSelectZone={onSelectZone} />}
+        {!zoneEditor && zones.length > 0 && <ZoneLayer compact={compactZones} zones={zones} onSelectZone={onSelectZone} />}
         <div className={s.overlay}>
           {cameras.map((camera) => {
             const position = cameraPosition(camera);
@@ -185,7 +187,7 @@ export function FloorPlanSurface({
             );
           })}
         </div>
-        {zoneEditor && <ZoneEditorOverlay {...zoneEditor} />}
+        {zoneEditor && <ZoneEditorOverlay compact={compactZones} {...zoneEditor} />}
       </div>
     </div>
   );

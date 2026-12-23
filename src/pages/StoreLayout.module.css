@@ -241,3 +241,27 @@
 
 .floorToolbar label { order: -1; }
 .props [aria-label="Move zone toolbar"] { display: none; }
+
+/* One Admin workspace: objects, canvas, and contextual inspector. */
+.layoutBody { align-items: flex-start; gap: 16px; }
+.structure { display: flex; flex-direction: column; width: 200px; flex: 0 0 200px; padding: 0 16px 0 0; border-right: 1px solid var(--color-border); max-height: calc(100dvh - 200px); }
+.structure[hidden] { display: none; }
+.workspace { flex: 1 1 0; min-width: 0; }
+.canvas { display: flex; flex-direction: column; gap: 16px; min-height: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.canvasHeader { min-height: 40px; flex-wrap: wrap; justify-content: space-between; }
+.props { box-sizing: border-box; display: flex; flex-direction: column; width: 290px; flex: 0 0 290px; gap: 16px; padding: 0 0 0 16px; border-left: 1px solid var(--color-border); max-height: calc(100dvh - 200px); }
+.panelHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.panelHeader > :first-child { min-width: 0; }
+.panelHeader h2 { overflow-wrap: anywhere; }
+.panelHeader button { flex: none; }
+.props [role="toolbar"] { max-height: none; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none; }
+.props .cameraTitle, .props .nextStep { padding: 0; border: 0; background: transparent; box-shadow: none; }
+@media (max-width: 1100px) {
+  .layoutBody { flex-wrap: wrap; }
+  .props { width: 100%; flex-basis: 100%; max-height: none; padding: 16px 0 0; border-left: 0; border-top: 1px solid var(--color-border); }
+}
+@media (max-width: 700px) {
+  .structure { width: 100%; flex-basis: 100%; max-height: 240px; padding: 0 0 12px; border-right: 0; border-bottom: 1px solid var(--color-border); }
+  .workspace { flex-basis: 100%; }
+  .floorToolbar { gap: 10px; }
+}

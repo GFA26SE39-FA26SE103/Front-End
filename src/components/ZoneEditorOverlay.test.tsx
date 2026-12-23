@@ -45,6 +45,23 @@ const renderEditor = (zones: typeof rectangleZone[] = []) => {
 };
 
 describe('ZoneEditorOverlay', () => {
+  it('shows only hovered or selected names in compact Admin mode', () => {
+    render(<ZoneEditorOverlay compact zones={[rectangleZone, polygonZone]} saving={false}
+      onSave={vi.fn()} onDelete={vi.fn()} onCancel={vi.fn()} />);
+    const produce = screen.getByTestId('zone-label-zone-rectangle');
+    const bakery = screen.getByTestId('zone-label-zone-polygon');
+    expect(produce).not.toBeVisible(); expect(bakery).not.toBeVisible();
+    const polygon = screen.getByRole('button', { name: 'Edit zone Produce' });
+    fireEvent.pointerEnter(polygon); expect(produce).toBeVisible();
+    fireEvent.pointerLeave(polygon); expect(produce).not.toBeVisible();
+    fireEvent.click(polygon); expect(produce).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Edit zone Bakery' }));
+    expect(bakery).toBeVisible(); expect(produce).not.toBeVisible();
+    fireEvent.pointerLeave(screen.getByRole('button', { name: 'Edit zone Bakery' }));
+    expect(produce).toBeVisible(); expect(bakery).not.toBeVisible();
+  });
+
   it('follows sidebar selection changes without retaining the first zone', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     const onSelectZone = vi.fn();

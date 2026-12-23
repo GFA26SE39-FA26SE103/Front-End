@@ -16,6 +16,7 @@ export type ZoneEditorSave = {
 };
 
 export type ZoneEditorOverlayProps = {
+  compact?: boolean;
   toolbarContainer?: HTMLElement | null;
   onSelectZone?: (zoneId: string | undefined) => void;
   initialZoneId?: string;
@@ -98,7 +99,7 @@ const textColorFor = (color: string) => {
   return red * 0.299 + green * 0.587 + blue * 0.114 > 160 ? '#111827' : '#FFFFFF';
 };
 
-export function ZoneEditorOverlay({ toolbarContainer, onSelectZone, initialZoneId, zones, saving, onSave, onDelete, onCancel }: ZoneEditorOverlayProps) {
+export function ZoneEditorOverlay({ compact = false, toolbarContainer, onSelectZone, initialZoneId, zones, saving, onSave, onDelete, onCancel }: ZoneEditorOverlayProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const drawingLayerRef = useRef<SVGSVGElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
@@ -106,6 +107,7 @@ export function ZoneEditorOverlay({ toolbarContainer, onSelectZone, initialZoneI
   const moveDrag = useRef<{ pointerId: number; start: MapPoint; original: MapPoint[]; moved: boolean } | null>(null);
   const resizeDrag = useRef<{ pointerId: number; index: number; original: MapPoint[]; rectangle: boolean } | null>(null);
   const toolbarDrag = useRef<{ pointerId: number; clientX: number; clientY: number; x: number; y: number } | null>(null);
+  const [hoveredZoneId, setHoveredZoneId] = useState<string>();
   const [points, setPoints] = useState<MapPoint[]>([]);
   const [history, setHistory] = useState<MapPoint[][]>([]);
   const [complete, setComplete] = useState(false);
@@ -407,17 +409,20 @@ export function ZoneEditorOverlay({ toolbarContainer, onSelectZone, initialZoneI
           <button type="button" className={s.delete} disabled={saving} onClick={() => void remove()}>{saving ? 'Deleting…' : 'Delete permanently'}</button>
         </div>
       </div>}
-      {!confirmDelete && <div className={s.editorActions}>
-        <button type="button" disabled={!canUndo || saving} onClick={undo}>Undo</button>
-        {selectedZoneId && <button type="button" className={s.delete} disabled={saving} onClick={() => setConfirmDelete(true)}>Delete zone</button>}
+      {!confirmDelete && <>
+        <div className={s.secondaryActions}>
+          {canUndo && <button type="button" disabled={saving} onClick={undo}>Undo</button>}
+          {selectedZoneId && <button type="button" className={s.delete} disabled={saving} onClick={() => setConfirmDelete(true)}>Delete zone</button>}
+        </div>
+        <div className={s.editorActions}>
         <button type="button" disabled={saving} onClick={onCancel}>Cancel</button>
         <button type="button" className={s.save} disabled={saving || !complete} onClick={() => void save()}>{saving ? 'Saving…' : 'Save zone'}</button>
-      </div>}
+      </div></>}
     </div>
   );
 
   return (
-    <div ref={rootRef} className={s.root} data-testid="zone-editor-overlay">
+    <div ref={rootRef} className={`${s.root} ${compact ? s.quietZones : ''}`} onPointerLeave={() => setHoveredZoneId(undefined)} data-testid="zone-editor-overlay">
       <svg
         ref={drawingLayerRef}
         className={s.drawingLayer}
@@ -470,6 +475,10 @@ export function ZoneEditorOverlay({ toolbarContainer, onSelectZone, initialZoneI
               fill={selectedZoneId === zone.zoneId ? colorHex : zone.colorHex ?? DEFAULT_COLOR}
               stroke={selectedZoneId === zone.zoneId ? colorHex : zone.colorHex ?? DEFAULT_COLOR}
               className={`${s.zone} ${s.movable} ${selectedZoneId === zone.zoneId ? s.selected : ''}`}
+              onPointerEnter={() => setHoveredZoneId(zone.zoneId)}
+              onPointerLeave={() => setHoveredZoneId(undefined)}
+              onFocus={() => setHoveredZoneId(zone.zoneId)}
+              onBlur={() => setHoveredZoneId(undefined)}
               role="button"
               tabIndex={0}
               aria-label={`Edit zone ${zone.name}`}
@@ -508,9 +517,10 @@ export function ZoneEditorOverlay({ toolbarContainer, onSelectZone, initialZoneI
         return (
           <span
             key={`label-${zone.zoneId}`}
+            hidden={compact && (hoveredZoneId ?? selectedZoneId) !== zone.zoneId}
             data-testid={`zone-label-${zone.zoneId}`}
             className={s.zoneLabel}
-            style={{ left: percentage(center.x), top: percentage(center.y), backgroundColor: displayColor, color: textColorFor(displayColor) }}
+            style={{ left: percentage(center.x), top: percentage(center.y), ...(compact ? {} : { backgroundColor: displayColor, color: textColorFor(displayColor) }) }}
           >
             {selectedZoneId === zone.zoneId ? name : zone.name}
           </span>
@@ -546,13 +556,16 @@ export function ZoneEditorOverlay({ toolbarContainer, onSelectZone, initialZoneI
 }
 
 /** Read-only zone polygons and labels, kept on the plan while the zone editor is closed. */
-export function ZoneLayer({ zones, onSelectZone }: { zones: ZoneRecord[]; onSelectZone?: (zoneId: string) => void }) {
+export function ZoneLayer({ zones, onSelectZone, compact = false }: { zones: ZoneRecord[]; onSelectZone?: (zoneId: string) => void; compact?: boolean }) {
+  const [hoveredZoneId, setHoveredZoneId] = useState<string>();
   return (
-    <div className={s.zoneLayer} data-testid="zone-layer" aria-hidden={onSelectZone ? undefined : true}>
+    <div className={`${s.zoneLayer} ${compact ? s.quietZones : ''}`} onPointerLeave={() => setHoveredZoneId(undefined)} data-testid="zone-layer" aria-hidden={onSelectZone ? undefined : true}>
       <svg viewBox="0 0 1000 1000" preserveAspectRatio="none">
         {zones.map((zone) => {
           const color = zone.colorHex ?? DEFAULT_COLOR;
           return <polygon key={zone.zoneId} points={pointsAttribute(zone.mapPolygon)} fill={color} stroke={color} className={s.zone} style={onSelectZone ? { pointerEvents: 'auto', cursor: 'pointer' } : undefined}
+            onPointerEnter={() => setHoveredZoneId(zone.zoneId)} onPointerLeave={() => setHoveredZoneId(undefined)}
+            onFocus={() => setHoveredZoneId(zone.zoneId)} onBlur={() => setHoveredZoneId(undefined)}
             role={onSelectZone ? 'button' : undefined} tabIndex={onSelectZone ? 0 : undefined}
             aria-label={onSelectZone ? `Edit zone ${zone.name}` : undefined}
             onClick={onSelectZone ? () => onSelectZone(zone.zoneId) : undefined}
@@ -565,8 +578,9 @@ export function ZoneLayer({ zones, onSelectZone }: { zones: ZoneRecord[]; onSele
         return (
           <span
             key={`label-${zone.zoneId}`}
+            hidden={compact && hoveredZoneId !== zone.zoneId}
             className={s.zoneLabel}
-            style={{ left: percentage(center.x), top: percentage(center.y), backgroundColor: color, color: textColorFor(color), pointerEvents: onSelectZone ? 'auto' : undefined, cursor: onSelectZone ? 'pointer' : undefined }}
+            style={{ left: percentage(center.x), top: percentage(center.y), ...(compact ? {} : { backgroundColor: color, color: textColorFor(color) }), pointerEvents: compact ? 'none' : onSelectZone ? 'auto' : undefined, cursor: onSelectZone ? 'pointer' : undefined }}
             role={onSelectZone ? 'button' : undefined} tabIndex={onSelectZone ? 0 : undefined}
             onClick={onSelectZone ? () => onSelectZone(zone.zoneId) : undefined}
             onKeyDown={onSelectZone ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelectZone(zone.zoneId); } } : undefined}

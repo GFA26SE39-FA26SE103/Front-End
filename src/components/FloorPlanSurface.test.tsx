@@ -96,7 +96,8 @@ describe('FloorPlanSurface', () => {
 
     expect(screen.getByRole('button', { name: /place cam-01/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /rotate cam-01/i })).toBeDisabled();
-    expect(screen.getByRole('toolbar', { name: 'Zone drawing tools' })).toBeInTheDocument();
+    expect(screen.getByTestId('zone-editor-overlay')).toBeInTheDocument();
+    expect(screen.queryByRole('toolbar', { name: 'Zone drawing tools' })).not.toBeInTheDocument();
   });
   it('keeps zones visible on the plan while the zone editor is closed', () => {
     const zone = {

@@ -102,6 +102,25 @@ describe('StoreLayout', () => {
     URL.revokeObjectURL = vi.fn();
   });
 
+  it('collapses the object list without hiding the map and closes the contextual panel', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const map = await screen.findByRole('img', { name: /uploaded floor plan/i });
+    expect(screen.queryByRole('complementary', { name: 'Camera details' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hide list' }));
+    expect(screen.getByRole('button', { name: 'Show list' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('region', { name: 'Floor objects' })).not.toBeInTheDocument();
+    expect(map).toBeVisible();
+    await user.click(screen.getByRole('button', { name: /place cam-01/i }));
+    const panel = screen.getByRole('complementary', { name: 'Camera details' });
+    await user.click(within(panel).getByRole('button', { name: 'Close panel' }));
+    expect(screen.queryByRole('complementary', { name: 'Camera details' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show list' }));
+    expect(screen.getByRole('region', { name: 'Floor objects' })).toBeVisible();
+    expect(map).toBeVisible();
+    expect(updateCamera).not.toHaveBeenCalled();
+  });
+
   it('loads real floor, zone, camera, and authenticated map data', async () => {
     renderPage();
 
