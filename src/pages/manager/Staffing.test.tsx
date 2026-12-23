@@ -14,6 +14,25 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
 });
 
+it('shows a roster shortcut until publication meets the specialty target', () => {
+  const onRoster = vi.fn();
+  const props = { shifts: [], refresh: vi.fn(), onRoster };
+  const row = { id: 't', recommendationId: 'r', zoneId: 'z', zoneName: 'Checkout', specialtyId: 'c', specialty: 'Cashier',
+    workDate: '2026-12-28', shiftId: 's', requiredStaff: 2, planned: 2, published: 0, capacity: 2 };
+  const { rerender } = render(<StaffingTargets {...props} rows={[{ ...row, progress: 'UNDERSTAFFED' }]} />);
+  expect(screen.getByText('Understaffed')).toBeVisible();
+  fireEvent.click(screen.getByText('View roster'));
+  expect(onRoster).toHaveBeenCalledOnce();
+  rerender(<StaffingTargets {...props} rows={[{ ...row, published: 1 }]} />);
+  expect(screen.getByText('Understaffed')).toBeVisible();
+  fireEvent.click(screen.getByText('Cancel target'));
+  rerender(<StaffingTargets {...props} rows={[{ ...row, published: 2 }]} />);
+  expect(screen.getByText('Fulfilled')).toBeVisible();
+  expect(screen.queryByText('Edit target')).not.toBeInTheDocument();
+  expect(screen.queryByText('Cancel target')).not.toBeInTheDocument();
+  expect(screen.queryByText('Confirm cancellation')).not.toBeInTheDocument();
+});
+
 it('edits a target in place and confirms cancellation in a dialog', async () => {
   const refresh = vi.fn();
   render(<StaffingTargets shifts={[]} refresh={refresh} rows={[{
@@ -34,6 +53,22 @@ it('edits a target in place and confirms cancellation in a dialog', async () => 
   fireEvent.click(screen.getByText('Confirm cancellation'));
   await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
   expect(fetchApi).toHaveBeenLastCalledWith('/api/schedule/requirements/t', { method: 'DELETE' });
+});
+
+it('opens the schedule without rewriting a fulfilled target from Plan staffing', async () => {
+  fetchApi.mockResolvedValueOnce([{ zoneId: 'z', specialty: 'Cashier', zoneName: 'A', specialtyId: 'c', capacity: 2, checkout: true }])
+    .mockResolvedValueOnce([{ shiftId: 's', name: 'Evening', startTime: '18:00', endTime: '22:00', status: 'ACTIVE' }])
+    .mockImplementationOnce(async (path: string) => ({ requirements: [
+      { id: 't', recommendationId: 'r', shiftId: 's', workDate: new URL(path, 'http://localhost').searchParams.get('from'),
+        zoneId: 'z', specialtyId: 'c', requiredStaff: 2, published: 2, progress: 'FULFILLED' },
+    ] }));
+  render(<MemoryRouter><PlanStaffing id="r" zone="z" coverage hour={19} /><Path /></MemoryRouter>);
+  fireEvent.click(screen.getByText('Plan staffing'));
+  expect(await screen.findByText('Fulfilled')).toBeVisible();
+  expect(screen.getByLabelText(/Total staff/)).toBeDisabled();
+  fireEvent.click(screen.getByText('Open schedule'));
+  await screen.findByText(/^\?date=/);
+  expect(fetchApi).toHaveBeenCalledTimes(3);
 });
 
 it('loads the approved total from Schedule and updates it instead of creating a duplicate', async () => {

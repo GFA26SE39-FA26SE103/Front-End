@@ -145,10 +145,12 @@ describe('D14 recommendation screens', () => {
       view('/manager/recommendations');
       await userEvent.selectOptions(screen.getByLabelText('Period'), '30');
       await userEvent.click(screen.getByText('Analyze activity'));
-      expect(await screen.findByText('2 counters configured at analysis')).toBeVisible();
+      await screen.findByText('Review recommendation');
+      expect(screen.queryByText(/Average queue|Average staff|Configured counters/)).not.toBeInTheDocument();
       await userEvent.click(await screen.findByText('Review recommendation'));
       expect(await screen.findByText('8 waiting')).toBeVisible();
       expect(screen.getByText('1 waiting')).toBeVisible();
+      expect(screen.getByText('Configured counters').parentElement).toHaveTextContent('2');
       await userEvent.click(screen.getByRole('radio', { name: label }));
       await userEvent.click(screen.getByRole('button', { name: reason }));
       await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));

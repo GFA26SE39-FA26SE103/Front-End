@@ -299,7 +299,6 @@ function ManagerRecommendations() {
       {generated.recommendations.map(item => <Card className={s.suggestionCard} key={item.recommendationId}>
         <div className={s.toolbar}><h3>{problemTitle(item)}</h3><div className={s.badges}><Priority evidence={item.historicalEvidence} /><Status status={value?.items.find(row => row.recommendationId === item.recommendationId)?.status ?? item.status} /></div></div>
         {item.historicalEvidence && <p className={s.basis}>{factLine(item.historicalEvidence)}</p>}
-        {item.recommendationType === 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE' && <StaffingEvidence item={item} checkout compact />}
         <p className={s.suggestionText}>{concise(item.description)}</p>
         <div className={s.cardActions}>
         <Link className={nav.action} state={returnState} to={`/manager/recommendations/${encodeURIComponent(item.recommendationId)}`}>Review recommendation</Link>
@@ -366,36 +365,29 @@ function Detail({ workspace, id }: { workspace: RecommendationWorkspace; id: str
   </Layout>;
 }
 
-function StaffingEvidence({ item, checkout, compact }: { item: Recommendation; checkout: boolean; compact?: boolean }) {
+function StaffingEvidence({ item, checkout }: { item: Recommendation; checkout: boolean }) {
   const staff = item.staffing;
   if (!staff) return null;
   const traffic = staff.traffic;
   const zone = item.historicalEvidence?.zoneName ?? 'This zone';
   const scheduled = staff.sampleSize - staff.samplesWithoutSchedule;
   const verified = staff.verifiedSamples ?? 0;
-  const capacity = staff.enabledCountersNow;
-  const counterText = capacity + (capacity === 1 ? ' counter configured' : ' counters configured') + ' at analysis';
-  if (compact) return <div className={s.snapshot}>
-    {traffic?.adjacentZone && traffic.matchedSourceQueue != null && traffic.adjacentQueue != null &&
-      <span>Average queue · <strong>{traffic.matchedSourceQueue}</strong> at {zone} vs <strong>{traffic.adjacentQueue}</strong> at {traffic.adjacentZone}</span>}
-    <span>Average staff scheduled (all roles) · <strong>{scheduled ? staff.meanScheduledStaff : 'No schedule found'}</strong></span>
-    <span><strong>{counterText}</strong></span>
-  </div>;
   return <section className={s.staffEvidence}>
-    <h4>Average zone staffing during events · All roles</h4>
+    <h4>Zone staffing · All roles</h4>
     <dl>
-      <div><dt>Staff scheduled</dt><dd>{scheduled ? staff.meanScheduledStaff : 'No schedule found'}</dd></div>
-      <div><dt>Staff checked in</dt><dd>{staff.meanCheckedInStaff ?? 'Unknown'}</dd></div>
+      <div><dt>Average scheduled</dt><dd>{scheduled ? staff.meanScheduledStaff : 'No schedule found'}</dd></div>
+      <div><dt>Average checked in</dt><dd>{staff.meanCheckedInStaff ?? 'Unknown'}</dd></div>
+      {verified < staff.sampleSize && <div><dt>Attendance data</dt><dd>{verified}/{staff.sampleSize} events</dd></div>}
+      {checkout && <div><dt>Configured counters</dt><dd>{staff.enabledCountersNow}</dd></div>}
     </dl>
-    {checkout && <p><strong>{counterText}</strong> · Staffing limit · {capacity} {capacity === 1 ? 'cashier' : 'cashiers'} · Live presence not shown</p>}
-    {verified < staff.sampleSize && <p>Attendance records available for {verified} of {staff.sampleSize} events.</p>}
     {traffic && (traffic.adjacentZone ? <>
-      <h4>Average queue length · {traffic.matchedSamples} matching 5-minute periods</h4>
+      <h4>Average queue length</h4>
       <dl>
         <div><dt>{zone}</dt><dd>{traffic.matchedSourceQueue} waiting</dd></div>
         <div><dt>{traffic.adjacentZone}</dt><dd>{traffic.adjacentQueue} waiting</dd></div>
       </dl>
-    </> : <p>{traffic.meanQueue == null ? 'Average people in zone' : 'Average people in line'} <strong>{traffic.meanQueue ?? traffic.meanPeople}</strong></p>)}
+    </>
+    : <p>{traffic.meanQueue == null ? 'Average people in zone' : 'Average people in line'} <strong>{traffic.meanQueue ?? traffic.meanPeople}</strong></p>)}
   </section>;
 }
 

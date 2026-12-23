@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../api/client';
 import { getSchedule, listWorkShifts, type Requirement, type WorkShift } from '../../api/planning';
-import { Button, Card } from '../../components/ui';
+import { Button, Card, Chip } from '../../components/ui';
 import { Dialog } from '../../components/Dialog';
 import { addDays, isoDate, longDayLabel, parseDate, problem, weekStart } from './dates';
 import s from '../Recommendations.module.css';
@@ -10,6 +10,8 @@ import styles from './Staffing.module.css';
 
 type Option = { zoneId: string; zoneName: string; specialtyId: string; specialty: string; capacity: number | null; checkout: boolean };
 
+const fulfilled = (target: Requirement) => target.published >= target.requiredStaff;
+const understaffed = (target: Requirement) => target.progress === 'UNDERSTAFFED' || (target.published > 0 && !fulfilled(target));
 const targetPath = (id: string) => '/api/schedule/requirements/' + encodeURIComponent(id);
 const updateTarget = (target: Requirement, requiredStaff: number) => apiFetch(targetPath(target.id), {
   method: 'PATCH', body: JSON.stringify({ requiredStaff, expectedRequiredStaff: target.requiredStaff }),
@@ -41,6 +43,7 @@ function StaffingForm({ id, zone, coverage, hour, close }: {
   const slotTargets = targets.filter(r => r.workDate === date && r.shiftId === shiftId);
   const target = slotTargets.find(r => r.zoneId === option?.zoneId && r.specialtyId === option.specialtyId);
   const conflict = target ? target.recommendationId !== id : slotTargets.some(r => r.recommendationId === id);
+  const locked = target && fulfilled(target);
   const count = input ?? String(target?.requiredStaff ?? 1);
 
   useEffect(() => {
@@ -74,6 +77,7 @@ function StaffingForm({ id, zone, coverage, hour, close }: {
     setBusy(true);
     setError('');
     try {
+      if (locked) { navigate('/manager/schedule?date=' + date); return; }
       if (target) await updateTarget(target, Number(count));
       else await apiFetch('/api/manager/recommendations/' + encodeURIComponent(id) + '/staffing', {
         method: 'POST', body: JSON.stringify({ workDate: date, shiftId, zoneId: option.zoneId,
@@ -101,22 +105,24 @@ function StaffingForm({ id, zone, coverage, hour, close }: {
       {coverage && option?.checkout && !options?.some(o => o.zoneId === option.zoneId && o.capacity != null)
         && <p role="status">Enable a counter here to schedule cashiers.</p>}
       <label className={s.field}>Total staff for this shift{option ? ' · ' + option.specialty : ''}
-        <input type="number" required disabled={busy} min={1} aria-describedby={option?.checkout ? "staffing-capacity" : undefined} max={capacity ?? undefined} value={count} onChange={e => setInput(e.target.value)} /></label>
+        <input type="number" required disabled={busy || locked} min={1} aria-describedby={option?.checkout ? "staffing-capacity" : undefined} max={capacity ?? undefined} value={count} onChange={e => setInput(e.target.value)} /></label>
       {option?.checkout && <p id="staffing-capacity" className={s.muted}>
         {capacity != null
           ? capacity + (capacity === 1 ? ' configured counter · Up to 1 cashier in total' : ' configured counters · Up to ' + capacity + ' cashiers in total')
           : 'Floor staff help manage the queue. They do not count toward the cashier target.'}
       </p>}
       {conflict ? <p role="alert" className={s.error}>Another target already covers this shift. Edit it in Schedule.</p>
+        : locked ? <Chip tone="success">Fulfilled</Chip>
+        : target && understaffed(target) ? <Chip tone="warning">Understaffed</Chip>
         : target && <p className={s.muted}>Approved total · {target.requiredStaff}. Existing assignments stay unchanged.</p>}
       {options?.length === 0 && <p role="alert">No eligible zone or specialty.</p>}
       {error && <p role="alert" className={s.error}>{error}</p>}
-      <Button type="submit" disabled={busy || !option || !shiftId || !date || conflict}>{target ? 'Update & open schedule' : 'Approve & open schedule'}</Button>
+      <Button type="submit" disabled={busy || !option || !shiftId || !date || conflict}>{locked ? 'Open schedule' : target ? 'Update & open schedule' : 'Approve & open schedule'}</Button>
     </form>
   </Dialog>;
 }
 
-export function StaffingTargets({ rows, shifts, refresh }: { rows: Requirement[]; shifts: WorkShift[]; refresh: () => void }) {
+export function StaffingTargets({ rows, shifts, refresh, onRoster }: { onRoster?: (target: Requirement) => void; rows: Requirement[]; shifts: WorkShift[]; refresh: () => void }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [action, setAction] = useState<{ target: Requirement; cancel: boolean }>();
@@ -145,11 +151,17 @@ export function StaffingTargets({ rows, shifts, refresh }: { rows: Requirement[]
         <span>{r.zoneName} · {r.specialty}</span>
         <b className={r.planned < r.requiredStaff ? styles.short : styles.met}>{r.planned}/{r.requiredStaff} planned</b>
         <span>{r.published} published</span>
-        <Button variant="secondary" disabled={busy} onClick={() => open(r, false)}>Edit target</Button>
-        <Button variant="secondary" disabled={busy} onClick={() => open(r, true)}>Cancel target</Button>
+        {fulfilled(r) ? <Chip tone="success">Fulfilled</Chip> : <>
+          {understaffed(r) && <>
+            <Chip tone="warning">Understaffed</Chip>
+            {onRoster && <Button variant="secondary" onClick={() => onRoster(r)}>View roster</Button>}
+          </>}
+          <Button variant="secondary" disabled={busy} onClick={() => open(r, false)}>Edit target</Button>
+          <Button variant="secondary" disabled={busy} onClick={() => open(r, true)}>Cancel target</Button>
+        </>}
       </div>)}
     </details>
-    {action && <Dialog title={action.cancel ? 'Cancel staffing target?' : 'Edit staffing target'} busy={busy} onClose={() => setAction(undefined)}>
+    {action && rows.some(row => row.id === action.target.id && !fulfilled(row)) && <Dialog title={action.cancel ? 'Cancel staffing target?' : 'Edit staffing target'} busy={busy} onClose={() => setAction(undefined)}>
       <form className={s.form} onSubmit={submit}>
         <strong>{longDayLabel(action.target.workDate)} · {shifts.find(x => x.shiftId === action.target.shiftId)?.name}</strong>
         <span>{action.target.zoneName} · {action.target.specialty} · {action.target.requiredStaff} required</span>

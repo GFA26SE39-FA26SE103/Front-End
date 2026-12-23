@@ -175,7 +175,11 @@ export default function Schedule() {
           <p className={s.note} role="status">Loading the schedule…</p>
         ) : (
           <>
-            {!!data.schedule.requirements?.length && <StaffingTargets rows={data.schedule.requirements} shifts={data.workShifts} refresh={() => refresh()} />}
+            {!!data.schedule.requirements?.length && <StaffingTargets rows={data.schedule.requirements} shifts={data.workShifts} refresh={() => refresh()}
+              onRoster={target => {
+                const shift = rows.find(row => row.shiftId === target.shiftId);
+                if (shift) openRoster(shift, target.workDate);
+              }} />}
             {inactiveZones.length > 0 && (
               <p className={s.warning} role="status">
                 Published assignments in this week still reference inactive {inactiveZones.length === 1 ? 'Zone' : 'Zones'}: {inactiveZones.map((zone) => zone.zoneName).join(', ')}.
