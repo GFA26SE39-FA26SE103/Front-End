@@ -204,23 +204,23 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
   const unit = (n: number) => n + ' ' + (n === 1 ? metric.slice(0, -1) : metric);
   return (
     <div className={s.page}>
-      {!preview && current && (
-        <FiltersBar
-          map={map} zones={zones} filters={filters} floor={floor || ''} dates={dates} today={today} span={span}
-          onChange={apply}
-          onPeriod={(next, anchor, custom) => {
-            const target = custom ?? calendarDates(next, anchor ?? today);
-            if (target.from < '2000-01-01') return;
-            const live = next !== 'Custom' && target.to >= today;
-            save(current);
-            setSpan(next);
-            apply({ ...filters, from: live ? '' : target.from, to: live ? '' : target.to });
-            if (mode === 'day' && target.from === target.to) change('zone');
-            select(undefined);
-          }}
-        />
-      )}
       <Card className={s.card}>
+        {!preview && current && (
+          <FiltersBar
+            map={map} zones={zones} filters={filters} floor={floor || ''} dates={dates} today={today} span={span}
+            onChange={apply}
+            onPeriod={(next, anchor, custom) => {
+              const target = custom ?? calendarDates(next, anchor ?? today);
+              if (target.from < '2000-01-01') return;
+              const live = next !== 'Custom' && target.to >= today;
+              save(current);
+              setSpan(next);
+              apply({ ...filters, from: live ? '' : target.from, to: live ? '' : target.to });
+              if (mode === 'day' && target.from === target.to) change('zone');
+              select(undefined);
+            }}
+          />
+        )}
         <div className={s.bar}>
           {preview ? (
             <>
@@ -373,7 +373,7 @@ function FiltersBar({ zones, filters, floor, map, span, dates, today, onPeriod, 
     : periodLabel(dates);
   const shortcut = span === 'Day' ? 'Today' : span === 'Week' ? 'This week' : 'This month';
   return (
-    <Card className={s.toolbar}>
+    <div className={s.toolbar}>
       <div className={s.modes}>
         {(['Day', 'Week', 'Month', 'Custom'] as const).map(option => (
           <button key={option} aria-pressed={span === option} onClick={() => {
@@ -408,7 +408,7 @@ function FiltersBar({ zones, filters, floor, map, span, dates, today, onPeriod, 
           <option value="INCIDENTS">Incidents</option>
         </select>
       </div>
-    </Card>
+    </div>
   );
 }
 

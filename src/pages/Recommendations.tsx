@@ -5,7 +5,7 @@ import nav from './manager/DetailNavigation.module.css';
 import { DetailLink } from './manager/DetailNavigation';
 import { displayStatus } from '../displayStatus';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { loadSession } from '../auth/session';
 import { listEventZones, getOperationalEvent } from '../api/operationalEvents';
@@ -205,16 +205,34 @@ export function Recommendations({ workspace }: { workspace: RecommendationWorksp
   </Card></Layout>;
 }
 
+type AnalysisSnapshot = {
+  owner: string;
+  draft: { from: string; to: string; zoneId: string; source: HistoricalRecommendationSource | 'BOTH' };
+  period: string;
+  result: HistoricalGenerationResult;
+};
+
+// Keep large analysis results out of browser history. A history entry holds only its lookup key.
+const analyses = new Map<string, AnalysisSnapshot>();
+function readAnalysis(key?: string) {
+  const entry = key && analyses.get(key);
+  return entry && entry.owner === loadSession()?.user.userId ? entry : undefined;
+}
+
 function ManagerRecommendations() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [restored] = useState(() => readAnalysis(location.state?.analysisKey));
+  const returnState = { analysisKey: location.state?.analysisKey, analysisSearch: location.search };
   const [params] = useSearchParams();
   const [today] = useState(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
   const weekAgo = new Date(Date.parse(`${today}T00:00:00Z`) - 6 * 86400000).toISOString().slice(0, 10);
-  const [draft, setDraft] = useState({ from: params.get('from') ?? weekAgo, to: params.get('to') ?? today,
+  const [draft, setDraft] = useState(restored?.draft ?? { from: params.get('from') ?? weekAgo, to: params.get('to') ?? today,
     zoneId: params.get('zoneId') ?? '', source: (['EVENTS', 'INCIDENTS'].includes(params.get('source') ?? '') ? params.get('source')! : 'BOTH') as HistoricalRecommendationSource | 'BOTH' });
-  const [period, setPeriod] = useState(params.has('from') || params.has('to') ? 'CUSTOM' : '7');
+  const [period, setPeriod] = useState(restored?.period ?? (params.has('from') || params.has('to') ? 'CUSTOM' : '7'));
   const [status, setStatus] = useState<RecommendationStatus | ''>('');
   const [page, setPage] = useState(1);
-  const [generated, setGenerated] = useState<HistoricalGenerationResult | null>(null);
+  const [generated, setGenerated] = useState<HistoricalGenerationResult | null>(restored?.result ?? null);
   const [busy, setBusy] = useState(false);
   const [generationError, setGenerationError] = useState('');
   const request = useRef<AbortController | null>(null);
@@ -223,18 +241,28 @@ function ManagerRecommendations() {
   const load = useCallback((signal: AbortSignal) => listRecommendations('manager', page, status, signal, draft.zoneId || undefined), [page, status, draft.zoneId]);
   const { value, error, refresh } = useResource(load, true);
   useEffect(() => () => request.current?.abort(), []);
-  function update(next: typeof draft) { setDraft(next); setGenerated(null); setGenerationError(''); setPage(1); }
+  function update(next: typeof draft) { analyses.delete(location.state?.analysisKey); setDraft(next); setGenerated(null); setGenerationError(''); setPage(1); }
   async function generate(event: FormEvent) {
     event.preventDefault();
     if (request.current) return;
     const days = (Date.parse(`${draft.to}T00:00:00Z`) - Date.parse(`${draft.from}T00:00:00Z`)) / 86400000 + 1;
     if (!Number.isFinite(days) || days < 1 || days > 93) { setGenerationError('Choose a period of 1–93 calendar days ending today or earlier.'); return; }
     const controller = new AbortController(); request.current = controller;
+    analyses.delete(location.state?.analysisKey);
     setBusy(true); setGenerationError(''); setGenerated(null);
     try {
       const result = await analyzeRecommendations({ from: draft.from, to: draft.to, source: draft.source, dataScope: 'LIVE',
         ...(draft.zoneId ? { zoneId: draft.zoneId } : {}) }, controller.signal);
-      if (!controller.signal.aborted) { setGenerated(result); setPage(1); refresh(); }
+      if (!controller.signal.aborted) {
+        const owner = loadSession()?.user.userId;
+        if (owner) {
+          const analysisKey = crypto.randomUUID();
+          if (analyses.size >= 5) analyses.delete(analyses.keys().next().value!);
+          analyses.set(analysisKey, { owner, draft, period, result });
+          void navigate(location.pathname + location.search, { replace: true, state: { analysisKey } });
+        }
+        setGenerated(result); setPage(1); refresh();
+      }
     } catch (reason) { if (!controller.signal.aborted) setGenerationError(message(reason)); }
     finally { request.current = null; if (!controller.signal.aborted) setBusy(false); }
   }
@@ -269,11 +297,11 @@ function ManagerRecommendations() {
     {!!generated?.recommendations.length && <section className={s.results} aria-label="Generated recommendations">
       <h2>Suggestions</h2>
       {generated.recommendations.map(item => <Card className={s.suggestionCard} key={item.recommendationId}>
-        <div className={s.toolbar}><h3>{problemTitle(item)}</h3><Priority evidence={item.historicalEvidence} /><Status status={item.status} /></div>
+        <div className={s.toolbar}><h3>{problemTitle(item)}</h3><div className={s.badges}><Priority evidence={item.historicalEvidence} /><Status status={value?.items.find(row => row.recommendationId === item.recommendationId)?.status ?? item.status} /></div></div>
         {item.historicalEvidence && <p className={s.basis}>{factLine(item.historicalEvidence)}</p>}
         <p className={s.suggestionText}>{concise(item.description)}</p>
         <div className={s.cardActions}>
-        <Link className={nav.action} to={`/manager/recommendations/${encodeURIComponent(item.recommendationId)}`}>Review recommendation</Link>
+        <Link className={nav.action} state={returnState} to={`/manager/recommendations/${encodeURIComponent(item.recommendationId)}`}>Review recommendation</Link>
         </div>
       </Card>)}
     </section>}
@@ -291,7 +319,7 @@ function ManagerRecommendations() {
       {value && <>
         {!value.items.length ? <p className={s.muted}>No recommendations on this page.</p> : <div className={s.tableWrap}><table className={s.table} aria-label="Recommendations">
           <thead><tr><th scope="col">Recommendation</th><th scope="col">Based on</th><th scope="col">Status</th><th scope="col">Generated</th></tr></thead>
-          <tbody>{value.items.map(item => <tr key={item.recommendationId}><th scope="row"><Link className={nav.action} to={`/manager/recommendations/${encodeURIComponent(item.recommendationId)}`}>{problemTitle(item)}</Link></th>
+          <tbody>{value.items.map(item => <tr key={item.recommendationId}><th scope="row"><Link className={nav.action} state={returnState} to={`/manager/recommendations/${encodeURIComponent(item.recommendationId)}`}>{problemTitle(item)}</Link></th>
             <td>{basis(item)}</td>
             <td><Status status={item.status} /></td><td>{date(item.generatedAt)}</td></tr>)}</tbody>
         </table></div>}
@@ -311,6 +339,9 @@ export function RecommendationDetail({ workspace }: { workspace: RecommendationW
 
 function Detail({ workspace, id }: { workspace: RecommendationWorkspace; id: string }) {
   const [params] = useSearchParams();
+  const { state } = useLocation();
+  const snapshot = workspace === 'manager' ? readAnalysis(state?.analysisKey) : undefined;
+  const search = workspace === 'manager' && state?.analysisSearch?.startsWith('?') ? state.analysisSearch : '';
   const fromNotifications = workspace === 'operator' && params.get('from') === 'notifications';
   const load = useCallback((signal: AbortSignal) => getRecommendation(workspace, id, signal), [workspace, id]);
   const { value, error, refresh, replace } = useResource(load);
@@ -320,11 +351,43 @@ function Detail({ workspace, id }: { workspace: RecommendationWorkspace; id: str
     false, 'recommendations');
   return <Layout workspace={workspace} detail>
     {stale && <p role="status">This recommendation has changed. Refresh before reviewing it. Your current input has been kept.</p>}
-    <div className={s.toolbar}><Link className={nav.back} to={fromNotifications ? '/operator/notifications' : path(workspace)}>{fromNotifications ? '← Back to Notifications' : '← Recommendations'}</Link><Button variant="secondary" onClick={refresh}>Refresh</Button></div>
+    <div className={s.toolbar}><Link className={nav.back} state={snapshot ? { analysisKey: state.analysisKey } : undefined} to={fromNotifications ? '/operator/notifications' : path(workspace) + search}>{fromNotifications ? '← Back to Notifications' : '← Recommendations'}</Link><Button variant="secondary" onClick={refresh}>Refresh</Button></div>
     {error && <p className={s.error} role="alert">{error}</p>}
     {!value && !error && <p role="status">Loading recommendation…</p>}
-    {value && <RecommendationReview workspace={workspace} value={value} onSaved={replace} />}
+    {value && <RecommendationReview workspace={workspace} value={value} onSaved={saved => {
+      replace(saved);
+      if (snapshot) {
+        const recommendations = snapshot.result.recommendations.map(item =>
+          item.recommendationId === saved.recommendationId ? saved : item);
+        analyses.set(state.analysisKey, { ...snapshot, result: { ...snapshot.result, recommendations } });
+      }
+    }} />}
   </Layout>;
+}
+
+function StaffingEvidence({ item, checkout }: { item: Recommendation; checkout: boolean }) {
+  const staff = item.staffing;
+  if (!staff) return null;
+  const traffic = staff.traffic;
+  const zone = item.historicalEvidence?.zoneName ?? 'This zone';
+  const scheduled = staff.sampleSize - staff.samplesWithoutSchedule;
+  const verified = staff.verifiedSamples ?? 0;
+  return <section className={s.staffEvidence}>
+    <h4>Average staffing during events</h4>
+    <dl>
+      <div><dt>Staff scheduled</dt><dd>{scheduled ? staff.meanScheduledStaff : 'No schedule found'}</dd></div>
+      <div><dt>Staff checked in</dt><dd>{staff.meanCheckedInStaff ?? 'Unknown'}</dd></div>
+      {checkout && <div><dt>Counters enabled at analysis</dt><dd>{staff.enabledCountersNow}</dd></div>}
+    </dl>
+    {verified < staff.sampleSize && <p>Attendance records available for {verified} of {staff.sampleSize} events.</p>}
+    {traffic && (traffic.adjacentZone ? <>
+      <h4>Average queue length · {traffic.matchedSamples} matching 5-minute periods</h4>
+      <dl>
+        <div><dt>{zone}</dt><dd>{traffic.matchedSourceQueue} waiting</dd></div>
+        <div><dt>{traffic.adjacentZone}</dt><dd>{traffic.adjacentQueue} waiting</dd></div>
+      </dl>
+    </> : <p>{traffic.meanQueue == null ? 'Average people in zone' : 'Average people in line'} <strong>{traffic.meanQueue ?? traffic.meanPeople}</strong></p>)}
+  </section>;
 }
 
 function RecommendationReview({ workspace, value, onSaved }: { workspace: RecommendationWorkspace; value: Recommendation; onSaved?: (item: Recommendation) => void }) {
@@ -334,7 +397,6 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
     || 'Name unavailable';
   const historical = value.eventId === null && ['REVIEW_HISTORICAL_CHECKOUT_COVERAGE', 'INSPECT_HISTORICAL_CONGESTION', 'REVIEW_HISTORICAL_INCIDENT_PREVENTION'].includes(value.recommendationType);
   const pendingReview = !historical && (value.status === 'AVAILABLE' || value.status === 'DEFERRED');
-  const traffic = value.staffing?.traffic;
   const canPlan = value.historicalEvidence?.assessment?.canPlanStaffing !== false;
   const goesToSchedule = canPlan && value.recommendationType === 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE';
   return <>
@@ -352,14 +414,7 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
         <Card className={s.reviewCard}>
           <div className={s.sectionHeading}><span className={s.sectionIcon}><Icon name="nav-recommendation" size={20} /></span><h3>{value.historicalEvidence ? value.title : 'Suggested next step'}</h3></div>
           <p className={s.actionDescription}>{value.description}</p>
-          {value.staffing && <p>{value.staffing.samplesWithoutSchedule === value.staffing.sampleSize
-            ? 'No scheduled staff found'
-            : `Avg. ${value.staffing.meanScheduledStaff} scheduled`}
-            {value.staffing.meanCheckedInStaff != null && ` · ${value.staffing.meanCheckedInStaff} checked in (${value.staffing.verifiedSamples}/${value.staffing.sampleSize} verified)`}
-            {goesToSchedule && ` · ${value.staffing.enabledCountersNow} enabled counters at analysis`}</p>}
-          {traffic && <p>{traffic.adjacentZone
-            ? `Avg. queue: ${traffic.matchedSourceQueue} here vs ${traffic.adjacentQueue} at ${traffic.adjacentZone} · ${traffic.matchedSamples} matched intervals`
-            : `Avg. ${traffic.meanQueue == null ? traffic.meanPeople + ' people' : traffic.meanQueue + ' in queue'} · ${traffic.samples} intervals`}</p>}
+          <StaffingEvidence item={value} checkout={value.recommendationType === 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE'} />
           {value.historicalEvidence && <HistoricalEvidenceCard evidence={value.historicalEvidence} records={value.historicalRecords} />}
         {value.guidance && <div className={s.guidance}>
           <section aria-labelledby="recommendation-why"><h3 id="recommendation-why">Why this action</h3><p>{value.guidance.rationale}</p></section>
@@ -452,10 +507,18 @@ function DecisionForm({ item, onSaved }: { item: Recommendation; onSaved: (item:
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const reasonField = useRef<HTMLTextAreaElement>(null);
+  const [missing, setMissing] = useState(false);
+  const choices = decision === 'DEFERRED' ? ['Need more data', 'Discuss with team'] : ['Already resolved', 'Not applicable'];
   const needsReason = decision === 'DEFERRED' || decision === 'DISMISSED';
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !decision || (needsReason && !reason.trim())) return;
+    if (busy || !decision) return;
+    if (needsReason && !reason.trim()) {
+      setMissing(true);
+      reasonField.current?.focus();
+      return;
+    }
     setBusy(true); setError('');
     try {
       const saved = await decideRecommendation(item.recommendationId, decision, reason);
@@ -471,22 +534,31 @@ function DecisionForm({ item, onSaved }: { item: Recommendation; onSaved: (item:
   return <Card className={s.reviewCard}><h3>Manager decision</h3>
     <p className={s.muted}>Record your review. Tasks and schedules stay unchanged.</p>
     {item.status === 'DEFERRED' && <p className={s.notice} role="status">Saved for later review.</p>}
-    <form className={s.form} onSubmit={event => void submit(event)}>
+    <form className={s.form} noValidate onSubmit={event => void submit(event)}>
       <fieldset className={s.decisions} disabled={busy}><legend>Your decision</legend>
         {([['ACCEPTED', 'Accept suggestion', 'Agree to consider this improvement.'],
           ...(item.status === 'AVAILABLE' ? [['DEFERRED', 'Review later', 'Keep this suggestion for another review.']] : []),
           ['DISMISSED', 'Do not accept', 'This suggestion is not suitable.']] as const).map(([key, label]) =>
           <label key={key} className={s.decisionChoice}><input type="radio" name="decision" value={key} checked={decision === key}
-            onChange={() => setDecision(key as RecommendationDecision)} /><span><strong>{label}</strong></span></label>)}
+            onChange={() => {
+              if (choices.includes(reason)) setReason('');
+              setDecision(key as RecommendationDecision); setError(''); setMissing(false);
+            }} /><span><strong>{label}</strong></span></label>)}
       </fieldset>
+      {needsReason && <div className={s.quickReasons}>{choices.map(choice =>
+        <button key={choice} type="button" disabled={busy} aria-pressed={reason === choice}
+          onClick={() => { setReason(choice); setMissing(false); }}>{choice}</button>)}</div>}
       <label className={s.field}>Reason {needsReason ? '(required)' : '(optional)'}
-        <textarea value={reason} onChange={event => setReason(event.target.value)} maxLength={2000} required={needsReason} disabled={busy} rows={3} />
+        <textarea ref={reasonField} value={reason} aria-invalid={missing} aria-describedby={missing ? 'missing-reason' : undefined}
+          placeholder={needsReason ? 'Choose a reason above or type your own' : undefined}
+          onChange={event => { setReason(event.target.value); setMissing(false); }} maxLength={2000} required={needsReason} disabled={busy} rows={3} />
       </label>
+      {missing && <p className={s.error} id="missing-reason" role="alert">Choose or enter a reason to save.</p>}
       {error && <><p className={s.error} role="alert">{error}</p>{item.historicalEvidence && <Link to={`${path('manager')}?${new URLSearchParams({
         from: item.historicalEvidence.from, to: item.historicalEvidence.to, ...(item.zoneId ? { zoneId: item.zoneId } : {}),
         source: item.historicalEvidence.source ?? 'EVENTS', dataScope: item.historicalEvidence.dataScope === 'RECORDED' ? 'RECORDED' : 'LIVE',
       }).toString()}`}>Update analysis</Link>}</>}
-      <Button type="submit" disabled={busy || !decision || (needsReason && !reason.trim())}>{busy ? 'Saving…' : 'Save decision'}</Button>
+      <Button type="submit" disabled={busy || !decision}>{busy ? 'Saving…' : 'Save decision'}</Button>
     </form>
   </Card>;
 }
