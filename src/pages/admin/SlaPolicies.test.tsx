@@ -39,6 +39,37 @@ beforeAll(() => {
 afterAll(() => { for (const method of stubbedMethods) Reflect.deleteProperty(HTMLDialogElement.prototype, method); });
 
 describe('SLA policy administration', () => {
+  it('keeps the saved SLA version after reload fails and retries the read without another write', async () => {
+    const saved = { ...crowd, policy: { ...summary, version: 4 } };
+    vi.mocked(saveOperationalEventSlaPolicy).mockResolvedValueOnce(saved);
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Overcrowding SLA policy' }));
+    vi.mocked(listOperationalEventSlaPolicies).mockRejectedValueOnce(new Error('Refresh unavailable')).mockResolvedValue([queue, saved]);
+    fireEvent.click(screen.getByRole('button', { name: 'Save SLA' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('SLA policy saved, but the list could not be refreshed');
+    expect(screen.getByText('Policy v4')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save SLA' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }));
+    await waitFor(() => expect(screen.queryByText(/SLA policy saved, but the list/)).not.toBeInTheDocument());
+    expect(saveOperationalEventSlaPolicy).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Save SLA' })).toBeEnabled();
+  });
+
+  it('does not describe a successful escalation write as a save failure when list refresh fails', async () => {
+    vi.mocked(saveSlaEscalation).mockResolvedValue({ policyId: 'policy-1', problemDomain: 'OPERATIONAL_EVENT', version: 4,
+      warningRoles: ['MANAGER'], breachRoles: ['OPERATOR', 'MANAGER'], usesDefault: false });
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Overcrowding SLA policy' }));
+    fireEvent.click(await screen.findByLabelText('Approaching deadline MANAGER'));
+    fireEvent.click(screen.getByLabelText('Approaching deadline OPERATOR'));
+    vi.mocked(listOperationalEventSlaPolicies).mockRejectedValueOnce(new Error('Refresh unavailable'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save escalation' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Escalation saved, but the list could not be refreshed');
+    expect(screen.getByLabelText('Approaching deadline MANAGER')).toBeChecked();
+    expect(screen.getByLabelText('Approaching deadline OPERATOR')).not.toBeChecked();
+    expect(saveSlaEscalation).toHaveBeenCalledTimes(1);
+  });
+
   it('opens the requested type after loading its catalogue', async () => {
     render(<MemoryRouter initialEntries={['/admin/sla-policies?scope=event&typeId=event-1']}><SlaPolicies /></MemoryRouter>);
     expect(await screen.findByLabelText('Priority')).toBeInTheDocument();

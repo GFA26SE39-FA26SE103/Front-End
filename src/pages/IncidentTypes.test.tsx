@@ -370,3 +370,23 @@ it('edits detection criteria without a second switch and controls detection from
   expect(updateIncidentType).toHaveBeenLastCalledWith('fallen', expect.objectContaining({ status: 'ACTIVE' }));
   expect(setFallDetectionParameters).toHaveBeenCalledTimes(1);
 });
+
+it('explains a partial Fallen Person save and preserves detection inputs for retry', async () => {
+  const fallen: IncidentType = { ...staffType, incidentTypeId: 'fallen', code: 'FALLEN_PERSON', name: 'Fallen Person' };
+  vi.mocked(listIncidentTypes).mockResolvedValue([fallen]);
+  vi.mocked(updateIncidentType).mockResolvedValue(fallen);
+  vi.mocked(setFallDetectionParameters).mockRejectedValueOnce(new Error('Detection API unavailable'))
+    .mockResolvedValueOnce({ enabled: false, sustainSeconds: 3, clearSeconds: 10, minConfidencePercent: 50 });
+  render(<MemoryRouter><IncidentTypes /></MemoryRouter>); openIncidents();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Fallen Person' }));
+  const lying = await screen.findByRole('spinbutton', { name: 'Lying time before alert (seconds)' });
+  await waitFor(() => expect(lying).toHaveValue(5));
+  fireEvent.change(lying, { target: { value: '3' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Incident type saved, but fall detection settings could not be confirmed');
+  expect(lying).toHaveValue(3);
+  expect(updateIncidentType).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(setFallDetectionParameters).toHaveBeenCalledTimes(2);
+});

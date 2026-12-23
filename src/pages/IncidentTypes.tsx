@@ -236,7 +236,13 @@ export default function IncidentTypes() {
         if (existing?.code === FALLEN_PERSON && criteria && fall &&
           (criteria.sustainSeconds !== fall.sustainSeconds || criteria.clearSeconds !== fall.clearSeconds
             || criteria.minConfidencePercent !== fall.minConfidencePercent)) {
-          setFall(await setFallDetectionParameters(criteria));
+          try {
+            setFall(await setFallDetectionParameters(criteria));
+          } catch (cause) {
+            setEditor({ ...draft, existing: saved });
+            setFormError(`Incident type saved, but fall detection settings could not be confirmed. Review the values and retry. ${problem(cause)}`);
+            return;
+          }
         }
       }
       if (selection && changed) {

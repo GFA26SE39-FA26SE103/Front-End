@@ -400,6 +400,7 @@ export function ZoneEditorOverlay({ adjacency, compact = false, toolbarContainer
       </button>
 
 
+      <fieldset className={s.editorFields} disabled={saving}>
       <label className={s.field}>Zone name<input value={name} maxLength={100} onChange={(event) => setName(event.target.value)} /></label>
       <label className={s.field}>Zone type
         <select value={zoneType} onChange={(event) => setZoneType(event.target.value)} required>
@@ -474,6 +475,7 @@ export function ZoneEditorOverlay({ adjacency, compact = false, toolbarContainer
           <button type="button" className={s.delete} disabled={saving} onClick={() => setConfirmDelete(true)}>Delete zone</button>
         </div>}
       </>}
+      </fieldset>
     </div>
   );
 

@@ -44,7 +44,7 @@ const toDraft = (policy: SlaPolicySummary | null): Draft => policy ? {
 } : emptyDraft;
 function problem(reason: unknown) {
   if (reason instanceof ApiError) {
-    if (reason.code === 'SLA_POLICY_VERSION_CONFLICT') return 'This policy changed elsewhere. It was reloaded; review it and save again.';
+    if (reason.code === 'SLA_POLICY_VERSION_CONFLICT') return 'This policy changed elsewhere. Reload saved data, review it and save again.';
     if (reason.status === 403) return 'Only an Administrator can manage SLA policies.';
     return reason.message;
   }
@@ -114,6 +114,7 @@ export default function SlaPolicies() {
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [refreshError, setRefreshError] = useState('');
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('ALL');
@@ -122,7 +123,7 @@ export default function SlaPolicies() {
   const [historyOf, setHistoryOf] = useState<string>();
   const reload = useCallback(async (signal?: AbortSignal) => {
     const next = await loadRows(signal);
-    if (!signal?.aborted) setRows(next);
+    if (!signal?.aborted) { setRows(next); setRefreshError(''); }
     return next;
   }, []);
   useEffect(() => {
@@ -161,8 +162,19 @@ export default function SlaPolicies() {
     setSelected(undefined); setError(''); setNotice(''); setQuery(''); setStatus('ALL'); setPriority('ALL'); setChosenPage(1);
   }
 
+  async function refreshAfterSave(label: string) {
+    try { await reload(); }
+    catch (cause) { setRefreshError(`${label} saved, but the list could not be refreshed. ${problem(cause)}`); }
+  }
+  async function retryRefresh() {
+    setBusy(true);
+    try { await reload(); }
+    catch (cause) { setRefreshError(`Could not refresh saved data. ${problem(cause)}`); }
+    finally { setBusy(false); }
+  }
+
   async function submit() {
-    if (!chosen) return;
+    if (!chosen || busy) return;
     if (escalationDirty || specialtyDirty) return setError('Save or cancel the other section before saving SLA deadlines.');
     const values = [draft.responseTargetSec, draft.resolutionTargetSec, draft.offerTimeoutSec, draft.warningPercent].map(Number);
     if (!values.every(value => Number.isInteger(value) && value > 0)) return setError('SLA values must be positive whole seconds or percent.');
@@ -172,19 +184,26 @@ export default function SlaPolicies() {
     if (warningPercent >= 100) return setError('Warning percent must be between 1 and 99.');
     setBusy(true); setError(''); setNotice('');
     try {
-      await save(scope, chosen.id, { expectedVersion: chosen.policy?.version ?? null, isEnabled: draft.isEnabled, priorityCode: draft.priorityCode,
+      const result = await save(scope, chosen.id, { expectedVersion: chosen.policy?.version ?? null, isEnabled: draft.isEnabled, priorityCode: draft.priorityCode,
         responseTargetSec, resolutionTargetSec, offerTimeoutSec, warningPercent });
-      const next = await reload();
-      setDraft(toDraft(next[scope].find(row => row.id === chosen.id)?.policy ?? null));
+      const policy = 'policy' in result ? result.policy : result;
+      setRows(current => current && { ...current, [scope]: current[scope].map(row => row.id === chosen.id
+        ? { ...row, policy, issues: policy?.isEnabled ? [] : ['POLICY_DISABLED'] } : row) });
+      setDraft(toDraft(policy));
       setNotice(chosen.policy ? 'SLA policy saved as a new version. Existing Tasks and Incidents keep their snapshot.' : 'SLA policy created.');
+      await refreshAfterSave('SLA policy');
     } catch (cause) {
       setError(problem(cause));
-      if (cause instanceof ApiError && cause.code === 'SLA_POLICY_VERSION_CONFLICT') void reload().catch(() => undefined);
+      if (cause instanceof ApiError && cause.code === 'SLA_POLICY_VERSION_CONFLICT') void reload().catch(() => setRefreshError('Could not reload the current policy. Retry refresh before saving again.'));
     } finally { setBusy(false); }
   }
 
+  const refreshWarning = refreshError && <div className={s.error} role="alert">{refreshError}{' '}
+    <Button variant="secondary" disabled={busy || childBusy} onClick={() => void retryRefresh()}>Retry refresh</Button>
+  </div>;
   return <AdminLayout title="SLA policies">
     {confirmDialog}
+    {!chosen && refreshWarning}
     <ConfigFreshnessNotice scope="sla-policies" baseline={rows} read={loadRows} busy={busy || childBusy || anyDirty} />
     <div className={s.page}>
         <Card className={s.list}>
@@ -225,10 +244,11 @@ export default function SlaPolicies() {
           onClose={() => guardDiscard(anyDirty, 'Your unsaved SLA, escalation or staff changes will be lost.', () => { setSelected(undefined); setError(''); setNotice(''); })}>
           <CardHeader title={chosen.name} subtitle={chosen.policy ? `Policy v${chosen.policy.version}` : 'No policy yet'} />
           {error && <p className={s.error} role="alert">{error}</p>}
+          {refreshWarning}
           {notice && <p className={s.success} role="status">{notice}</p>}
           <h3>Priority & deadlines</h3>
           <p className={s.muted}>{scope === 'INCIDENT' ? 'Incident resolution runs from SLA application until the Incident ends. Response settings apply to generated Tasks.' : 'Task response runs from SLA application to first acceptance. Resolution runs from the same start to verification, including reassignment and pending verification.'}</p>
-          <fieldset className={s.form} disabled={busy || childBusy}>
+          <fieldset className={s.form} disabled={busy || childBusy || Boolean(refreshError)}>
             <label>Priority<select data-autofocus value={draft.priorityCode} onChange={event => setDraft(d => ({ ...d, priorityCode: event.target.value as SlaPriority }))}>
               {slaPriorities.map(value => <option key={value} value={value}>{displayStatus(value)}</option>)}</select></label>
             <div className={s.toggleRow}><span>Policy</span>
@@ -238,12 +258,12 @@ export default function SlaPolicies() {
               .map(([key, label]) => key === 'warningPercent' ? <label key={key}>{label}<input type="number" min="1" max="99" value={draft[key]} onChange={event => setDraft(d => ({ ...d, [key]: event.target.value }))} /></label> : <SlaDurationInput key={key} label={label.replace(' (seconds)', '')} value={draft[key]} onChange={value => setDraft(d => ({...d,[key]:value}))} />)}
             {timingDirty && <span className={s.muted}>Unsaved deadline changes</span>}<Button disabled={busy || escalationDirty || specialtyDirty} onClick={() => void submit()}>{busy ? 'Saving…' : chosen.policy ? 'Save SLA' : 'Create SLA policy'}</Button>{chosen.policy && <small>Creates version {chosen.policy.version + 1}; existing work keeps its SLA snapshot.</small>}<Button variant="secondary" disabled={busy} onClick={()=>setDraft(toDraft(chosen.policy))}>Cancel deadline changes</Button>
           </fieldset>
-          {chosen.policy ? <EscalationEditor key={`${chosen.policy.policyId}:${chosen.policy.version}`} policyId={chosen.policy.policyId} blocked={timingDirty || specialtyDirty || busy || childBusy} onDirtyChange={setEscalationDirty} onBusyChange={setChildBusy}
-            onSaved={async () => { await reload(); setNotice('Escalation saved.'); }} />
+          {chosen.policy ? <EscalationEditor key={`${chosen.policy.policyId}:${chosen.policy.version}`} policyId={chosen.policy.policyId} blocked={timingDirty || specialtyDirty || busy || childBusy || Boolean(refreshError)} onDirtyChange={setEscalationDirty} onBusyChange={setChildBusy}
+            onSaved={async () => { setNotice('Escalation saved.'); await refreshAfterSave('Escalation'); }} />
             : <p className={s.muted}>Create the policy first to configure approaching-deadline and overdue recipients.</p>}
           {chosen.rule && rows?.rulesUnavailable && <p className={s.error} role="alert">Staff eligibility settings are currently unavailable. Try again later.</p>}
           {chosen.rule && !rows?.rulesUnavailable && <SpecialtyEditor key={`${chosen.rule.taskTypeId}:${chosen.rule.requiredSpecialtyId ?? 'any'}`} rule={chosen.rule}
-            specialties={rows?.specialties ?? []} blocked={timingDirty || escalationDirty || busy || childBusy} onDirtyChange={setSpecialtyDirty} onBusyChange={setChildBusy} onSaved={async () => { await reload(); setNotice('Eligible staff updated.'); }} />}
+            specialties={rows?.specialties ?? []} blocked={timingDirty || escalationDirty || busy || childBusy || Boolean(refreshError)} onDirtyChange={setSpecialtyDirty} onBusyChange={setChildBusy} onSaved={async () => { setNotice('Eligible staff updated.'); await refreshAfterSave('Eligible staff'); }} />}
         </Dialog>}
     </div>
   </AdminLayout>;
@@ -270,7 +290,7 @@ function SpecialtyEditor({ rule, specialties, onSaved, blocked, onDirtyChange, o
     {blocked && <p className={s.muted}>Save or cancel changes in the other section first.</p>}
     <p className={s.muted}>Saved separately from SLA deadlines.</p>
     {error && <p className={s.error} role="alert">{error}</p>}
-    <fieldset className={s.form} disabled={busy}>
+    <fieldset className={s.form} disabled={busy || blocked}>
       <label>Specialty<select value={chosen} onChange={event => setChosen(event.target.value)}>
         <option value="">Any specialty</option>
         {chosen && !specialties.some(item => item.specialtyId === chosen) && <option value={chosen} disabled>Current specialty unavailable</option>}
@@ -318,7 +338,7 @@ function EscalationEditor({ policyId, onSaved, blocked, onDirtyChange, onBusyCha
     {escalation && <p className={s.muted}>{escalation.usesDefault ? 'Default recipients' : 'Custom recipients'} · Saved separately from SLA deadlines.</p>}
     {!escalation && !error && <p className={s.muted} role="status">Loading escalation…</p>}
     {error && <p className={s.error} role="alert">{error}</p>}
-    {escalation && <fieldset className={s.form} disabled={busy}>
+    {escalation && <fieldset className={s.form} disabled={busy || blocked}>
       {([['Approaching deadline', warning, setWarning], ['Overdue', breach, setBreach]] as const).map(([label, list, set]) => <div key={label} className={s.roles}>
         <span>{label}</span>
         {roles.map(role => <label key={role} className={s.check}><input type="checkbox" aria-label={`${label} ${role}`} checked={list.includes(role)} onChange={() => set(toggle(list, role))} />{role === 'OPERATOR' ? 'Operator' : 'Manager'}</label>)}

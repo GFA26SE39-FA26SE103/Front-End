@@ -47,6 +47,19 @@ const renderEditor = (zones: typeof rectangleZone[] = []) => {
 };
 
 describe('ZoneEditorOverlay', () => {
+  it('locks zone fields and color controls while saving without losing the draft', () => {
+    const props = { zones: [rectangleZone], initialZoneId: rectangleZone.zoneId, onSave: vi.fn(), onDelete: vi.fn(), onCancel: vi.fn() };
+    const { rerender } = render(<ZoneEditorOverlay {...props} saving={false} />);
+    fireEvent.change(screen.getByLabelText('Zone name'), { target: { value: 'Current draft' } });
+    fireEvent.click(screen.getByText('Appearance & area'));
+    rerender(<ZoneEditorOverlay {...props} saving />);
+    for (const label of ['Zone name', 'Zone type', 'Zone area (m²)', 'Custom zone color']) expect(screen.getByLabelText(label)).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Green' })).toBeDisabled();
+    rerender(<ZoneEditorOverlay {...props} saving={false} />);
+    expect(screen.getByLabelText('Zone name')).toBeEnabled();
+    expect(screen.getByLabelText('Zone name')).toHaveValue('Current draft');
+  });
+
   it('keeps the saved zone selected and reloads its form for another update', async () => {
     const saved = { ...rectangleZone, name: 'Saved produce', zoneType: 'STORE_AISLE', areaM2: 42 };
     const onSave = vi.fn().mockResolvedValue(saved);

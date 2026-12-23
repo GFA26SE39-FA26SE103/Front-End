@@ -74,9 +74,9 @@ export function CameraConnectionConfiguration({ cameraId, onCancel, onSaved }: P
     <Dialog title="Configure camera connection" busy={saving || loading} onClose={onCancel}>
       <form className={s.dialogForm} aria-label="Configure camera connection" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
         <div className={s.grid}>
-          <Field label="Stream URL"><TextInput value={streamUrl} onChange={setStreamUrl} disabled={loading} placeholder="rtsp://192.168.1.198:554/stream2" /></Field>
-          <Field label="Username (optional)"><TextInput value={username} onChange={setUsername} disabled={loading} autoComplete="section-camera username" /></Field>
-          <Field label={hasStoredPassword ? 'New password (optional)' : 'Password (optional)'}><TextInput value={password} onChange={(value) => { setPassword(value); if (value) setRemoveStoredPassword(false); }} disabled={loading || removeStoredPassword} type="password" autoComplete="section-camera new-password" /></Field>
+          <Field label="Stream URL"><TextInput value={streamUrl} onChange={setStreamUrl} disabled={loading || saving} placeholder="rtsp://192.168.1.198:554/stream2" /></Field>
+          <Field label="Username (optional)"><TextInput value={username} onChange={setUsername} disabled={loading || saving} autoComplete="section-camera username" /></Field>
+          <Field label={hasStoredPassword ? 'New password (optional)' : 'Password (optional)'}><TextInput value={password} onChange={(value) => { setPassword(value); if (value) setRemoveStoredPassword(false); }} disabled={loading || saving || removeStoredPassword} type="password" autoComplete="section-camera new-password" /></Field>
         </div>
         {hasStoredPassword && <div className={s.credentialNote}>
           <span>Leave the new password blank to keep the stored password.</span>

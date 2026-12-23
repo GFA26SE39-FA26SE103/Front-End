@@ -620,6 +620,8 @@ describe('StoreLayout', () => {
 
     await waitFor(() => expect(deleteZone).toHaveBeenCalledWith('zone-1'));
     expect(await screen.findByText('Zone deleted.')).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Zone details' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('zone-editor-overlay')).not.toBeInTheDocument();
   });
 
   it('shows the selected zone draft rule, linked staff and the server reason for blocked deletion', async () => {

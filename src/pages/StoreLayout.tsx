@@ -400,6 +400,10 @@ export default function StoreLayout() {
     try {
       await deleteZone(zoneId);
       setZones(current => current.filter(zone => zone.zoneId !== zoneId));
+      setZoneEditing(false);
+      setFocusedZoneId(undefined);
+      setInitialZoneId(undefined);
+      setNextZone(current => current?.zoneId === zoneId ? null : current);
       setActionMessage('Zone deleted.');
     } finally {
       setZoneSaving(false);
