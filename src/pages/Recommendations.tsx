@@ -311,7 +311,7 @@ function ManagerRecommendations() {
       <h2>Suggestions</h2>
       {generated.recommendations.map(item => <Card className={s.suggestionCard} key={item.recommendationId}>
         <div className={s.toolbar}><h3>{problemTitle(item)}</h3><div className={s.badges}><Priority evidence={item.historicalEvidence} />{item.activePlan ? <PlanStatus plan={item.activePlan} />
-          : <Status status={value?.items.find(row => row.recommendationId === item.recommendationId)?.status ?? item.status} />}</div></div>
+          : outcome(item) ?? <Status status={value?.items.find(row => row.recommendationId === item.recommendationId)?.status ?? item.status} />}</div></div>
         {item.historicalEvidence && <p className={s.basis}>{factLine(item.historicalEvidence)}</p>}
         {item.activePlan ? <p className={s.suggestionText}>
           {new Date(item.activePlan.workDate + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })} · {item.activePlan.role} × {item.activePlan.target}
@@ -397,15 +397,23 @@ function QueueSupport({ item }: { item: Recommendation }) {
   return <strong className={s.queuePlan}>Add Floor Staff to the shift covering {hour(start)}–{hour(start + 1)} for queue support</strong>;
 }
 
+const impactLabels: Record<string, string> = {
+  PENDING: 'Awaiting coverage', SCHEDULED: 'Scheduled', MONITORING: 'Monitoring',
+  IMPROVED: 'Improved', STABLE: 'Little change', WORSENED: 'Worsened', INSUFFICIENT: 'Insufficient data',
+};
+
+function outcome(item: Recommendation) {
+  if (item.activePlan || item.status !== 'ACCEPTED') return null;
+  const status = item.impacts?.[0]?.status;
+  if (!status || !['IMPROVED', 'STABLE', 'WORSENED', 'INSUFFICIENT'].includes(status)) return null;
+  return <Chip tone={status === 'IMPROVED' ? 'success' : status === 'WORSENED' ? 'warning' : 'neutral'}>{impactLabels[status]}</Chip>;
+}
+
 function StaffingResults({ item, previous = false }: { item: Recommendation; previous?: boolean }) {
   const prior = item.staffing?.priorImpact;
   const rows = previous ? (prior ? [prior] : []) : item.impacts;
   if (!rows?.length) return null;
   const heading = previous ? 'Previous intervention' : 'Before & after';
-  const labels: Record<string, string> = {
-    PENDING: 'Awaiting coverage', SCHEDULED: 'Scheduled', MONITORING: 'Monitoring',
-    IMPROVED: 'Improved', STABLE: 'Little change', WORSENED: 'Worsened', INSUFFICIENT: 'Insufficient data',
-  };
   const date = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDateString('en-GB',
     { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const metric = item.recommendationType === 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE' ? 'Average queue' : 'Average occupancy';
@@ -417,7 +425,7 @@ function StaffingResults({ item, previous = false }: { item: Recommendation; pre
     const hour = row.hour == null ? '' : ' · ' + String(row.hour).padStart(2, '0') + ':00–' + String(row.hour + 1).padStart(2, '0') + ':00';
     return <section key={row.workDate + row.role + hour} className={s.staffEvidence}>
       <div className={s.actions}><h3>{heading}{hour}</h3>
-        <strong className={row.status === 'IMPROVED' ? s.improved : row.status === 'WORSENED' ? s.error : undefined}>{labels[row.status]}</strong>
+        {(previous || rows.length > 1 || !outcome(item)) && <strong className={row.status === 'IMPROVED' ? s.improved : row.status === 'WORSENED' ? s.error : undefined}>{impactLabels[row.status]}</strong>}
       </div>
       {row.before != null && row.after != null && row.baseline ? <div className={s.tableWrap}>
         <table aria-label={heading} className={s.table + ' ' + s.impact}>
@@ -475,8 +483,8 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
         <div><p className={s.eyebrow}>Improvement suggestion</p><h2>{problemTitle(value)}</h2></div>
       </div>
         <div className={s.actions}>
-          {plan ? <><PlanStatus plan={plan} /><PlanLink plan={plan} /></> : <Status status={value.status} />}
-          {!plan && accepted && (canPlan && value.zoneId && value.historicalEvidence?.dataScope === 'LIVE'
+          {plan ? <><PlanStatus plan={plan} /><PlanLink plan={plan} /></> : outcome(value) ?? <Status status={value.status} />}
+          {!plan && accepted && !value.impacts?.length && (canPlan && value.zoneId && value.historicalEvidence?.dataScope === 'LIVE'
             && (goesToSchedule || value.recommendationType === 'INSPECT_HISTORICAL_CONGESTION')
             ? <PlanStaffing id={value.recommendationId} zone={value.zoneId} coverage={goesToSchedule} hour={value.historicalEvidence.assessment?.repeatHour ?? value.historicalEvidence.localHour} />
             : goesToSchedule

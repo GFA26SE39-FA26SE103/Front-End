@@ -85,6 +85,17 @@ describe('D14 recommendation screens', () => {
     expect(screen.getByText('Scheduled')).toBeVisible();
   });
 
+  it.each([['STABLE', 'Little change'], ['WORSENED', 'Worsened'], ['INSUFFICIENT', 'Insufficient data']])(
+    'closes staffing for %s', async (status, label) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ...row, status: 'ACCEPTED', eventId: null,
+        recommendationType: 'INSPECT_HISTORICAL_CONGESTION',
+        historicalEvidence: { from: '2026-11-01', to: '2026-11-07', zoneName: 'Bakery', eventCount: 7, source: 'EVENTS', dataScope: 'LIVE' },
+        impacts: [{ status, workDate: '2026-11-09', role: 'Floor Staff', target: 1 }] }));
+      view('/manager/recommendations/' + id);
+      expect(await screen.findByText(label)).toBeVisible();
+      expect(screen.queryByText(/Plan staffing|Open schedule|Accepted/i)).not.toBeInTheDocument();
+    });
+
   it('shows measured queue and attendance changes for an accepted staffing target', async () => {
     signIn('MANAGER');
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ...row, status: 'ACCEPTED', eventId: null,
@@ -94,7 +105,8 @@ describe('D14 recommendation screens', () => {
         role: 'Floor Staff', target: 1, beforeStaff: 0, afterStaff: 1, before: 8, after: 3 }] }));
     view('/manager/recommendations/' + id);
     expect(await screen.findByText('Improved')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Plan staffing' })).toBeVisible();
+    expect(screen.queryByText('Plan staffing')).not.toBeInTheDocument();
+    expect(screen.queryByText('Accepted')).not.toBeInTheDocument();
     expect(screen.queryByText('Decision recorded')).not.toBeInTheDocument();
     expect(screen.getByText('Average queue (people)').parentElement).toHaveTextContent('83');
     expect(screen.getByText('Floor Staff checked in').parentElement).toHaveTextContent('01');
