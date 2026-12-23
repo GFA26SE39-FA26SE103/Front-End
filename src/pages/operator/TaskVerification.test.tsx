@@ -30,6 +30,38 @@ describe('Operator evidence verification', () => {
     URL.revokeObjectURL = vi.fn();
   });
 
+  it('disables both decisions while the parent task is stale', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getTaskEvidence).mockResolvedValue(evidence());
+    const view = render(<TaskVerification task={task} canReview stale onDecided={vi.fn()} />);
+    expect(await screen.findByRole('button', { name: 'Verify task' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Verify task' }));
+    expect(verifyTask).not.toHaveBeenCalled();
+    view.rerender(<TaskVerification task={task} canReview stale={false} onDecided={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Verify task' })).toBeEnabled();
+  });
+  it('waits for evidence for the new task version before allowing review', async () => {
+    vi.mocked(getTaskEvidence).mockResolvedValueOnce(evidence());
+    const view = render(<TaskVerification task={task} canReview onDecided={vi.fn()} />);
+    expect(await screen.findByRole('button', { name: 'Verify task' })).toBeEnabled();
+    let resolve!: (value: TaskEvidence) => void;
+    vi.mocked(getTaskEvidence).mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+    view.rerender(<TaskVerification task={{ ...task, updatedAt: '2026-10-25T04:21:00Z' }} canReview onDecided={vi.fn()} />);
+    expect(screen.getByText('Loading evidence…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Verify task' })).not.toBeInTheDocument();
+    resolve(evidence());
+    expect(await screen.findByRole('button', { name: 'Verify task' })).toBeEnabled();
+  });
+  it('retries a failed evidence request', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getTaskEvidence).mockRejectedValueOnce(new Error('Evidence offline')).mockResolvedValueOnce(evidence());
+    render(<TaskVerification task={task} canReview onDecided={vi.fn()} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Evidence offline');
+    await user.click(screen.getByRole('button', { name: 'Retry evidence' }));
+    expect(await screen.findByRole('button', { name: 'Verify task' })).toBeEnabled();
+    expect(getTaskEvidence).toHaveBeenCalledTimes(2);
+  });
   it('shows the note and photos, then verifies with the version the Operator reviewed', async () => {
     const user = userEvent.setup(); const decided = vi.fn();
     vi.mocked(getTaskEvidence).mockResolvedValue(evidence());
@@ -96,6 +128,7 @@ describe('Operator evidence verification', () => {
     await user.type(screen.getByLabelText(/Rejection reason/), 'Add the before photo');
     await user.click(screen.getByRole('button', { name: 'Confirm rejection' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('This task changed while you were reviewing'));
+    expect(screen.getByRole('button', { name: 'Confirm rejection' })).toBeDisabled();
   });
 
   it('lets a Manager read submissions without review controls', async () => {

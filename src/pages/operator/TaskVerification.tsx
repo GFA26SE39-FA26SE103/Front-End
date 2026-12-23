@@ -50,24 +50,32 @@ export function TaskSubmissionSummary({ submission, awaitingAuto }: { submission
  * Report 3 Figure 21 Operator Evidence Verification: the pending completion record with its before/after photos and
  * Verify / Reject controls, plus earlier submissions. The performer cannot verify their own work (BR-27).
  */
-export function TaskVerification({ task, canReview, onDecided }: { task: OperationalTask; canReview: boolean; onDecided: (message: string) => void }) {
+export function TaskVerification({ task, canReview, stale = false, onRefresh, onDecided }: { task: OperationalTask; canReview: boolean; stale?: boolean; onRefresh?: () => void; onDecided: (message: string) => void }) {
   const [evidence, setEvidence] = useState<TaskEvidence>();
   const [loadError, setLoadError] = useState('');
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [evidenceVersion, setEvidenceVersion] = useState('');
+  const [blockedVersion, setBlockedVersion] = useState('');
+  const version = `${task.taskId}:${task.updatedAt}`;
+  const reviewBlocked = stale || evidenceVersion !== version || blockedVersion === version || (!!evidence && evidence.taskStatus !== task.status);
+  function retryEvidence() { setEvidenceVersion(''); setLoadError(''); setAttempt(value => value + 1); onRefresh?.(); }
+
+  useEffect(() => { setRejecting(false); setReason(''); setError(''); }, [version]);
 
   useEffect(() => {
     const controller = new AbortController();
     void getTaskEvidence(task.taskId, controller.signal).then(next => {
-      if (!controller.signal.aborted) { setEvidence(next); setLoadError(''); }
+      if (!controller.signal.aborted) { setEvidence(next); setEvidenceVersion(version); setLoadError(''); }
     }).catch(cause => { if (!controller.signal.aborted) setLoadError(problem(cause)); });
     return () => controller.abort();
-  }, [task.taskId, task.updatedAt]);
+  }, [task.taskId, task.updatedAt, version, attempt]);
 
-  if (loadError) return <Card><CardHeader title="Evidence" /><p className={s.error} role="alert">{loadError}</p></Card>;
-  if (!evidence) return <Card><CardHeader title="Evidence" /><p className={s.message} role="status">Loading evidence…</p></Card>;
+  if (loadError) return <Card><CardHeader title="Evidence" /><p className={s.error} role="alert">{loadError}</p><Button variant="secondary" onClick={retryEvidence}>Retry evidence</Button></Card>;
+  if (!evidence || evidenceVersion !== version) return <Card><CardHeader title="Evidence" /><p className={s.message} role="status">Loading evidence…</p></Card>;
 
   const pending = task.status === 'SUBMITTED' ? evidence.submissions.find(x => x.reviewStatus === 'PENDING') : undefined;
   const earlier = evidence.submissions.filter(x => x !== pending);
@@ -81,23 +89,31 @@ export function TaskVerification({ task, canReview, onDecided }: { task: Operati
   const metricException = mode === 'MANUAL' && (evidence.verificationMethod ?? task.verificationMethod) === 'OPERATOR_METRIC_EXCEPTION';
 
   async function decide(action: 'verify' | 'reject') {
+    if (reviewBlocked || busy || !canReview || !pending || awaitingAuto) return;
+    if (action === 'verify' && missing.length > 0) return;
     if (action === 'reject' && !reason.trim()) return setError('Write why the work is rejected so the Staff member can fix it.');
     setBusy(true); setError('');
     try {
       const result = action === 'verify' ? await verifyTask(task.taskId, task.updatedAt) : await rejectTask(task.taskId, reason.trim(), task.updatedAt);
-      setEvidence(result.evidence); setRejecting(false); setReason('');
+      setBlockedVersion(version);
+      setRejecting(false); setReason('');
       onDecided(action === 'verify' ? 'Task verified.' : result.status !== 'OFFERED'
         ? 'Task returned to the Staff member for rework.'
         : isReplacement
           ? 'The replacement Staff member\'s work was rejected. Automatic dispatch stopped; assign a different Staff member below.'
           : 'Rejected twice: the task is being offered to a different Staff member with the same specialty.');
     } catch (cause) {
+      if (cause instanceof ApiError && cause.code === 'TASK_CHANGED') setBlockedVersion(version);
       setError(cause instanceof ApiError && cause.code === 'TASK_CHANGED' ? 'This task changed while you were reviewing. Refresh it and review again.' : problem(cause));
     } finally {
       setBusy(false);
     }
   }
 
+  if (!pending && task.status === 'SUBMITTED') return <Card><CardHeader title="Evidence" />
+    <p className={s.info}>No pending submission available. Refresh the task and evidence.</p>
+    <Button variant="secondary" onClick={retryEvidence}>Retry evidence</Button>
+  </Card>;
   if (!pending && earlier.length === 0) return null;
   return <Card>
     <CardHeader title={pending && !awaitingAuto ? 'Evidence verification' : 'Submissions'} />
@@ -117,21 +133,23 @@ export function TaskVerification({ task, canReview, onDecided }: { task: Operati
           ? <p className={s.info}>This is the replacement Staff member's work. Rejecting it stops automatic dispatch and returns the task to you for manual assignment.</p>
           : priorRejections > 0 && <p className={s.info}>This Staff member's work was rejected {priorRejections === 1 ? 'once' : `${priorRejections} times`} before. Another rejection sends the task to a different Staff member automatically.</p>}
         {canReview ? <>
+          {reviewBlocked && <p className={s.info}>Refresh the task and evidence before reviewing.</p>}
+          {reviewBlocked && onRefresh && <Button variant="secondary" disabled={busy} onClick={retryEvidence}>Refresh review</Button>}
           {rejecting && <label className={s.form}>Rejection reason (required)<textarea rows={3} maxLength={2000} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} placeholder="What still needs to be done?" /></label>}
           {error && <p className={s.error} role="alert">{error}</p>}
           <div className={s.actions}>
             {rejecting ? <>
               <Button variant="secondary" disabled={busy} onClick={() => { setRejecting(false); setError(''); }}>Cancel</Button>
-              <Button variant="dangerGhost" disabled={busy} onClick={() => void decide('reject')}>{busy ? 'Rejecting…' : 'Confirm rejection'}</Button>
+              <Button variant="dangerGhost" disabled={busy || reviewBlocked} onClick={() => void decide('reject')}>{busy ? 'Rejecting…' : 'Confirm rejection'}</Button>
             </> : <>
-              <Button variant="secondary" disabled={busy} onClick={() => setRejecting(true)}>Reject</Button>
-              <Button disabled={busy || missing.length > 0} onClick={() => void decide('verify')}>{busy ? 'Verifying…' : 'Verify task'}</Button>
+              <Button variant="secondary" disabled={busy || reviewBlocked} onClick={() => setRejecting(true)}>Reject</Button>
+              <Button disabled={busy || reviewBlocked || missing.length > 0} onClick={() => void decide('verify')}>{busy ? 'Verifying…' : 'Verify task'}</Button>
             </>}
           </div>
         </> : <p className={s.muted}>Verification requires an Operator account.</p>}
       </>}
     </>}
-    {earlier.length > 0 && <div className={s.stack}>{pending && <h3 className={s.subheading}>Earlier submissions</h3>}
-      {earlier.map(x => <TaskSubmissionSummary key={x.submissionId} submission={x} />)}</div>}
+    {earlier.length > 0 && <details className={s.stack}><summary>Earlier submissions · {earlier.length}</summary>
+      {earlier.map(x => <TaskSubmissionSummary key={x.submissionId} submission={x} />)}</details>}
   </Card>;
 }

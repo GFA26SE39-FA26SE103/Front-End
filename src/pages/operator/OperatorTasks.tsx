@@ -43,7 +43,7 @@ const offerTone = (offer: TaskOffer) => offer.status === 'ACCEPTED' ? 'success' 
 
 export default function OperatorTasks() {
   const scroll = useHistoryScroll<HTMLDivElement>();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const requested = params.get('status') ?? '';
   const status = requested === 'ALL' || taskStatuses.some(value => value === requested) ? requested : '';
   const [creating, setCreating] = useState(false);
@@ -51,7 +51,16 @@ export default function OperatorTasks() {
   const canCreate = loadSession()?.user.role === 'OPERATOR';
   const load = useCallback((signal: AbortSignal) => listTasks({ status: status === 'ALL' ? taskStatuses.join(',') : status }, signal), [status]);
   const { data: tasks, error, refresh } = useTaskPolling(load, false, true);
-  const board = useBoard(tasks, 'Task');
+  const attention = params.get('attention') ?? '';
+  const scopedTasks = attention === 'assignment' ? tasks?.filter(task => task.needsAssignment) : tasks;
+  const board = useBoard(scopedTasks, 'Task');
+  function focusTasks(value: 'assignment' | 'verification' | '') {
+    const next = new URLSearchParams(params);
+    next.delete('page'); next.delete('attention'); next.delete('status');
+    if (value === 'assignment') next.set('attention', value);
+    if (value === 'verification') next.set('status', 'SUBMITTED');
+    setParams(next);
+  }
   return <OperatorLayout title="Tasks">
     <div ref={scroll} className={list.page}>
       {canCreate && creating && <CreateTaskDialog onClose={() => setCreating(false)} onSaved={saved => {
@@ -60,7 +69,12 @@ export default function OperatorTasks() {
       {created && <p className={s.success} role="status">Task created: {created.title}.{' '}
         <DetailLink to={`/operator/tasks/${encodeURIComponent(created.taskId)}`}>View task</DetailLink></p>}
       <div className={s.stats}>
-        {[['Total tasks', tasks?.length], ['Needs assignment', tasks?.filter(t => t.needsAssignment).length], ['In progress', tasks?.filter(t => t.status === 'IN_PROGRESS').length], ['Pending verification', tasks?.filter(t => t.status === 'SUBMITTED').length]].map(([label, count]) => <div className={s.stat} key={label}><span className={s.muted}>{label}</span><strong>{count ?? '—'}</strong></div>)}
+        {[['Tasks in this view', tasks?.length], ['Needs assignment', tasks?.filter(t => t.needsAssignment).length], ['In progress', tasks?.filter(t => t.status === 'IN_PROGRESS').length], ['Pending verification', tasks?.filter(t => t.status === 'SUBMITTED').length]].map(([label, count]) => <div className={s.stat} key={label}><span className={s.muted}>{label}</span><strong>{count ?? '—'}</strong></div>)}
+      </div>
+      <div className={s.tools} aria-label="Task shortcuts">
+        <Button variant="secondary" aria-pressed={attention === 'assignment'} onClick={() => focusTasks('assignment')}>Needs assignment</Button>
+        <Button variant="secondary" aria-pressed={status === 'SUBMITTED'} onClick={() => focusTasks('verification')}>Pending verification</Button>
+        <Button variant="secondary" onClick={() => focusTasks('')}>Active tasks</Button>
       </div>
       {board.filters(
         <label>Status<select name="status" defaultValue={status}>
@@ -85,7 +99,7 @@ export default function OperatorTasks() {
             <td><TaskStatusChip task={task} /></td>
             <td>{task.needsAssignment ? <Chip tone="warning">Needs assignment</Chip> : task.assigneeName ?? 'Unassigned'}</td>
             <td>{date(task.createdAt)}</td>
-            <td><DetailLink to={`/operator/tasks/${encodeURIComponent(task.taskId)}`} aria-label={`View details for ${task.title}`}>View details</DetailLink></td>
+            <td><DetailLink to={`/operator/tasks/${encodeURIComponent(task.taskId)}`} aria-label={`View details for ${task.title}`}>{task.needsAssignment ? 'Assign' : task.status === 'SUBMITTED' ? 'Review submission' : 'View details'}</DetailLink></td>
           </tr>)}</tbody>
         </table></div>}
         {tasks && board.pager}
@@ -192,38 +206,35 @@ function TaskDetail({ taskId }: { taskId: string }) {
   const load = useCallback((signal: AbortSignal) => getTask(taskId, signal), [taskId]);
   const { data: task, error, refresh, checkedAt } = useTaskPolling(load, assigning, true);
   const canAssign = loadSession()?.user.role === 'OPERATOR';
-  // null until the offers load; false when automatic dispatch never found anyone to offer the task to.
-  const [ringOffersSent, setRingOffersSent] = useState<boolean | null>(null);
   return <OperatorLayout title="Task details" updatedAt={error ? undefined : checkedAt?.toISOString()}>
     <div ref={scroll} className={list.page}>
       <div><DetailBack fallback={returnTo ?? '/operator/tasks'} /></div>
       {notice && <p className={s.success} role="status">{notice}</p>}
-      {error && <p className={s.error} role="alert">{error}{task ? ' Details may be stale; assignment is disabled until data is available.' : ''} <Button variant="secondary" onClick={refresh}>Retry task</Button></p>}
+      {error && <p className={s.error} role="alert">{error}{task ? ' Details may be stale; assignment and review are disabled until data is available.' : ''} <Button variant="secondary" onClick={refresh}>Retry task</Button></p>}
       {!task && !error && <p className={s.message} role="status">Loading task…</p>}
-      <Card><h2 className={s.taskTitle}>{task?.title ?? 'Task unavailable'}</h2></Card>
+      {!task && error && <Card><h2 className={s.taskTitle}>Task unavailable</h2></Card>}
       {task && <>
-        {task.needsAssignment && <p className={s.error}>Operator exception: {task.lastAssignmentEndReason === 'REJECTED_AFTER_REASSIGNMENT'
-          ? 'the replacement Staff member\'s work was rejected, so automatic dispatch stopped.'
-          : ringOffersSent === false
-            ? 'no eligible Staff member was checked in within the dispatch rings, so no offer was sent.'
-            : 'every eligible Staff member in the dispatch rings declined or let the offer expire.'} Assign the task manually; it is assigned only after the Staff member accepts.</p>}
+        <Card><div className={s.heading}><h2 className={s.taskTitle}>{task.title}</h2><div className={s.badges}><Priority value={task.priority} /><TaskStatusChip task={task} /></div></div>
+          <p className={s.muted}>{task.zoneName} · {task.assigneeName ?? (task.pendingManualStaffName ? `Waiting for ${task.pendingManualStaffName} to accept` : 'Unassigned')}</p>
+          {canAssign && ['OFFERED', 'ACCEPTED'].includes(task.status) && <Button disabled={!!error} onClick={() => setAssigning(true)}>{task.assigneeUserId ? 'Reassign task' : 'Assign task'}</Button>}
+        </Card>
+        {task.needsAssignment && <p className={s.info}>Manual assignment required.{task.lastAssignmentEndReason === 'REJECTED_AFTER_REASSIGNMENT' ? " The replacement Staff member's work was rejected; automatic dispatch stopped." : ''}</p>}
         {task.eventClearedAt && <p className={s.info}>The source event cleared at {date(task.eventClearedAt)}.</p>}
         <div className={s.detail}><div className={s.stack}>
+          <TaskVerification task={task} canReview={canAssign} stale={!!error} onRefresh={refresh} onDecided={message => { setNotice(message); refresh(); }} />
           <Card><CardHeader title="Work instructions" /><p className={s.instructions}>{task.instructions || 'No additional instructions.'}</p><dl className={s.kv}>
-            <dt>Task ID</dt><dd>{taskId}</dd><dt>Origin</dt><dd>{source(task.origin)}</dd><dt>Source</dt><dd>{task.sourceCode}</dd><dt>Zone</dt><dd>{task.zoneName}</dd>
+            <dt>Origin</dt><dd>{source(task.origin)}</dd><dt>Source</dt><dd>{task.sourceCode}</dd><dt>Zone</dt><dd>{task.zoneName}</dd>
             {task.raisedFrom && <><dt>Priority changed</dt><dd>{displayStatus(task.raisedFrom)} → {displayStatus(task.priority)}</dd></>}
-          </dl></Card>
+          </dl><details><summary>Task information</summary><p className={s.muted}>{taskId}</p></details></Card>
           <Card><CardHeader title="Progress" /><ol className={s.timeline}>
-            <li>Created · {date(task.createdAt)}</li><li>Assigned · {date(task.assignedAt)}</li><li>Accepted · {date(task.acceptedAt)}</li>
-            {task.plannedStartAt && <li>Planned start · {date(task.plannedStartAt)}</li>}<li>Started · {date(task.startedAt)}</li><li>Submitted · {date(task.submittedAt)}</li>
+            <li>Created · {date(task.createdAt)}</li>{task.assignedAt && <li>Assigned · {date(task.assignedAt)}</li>}{task.acceptedAt && <li>Accepted · {date(task.acceptedAt)}</li>}
+            {task.plannedStartAt && <li>Planned start · {date(task.plannedStartAt)}</li>}{task.startedAt && <li>Started · {date(task.startedAt)}</li>}{task.submittedAt && <li>Submitted · {date(task.submittedAt)}</li>}
           </ol></Card>
-          <TaskVerification task={task} canReview={canAssign} onDecided={message => { setNotice(message); refresh(); }} />
         </div><div className={s.stack}><Card><CardHeader title="Assignment" />
-          <dl className={s.kv}><dt>Status</dt><dd>{labels[task.status] ?? displayStatus(task.status)}</dd><dt>Staff</dt><dd>{task.assigneeName ?? 'Unassigned'}</dd><dt>Method</dt><dd>{assignmentMethod(task)}</dd><dt>Verification</dt><dd>{task.verificationMode ? `${task.verificationMode}${task.verificationMethod ? ` · ${task.verificationMethod.replaceAll('_', ' ').toLowerCase()}` : ''}` : '—'}</dd><dt>Updated</dt><dd>{date(task.updatedAt)}</dd></dl>
+          <dl className={s.kv}><dt>Method</dt><dd>{assignmentMethod(task)}</dd><dt>Verification</dt><dd>{task.verificationMode ? `${task.verificationMode}${task.verificationMethod ? ` · ${task.verificationMethod.replaceAll('_', ' ').toLowerCase()}` : ''}` : '—'}</dd><dt>Updated</dt><dd>{date(task.updatedAt)}</dd></dl>
+          {!canAssign && <p className={s.muted}>Assignment actions require an Operator account.</p>}
           {!!task.rejectionCount && <div className={s.badges}><AssignmentFlags task={task} /></div>}
-          {canAssign && ['OFFERED', 'ACCEPTED'].includes(task.status) ? <Button disabled={!!error} onClick={() => setAssigning(true)}>{task.assigneeUserId ? 'Reassign task' : 'Assign task'}</Button>
-            : !canAssign && <p className={s.muted}>Assignment actions require an Operator account.</p>}
-        </Card><TaskOffers taskId={task.taskId} onLoaded={setRingOffersSent} /></div></div>
+        </Card>{(task.responseDeadlineAt || task.resolutionDeadlineAt) && <Card><CardHeader title="SLA deadlines" /><dl className={s.kv}><dt>Respond by</dt><dd>{date(task.responseDeadlineAt ?? null)}</dd><dt>Resolve by</dt><dd>{date(task.resolutionDeadlineAt ?? null)}</dd></dl></Card>}<TaskOffers taskId={task.taskId} /></div></div>
         {assigning && <AssignDialog key={task.taskId} task={task} onClose={() => setAssigning(false)} onConflict={refresh} onSaved={saved => {
           setAssigning(false);
           setNotice(saved.assigneeUserId ? `Task assigned to ${saved.assigneeName ?? 'Staff'}.` : `Assignment request sent to ${saved.pendingManualStaffName ?? 'the Staff member'}. The task is assigned only after they accept.`);
@@ -234,11 +245,10 @@ function TaskDetail({ taskId }: { taskId: string }) {
   </OperatorLayout>;
 }
 
-function TaskOffers({ taskId, onLoaded }: { taskId: string; onLoaded?: (ringOffersSent: boolean) => void }) {
+function TaskOffers({ taskId }: { taskId: string }) {
   const load = useCallback((signal: AbortSignal) => listTaskOffers({ taskId }, signal), [taskId]);
   const { data: offers, error, checkedAt, refresh } = useTaskPolling(load, false, true);
-  useEffect(() => { if (offers) onLoaded?.(offers.some(offer => offer.dispatchScope !== 'MANUAL')); }, [offers, onLoaded]);
-  return <Card><CardHeader title="Dispatch offers"><PageUpdatedAt updatedAt={error ? undefined : checkedAt?.toISOString()} /></CardHeader>
+  return <Card><details><summary>Dispatch offers</summary><PageUpdatedAt updatedAt={error ? undefined : checkedAt?.toISOString()} />
     {error && <p className={s.error} role="alert">{error} <Button variant="secondary" onClick={refresh}>Retry offers</Button></p>}
     {!offers && !error && <p className={s.message} role="status">Loading offers…</p>}
     {offers?.length === 0 && <p className={s.message}>No Staff offers were sent for this Task.</p>}
@@ -248,7 +258,7 @@ function TaskOffers({ taskId, onLoaded }: { taskId: string; onLoaded?: (ringOffe
       <dl className={s.offerFacts}><dt>Offered</dt><dd>{date(offer.createdAt)}</dd><dt>{offer.respondedAt ? 'Responded' : 'Expires'}</dt><dd>{date(offer.respondedAt ?? offer.expiresAt)}</dd></dl>
       {offer.closedReason && <p className={s.muted}>{offer.closedReason}</p>}
     </li>)}</ol>}
-  </Card>;
+  </details></Card>;
 }
 
 function AssignDialog({ task, onClose, onSaved, onConflict }: { task: OperationalTask; onClose: () => void; onSaved: (task: OperationalTask) => void; onConflict: () => void }) {
@@ -270,6 +280,7 @@ function AssignDialog({ task, onClose, onSaved, onConflict }: { task: Operationa
   const reasonRequired = !!task.assigneeUserId || chosen?.assignedToZone === false;
   async function save(event: FormEvent) {
     event.preventDefault();
+    if (busy || conflict) return;
     if (!chosen) return setError('Choose a Staff member.');
     if (reasonRequired && !reason.trim()) return setError('A reason is required for reassignment or assignment outside this Zone.');
     setBusy(true); setError('');
@@ -293,7 +304,7 @@ function AssignDialog({ task, onClose, onSaved, onConflict }: { task: Operationa
       {conflict && <p className={s.info}>Close this dialog to review the latest Task before assigning again.</p>}
       <div className={s.actions}><Button variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
         {!conflict && <Button variant="secondary" disabled={busy} onClick={() => { setStaff(undefined); setUserId(''); setRetry(n => n + 1); }}>Refresh candidates</Button>}
-        <Button type="submit" disabled={busy || !chosen || conflict}>{busy ? 'Assigning…' : 'Confirm assignment'}</Button></div>
+        <Button type="submit" disabled={busy || !chosen || conflict}>{busy ? 'Sending…' : 'Send assignment request'}</Button></div>
     </form>
   </Dialog>;
 }

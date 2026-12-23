@@ -45,6 +45,22 @@ describe('Operator Task Board', () => {
       { userId: 'staff-2', fullName: 'Minh', assignedToZone: false, activeTasks: 1, shiftEndsAt: '2026-10-25T09:00:00Z' },
     ]);
   });
+  it('does not call a loading task unavailable', () => {
+    vi.mocked(getTask).mockImplementation(() => new Promise(() => {}));
+    page('/operator/tasks/task-1');
+    expect(screen.getByRole('status')).toHaveTextContent('Loading task…');
+    expect(screen.queryByRole('heading', { name: 'Task unavailable' })).not.toBeInTheDocument();
+  });
+  it('uses shortcuts to focus assignment and submitted work', async () => {
+    const user = userEvent.setup();
+    page();
+    await screen.findByRole('link', { name: `View details for ${task.title}` });
+    await user.click(screen.getByRole('button', { name: 'Needs assignment' }));
+    expect(screen.getByRole('button', { name: 'Needs assignment' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('link', { name: `View details for ${task.title}` })).toHaveTextContent('Assign');
+    await user.click(screen.getByRole('button', { name: 'Pending verification' }));
+    await waitFor(() => expect(listTasks).toHaveBeenLastCalledWith({ status: 'SUBMITTED' }, expect.any(AbortSignal)));
+  });
   it('previews SLA and retries a manual task with the same ID and no client-supplied SLA', async () => {
     vi.mocked(getManualTaskOptions).mockResolvedValue({
       zones: [{ zoneId: 'zone-1', name: 'Checkout', floorName: 'Ground floor' }],
@@ -174,14 +190,12 @@ describe('Operator Task Board', () => {
     expect(screen.getByText('Wave 1 · same zone')).toBeInTheDocument();
     expect(listTaskOffers).toHaveBeenCalledWith({ taskId: 'task-1' }, expect.any(AbortSignal));
   });
-  it('says why the task needs assignment: nobody to offer it to, or every offer declined or expired', async () => {
+  it('does not infer why assignment is needed from an incomplete offer history', async () => {
     vi.mocked(listTaskOffers).mockResolvedValue([]);
-    const view = page('/operator/tasks/task-1');
-    expect(await screen.findByText(/no eligible Staff member was checked in within the dispatch rings, so no offer was sent/)).toBeInTheDocument();
-    view.unmount();
-    vi.mocked(listTaskOffers).mockResolvedValue([{ ...offer, status: 'EXPIRED' }]);
     page('/operator/tasks/task-1');
-    expect(await screen.findByText(/every eligible Staff member in the dispatch rings declined or let the offer expire/)).toBeInTheDocument();
+    expect(await screen.findByText('Manual assignment required.')).toBeInTheDocument();
+    expect(screen.queryByText(/no eligible Staff member was checked in/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/every eligible Staff member/)).not.toBeInTheDocument();
   });
   it('keeps an event-cleared in-progress task active and prevents reassignment', async () => {
     vi.mocked(getTask).mockResolvedValue({ ...task, status: 'IN_PROGRESS', assigneeUserId: 'staff-1', assigneeName: 'Linh', eventClearedAt: '2026-10-25T04:10:00Z' });
@@ -199,11 +213,11 @@ describe('Operator Task Board', () => {
     const dialog = within(screen.getByRole('dialog'));
     await dialog.findByRole('option', { name: /Minh/ });
     await user.selectOptions(dialog.getByLabelText('Staff member'), 'staff-2');
-    await user.click(dialog.getByRole('button', { name: 'Confirm assignment' }));
+    await user.click(dialog.getByRole('button', { name: 'Send assignment request' }));
     expect(dialog.getByRole('alert')).toHaveTextContent('A reason is required');
     expect(assignTask).not.toHaveBeenCalled();
     await user.type(dialog.getByLabelText('Reason (required)'), 'Support from nearby Zone');
-    await user.click(dialog.getByRole('button', { name: 'Confirm assignment' }));
+    await user.click(dialog.getByRole('button', { name: 'Send assignment request' }));
     await waitFor(() => expect(assignTask).toHaveBeenCalledWith('task-1', { staffUserId: 'staff-2', reason: 'Support from nearby Zone', expectedUpdatedAt: task.updatedAt }));
     expect(await screen.findByText('Task assigned to Minh.')).toBeInTheDocument();
   });
@@ -215,9 +229,9 @@ describe('Operator Task Board', () => {
     const dialog = within(screen.getByRole('dialog'));
     expect(await dialog.findByRole('option', { name: 'Linh · Assigned to this zone · No active tasks' })).toBeInTheDocument();
     await user.selectOptions(dialog.getByLabelText('Staff member'), 'staff-1');
-    await user.click(dialog.getByRole('button', { name: 'Confirm assignment' }));
+    await user.click(dialog.getByRole('button', { name: 'Send assignment request' }));
     expect(await dialog.findByRole('alert')).toHaveTextContent('This task changed.');
-    expect(dialog.getByRole('button', { name: 'Confirm assignment' })).toBeDisabled();
+    expect(dialog.getByRole('button', { name: 'Send assignment request' })).toBeDisabled();
     await user.click(dialog.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(getTask).toHaveBeenCalledTimes(2));
   });
@@ -228,10 +242,10 @@ describe('Operator Task Board', () => {
     await user.click(await screen.findByRole('button', { name: 'Assign task' }));
     const dialog = within(screen.getByRole('dialog'));
     await user.selectOptions(dialog.getByLabelText('Staff member'), 'staff-1');
-    await user.click(dialog.getByRole('button', { name: 'Confirm assignment' }));
+    await user.click(dialog.getByRole('button', { name: 'Send assignment request' }));
 
     expect(await dialog.findByRole('alert')).toHaveTextContent('Assignment service is unavailable.');
-    expect(dialog.getByRole('button', { name: 'Confirm assignment' })).toBeEnabled();
+    expect(dialog.getByRole('button', { name: 'Send assignment request' })).toBeEnabled();
     expect(dialog.getByRole('button', { name: 'Refresh candidates' })).toBeEnabled();
     expect(getTask).toHaveBeenCalledTimes(1);
   });
@@ -242,10 +256,10 @@ describe('Operator Task Board', () => {
     await user.click(await screen.findByRole('button', { name: 'Assign task' }));
     const dialog = within(screen.getByRole('dialog'));
     await user.selectOptions(dialog.getByLabelText('Staff member'), 'staff-1');
-    await user.click(dialog.getByRole('button', { name: 'Confirm assignment' }));
+    await user.click(dialog.getByRole('button', { name: 'Send assignment request' }));
 
     expect(await dialog.findByRole('alert')).toHaveTextContent('workload limit');
-    expect(dialog.getByRole('button', { name: 'Confirm assignment' })).toBeEnabled();
+    expect(dialog.getByRole('button', { name: 'Send assignment request' })).toBeEnabled();
     expect(getTask).toHaveBeenCalledTimes(1);
   });
   it('shows no eligible Staff without enabling confirmation', async () => {
@@ -254,18 +268,18 @@ describe('Operator Task Board', () => {
     await user.click(await screen.findByRole('button', { name: 'Assign task' }));
     const dialog = within(screen.getByRole('dialog'));
     expect(await dialog.findByText(/No eligible Staff available/)).toBeInTheDocument();
-    expect(dialog.getByRole('button', { name: 'Confirm assignment' })).toBeDisabled();
+    expect(dialog.getByRole('button', { name: 'Send assignment request' })).toBeDisabled();
   });
   it('keeps the task heading clean and preserves verification and exception information', async () => {
     vi.mocked(getTask).mockResolvedValue({ ...task, verificationMode: 'MANUAL', verificationMethod: 'OPERATOR_EVIDENCE', rejectionCount: 3, lastAssignmentEndReason: 'REJECTED_AFTER_REASSIGNMENT' });
     page('/operator/tasks/task-1');
     const title = await screen.findByRole('heading', { name: task.title });
-    expect(title.parentElement?.textContent).toBe(task.title);
+    expect(title.textContent).toBe(task.title);
     expect(screen.queryByText('SLA snapshot')).not.toBeInTheDocument();
     expect(screen.getByText(/MANUAL.*operator evidence/)).toBeVisible();
     expect(screen.getByText('Rejected 3×')).toBeInTheDocument();
     expect(screen.getByText('Replacement rejected · Operator must assign')).toBeInTheDocument();
-    expect(screen.getByText(/Operator exception: the replacement Staff member/)).toBeInTheDocument();
+    expect(screen.getByText(/Manual assignment required. The replacement Staff member/)).toBeInTheDocument();
   });
   it('waits for Staff acceptance after a manual assignment request', async () => {
     const user = userEvent.setup();
@@ -276,7 +290,7 @@ describe('Operator Task Board', () => {
     const dialog = within(screen.getByRole('dialog'));
     await dialog.findByRole('option', { name: /Linh/ });
     await user.selectOptions(dialog.getByLabelText('Staff member'), 'staff-1');
-    await user.click(dialog.getByRole('button', { name: 'Confirm assignment' }));
+    await user.click(dialog.getByRole('button', { name: 'Send assignment request' }));
     expect(await screen.findByText('Assignment request sent to Linh. The task is assigned only after they accept.')).toBeInTheDocument();
     expect(await screen.findByText('Operator request sent · waiting for Linh to accept')).toBeInTheDocument();
   });
