@@ -59,7 +59,7 @@ function factLine(evidence: HistoricalRecommendationEvidence) {
   const noun = evidence.source === 'INCIDENTS' ? 'incident' : 'event';
   const facts = [evidence.eventCount + ' ' + noun + (evidence.eventCount === 1 ? '' : 's')];
   if (a.criticalCount) facts.push(a.criticalCount + ' critical');
-  if (a.longestMinutes !== null && a.longestMinutes >= 1) facts.push(a.longestMinutes + ' min max');
+  if (a.longestMinutes !== null && a.longestMinutes >= 1) facts.push('Longest ' + a.longestMinutes + ' min');
   if (a.trigger === 'SURGE') facts.push(a.previousWeek + ' → ' + a.recentWeek + ' weekly');
   if (a.trigger === 'CLUSTER') facts.push('Within 1 hour');
   if (a.trigger === 'FREQUENT') facts.push('Repeated within 7 days');
@@ -238,10 +238,10 @@ function ManagerRecommendations() {
   const request = useRef<AbortController | null>(null);
   const zoneLoad = useCallback((signal: AbortSignal) => listEventZones(signal), []);
   const zones = useResource(zoneLoad);
-  const load = useCallback((signal: AbortSignal) => listRecommendations('manager', page, status, signal, draft.zoneId || undefined), [page, status, draft.zoneId]);
+  const load = useCallback((signal: AbortSignal) => listRecommendations('manager', page, status, signal), [page, status]);
   const { value, error, refresh } = useResource(load, true);
   useEffect(() => () => request.current?.abort(), []);
-  function update(next: typeof draft) { analyses.delete(location.state?.analysisKey); setDraft(next); setGenerated(null); setGenerationError(''); setPage(1); }
+  function update(next: typeof draft) { analyses.delete(location.state?.analysisKey); setDraft(next); setGenerated(null); setGenerationError(''); }
   async function generate(event: FormEvent) {
     event.preventDefault();
     if (request.current) return;
@@ -261,7 +261,7 @@ function ManagerRecommendations() {
           analyses.set(analysisKey, { owner, draft, period, result });
           void navigate(location.pathname + location.search, { replace: true, state: { analysisKey } });
         }
-        setGenerated(result); setPage(1); refresh();
+        setGenerated(result); refresh();
       }
     } catch (reason) { if (!controller.signal.aborted) setGenerationError(message(reason)); }
     finally { request.current = null; if (!controller.signal.aborted) setBusy(false); }
@@ -373,20 +373,21 @@ function StaffingEvidence({ item, checkout }: { item: Recommendation; checkout: 
   const scheduled = staff.sampleSize - staff.samplesWithoutSchedule;
   const verified = staff.verifiedSamples ?? 0;
   return <section className={s.staffEvidence}>
-    <h4>Average staffing during events</h4>
+    <h4>Zone staffing · All roles</h4>
     <dl>
-      <div><dt>Staff scheduled</dt><dd>{scheduled ? staff.meanScheduledStaff : 'No schedule found'}</dd></div>
-      <div><dt>Staff checked in</dt><dd>{staff.meanCheckedInStaff ?? 'Unknown'}</dd></div>
-      {checkout && <div><dt>Counters enabled at analysis</dt><dd>{staff.enabledCountersNow}</dd></div>}
+      <div><dt>Average scheduled</dt><dd>{scheduled ? staff.meanScheduledStaff : 'No schedule found'}</dd></div>
+      <div><dt>Average checked in</dt><dd>{staff.meanCheckedInStaff ?? 'Unknown'}</dd></div>
+      {verified < staff.sampleSize && <div><dt>Attendance data</dt><dd>{verified}/{staff.sampleSize} events</dd></div>}
+      {checkout && <div><dt>Configured counters</dt><dd>{staff.enabledCountersNow}</dd></div>}
     </dl>
-    {verified < staff.sampleSize && <p>Attendance records available for {verified} of {staff.sampleSize} events.</p>}
     {traffic && (traffic.adjacentZone ? <>
-      <h4>Average queue length · {traffic.matchedSamples} matching 5-minute periods</h4>
+      <h4>Average queue length</h4>
       <dl>
         <div><dt>{zone}</dt><dd>{traffic.matchedSourceQueue} waiting</dd></div>
         <div><dt>{traffic.adjacentZone}</dt><dd>{traffic.adjacentQueue} waiting</dd></div>
       </dl>
-    </> : <p>{traffic.meanQueue == null ? 'Average people in zone' : 'Average people in line'} <strong>{traffic.meanQueue ?? traffic.meanPeople}</strong></p>)}
+    </>
+    : <p>{traffic.meanQueue == null ? 'Average people in zone' : 'Average people in line'} <strong>{traffic.meanQueue ?? traffic.meanPeople}</strong></p>)}
   </section>;
 }
 

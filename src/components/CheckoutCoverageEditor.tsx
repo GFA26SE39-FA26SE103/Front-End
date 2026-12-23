@@ -327,11 +327,13 @@ function CheckoutSession({ camera, zones, onDirtyChange, onBusyChange }: Checkou
         <label className={z.field}>Checkout counter
           <select value={counterId} disabled={!zoneId || busy || counters.length === 0} onChange={e => select(zoneId, e.target.value)}>
             <option value="">New counter</option>
-            {counters.map(c => <option key={c.checkoutCounterId} value={c.checkoutCounterId}>{c.name}</option>)}
+            {counters.map(c => <option key={c.checkoutCounterId} value={c.checkoutCounterId}>{c.name} · {c.isEnabled ? 'Enabled' : 'Disabled'}</option>)}
           </select>
         </label>
         {loading && <p className={z.muted} role="status">Loading checkout configuration…</p>}
 
+        {zoneId && !loading && !loadError && counters.length > 0 &&
+          <p className={z.muted}>Enabled counters · {counters.filter(c => c.isEnabled).length} of {counters.length}</p>}
         {zoneId && <form className={s.group} noValidate onSubmit={event => { event.preventDefault(); saveCounter(); }}>
           <strong className={s.groupTitle}>{counterId ? 'Counter' : 'New counter'}</strong>
           {!loading && !loadError && counters.length === 0 && <p className={z.muted}>No counters in this checkout zone yet.</p>}

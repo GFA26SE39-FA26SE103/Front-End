@@ -76,10 +76,9 @@ type RecommendationPage = { items: Recommendation[]; page: number; pageSize: num
 export type HistoricalGenerationResult = { recommendations: Recommendation[]; reason: string | null; summary?: HistoricalAnalysisSummary };
 const base = (workspace: RecommendationWorkspace) => `/api/${workspace}/recommendations`;
 
-export function listRecommendations(workspace: RecommendationWorkspace, page: number, status: RecommendationStatus | '', signal: AbortSignal, zoneId?: string) {
+export function listRecommendations(workspace: RecommendationWorkspace, page: number, status: RecommendationStatus | '', signal: AbortSignal) {
   const params = new URLSearchParams({ page: String(page), pageSize: '20' });
   if (workspace === 'manager' && status) params.set('status', status);
-  if (zoneId) params.set('zoneId', zoneId);
   return apiFetch<RecommendationPage>(`${base(workspace)}?${params}`, { signal });
 }
 

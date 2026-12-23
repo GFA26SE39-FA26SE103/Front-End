@@ -58,7 +58,7 @@ describe('D14 recommendation screens', () => {
         assessment: { trigger: 'PROLONGED', priority: 'HIGH', longestMinutes: 40, repeatHour: null, canPlanStaffing: false } } }));
     view(`/manager/recommendations/${id}`);
     expect(await screen.findByText('High priority')).toBeVisible();
-    expect(screen.getByText('1 event · 40 min max')).toBeVisible();
+    expect(screen.getByText('1 event · Longest 40 min')).toBeVisible();
     expect(screen.queryByText('Open Schedule')).not.toBeInTheDocument();
   });
 
@@ -145,9 +145,12 @@ describe('D14 recommendation screens', () => {
       view('/manager/recommendations');
       await userEvent.selectOptions(screen.getByLabelText('Period'), '30');
       await userEvent.click(screen.getByText('Analyze activity'));
+      await screen.findByText('Review recommendation');
+      expect(screen.queryByText(/Average queue|Average staff|Configured counters/)).not.toBeInTheDocument();
       await userEvent.click(await screen.findByText('Review recommendation'));
       expect(await screen.findByText('8 waiting')).toBeVisible();
       expect(screen.getByText('1 waiting')).toBeVisible();
+      expect(screen.getByText('Configured counters').parentElement).toHaveTextContent('2');
       await userEvent.click(screen.getByRole('radio', { name: label }));
       await userEvent.click(screen.getByRole('button', { name: reason }));
       await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
@@ -158,6 +161,26 @@ describe('D14 recommendation screens', () => {
       expect(within(screen.getByLabelText('Generated recommendations')).getByText(badge)).toBeVisible();
       expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/analyze'))).toHaveLength(1);
     });
+
+  it('keeps history independent of Heatmap and Find improvements filters', async () => {
+    const queries: URLSearchParams[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/zones')) return json([{ zoneId: 'zone-1', name: 'Checkout', status: 'ACTIVE' }]);
+      if (url.pathname.endsWith('/recommendations')) queries.push(url.searchParams);
+      const page = Number(url.searchParams.get('page'));
+      return json({ items: [{ ...row, zoneId: 'zone-2', title: 'Spill in Bakery' }], page, hasMore: page === 1 });
+    });
+    view('/manager/recommendations?zoneId=zone-1&from=2026-11-01&to=2026-11-12&source=EVENTS');
+    expect(await screen.findByText('Spill in Bakery')).toBeVisible();
+    expect(screen.getByLabelText('Zone')).toHaveValue('zone-1');
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByText('Page 2');
+    await userEvent.selectOptions(screen.getByLabelText('Zone'), '');
+    expect(screen.getByText('Page 2')).toBeVisible();
+    expect(queries.length).toBeGreaterThan(0);
+    for (const query of queries) expect(query.has('zoneId')).toBe(false);
+  });
 
   it('generates historical advice with carried filters, displays evidence and refreshes history', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, options) => {

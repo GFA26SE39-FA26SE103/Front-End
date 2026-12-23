@@ -108,8 +108,18 @@ export default function Schedule() {
     setRosterFilters({ floor: '', onlyGaps });
     setEditing({ kind: 'roster', shift, workDate });
   };
+  // Targets guide planning. Publishing still uses the store's minimum zone coverage.
+  const planningCoverage = useMemo(() => {
+    const targets = data?.schedule.requirements ?? [];
+    return (data?.schedule.coverage ?? []).map(zone => {
+      const roles = targets.filter(r => r.workDate === zone.workDate && r.shiftId === zone.shiftId && r.zoneId === zone.zoneId);
+      if (!roles.length) return zone;
+      return { ...zone, roles, minStaff: Math.max(zone.minStaff, roles.reduce((n, r) => n + r.requiredStaff, 0)),
+        belowMinimum: zone.belowMinimum || roles.some(r => r.planned < r.requiredStaff) };
+    });
+  }, [data?.schedule]);
   const coverageForEditing = editing && 'shift' in editing && data
-    ? coverageForSlot(data.schedule.coverage, editing.shift.shiftId, editing.workDate) : [];
+    ? coverageForSlot(planningCoverage, editing.shift.shiftId, editing.workDate) : [];
   const upcomingGaps = data?.schedule.coverage.filter((zone) => {
     const shift = rows.find((item) => item.shiftId === zone.shiftId);
     return zone.belowMinimum && shift?.status === 'ACTIVE' && !assignmentWindowClosed(zone.workDate, shift.startTime, now);
@@ -165,7 +175,11 @@ export default function Schedule() {
           <p className={s.note} role="status">Loading the schedule…</p>
         ) : (
           <>
-            {!!data.schedule.requirements?.length && <StaffingTargets rows={data.schedule.requirements} shifts={data.workShifts} refresh={() => refresh()} />}
+            {!!data.schedule.requirements?.length && <StaffingTargets rows={data.schedule.requirements} shifts={data.workShifts} refresh={() => refresh()}
+              onRoster={target => {
+                const shift = rows.find(row => row.shiftId === target.shiftId);
+                if (shift) openRoster(shift, target.workDate);
+              }} />}
             {inactiveZones.length > 0 && (
               <p className={s.warning} role="status">
                 Published assignments in this week still reference inactive {inactiveZones.length === 1 ? 'Zone' : 'Zones'}: {inactiveZones.map((zone) => zone.zoneName).join(', ')}.
@@ -204,7 +218,7 @@ export default function Schedule() {
                           {days.map((day) => {
                             const people = assignments.filter((a) => a.shiftId === shift.shiftId && a.workDate === day);
                             const pending = people.filter(person => person.pendingSwapRequestId);
-                            const coverage = coverageForSlot(data.schedule.coverage, shift.shiftId, day);
+                            const coverage = coverageForSlot(planningCoverage, shift.shiftId, day);
                             const zoneCount = new Set([
                               ...coverage.map((zone) => zone.zoneId),
                               ...people.flatMap((person) => person.zones.map((zone) => zone.zoneId)),
@@ -291,7 +305,7 @@ export default function Schedule() {
       {editing?.kind === 'roster' && data && (
         <ShiftRosterDialog slot={editing} now={now}
           people={assignments.filter((person) => person.shiftId === editing.shift.shiftId && person.workDate === editing.workDate)}
-          coverage={coverageForSlot(data.schedule.coverage, editing.shift.shiftId, editing.workDate)}
+          coverage={coverageForSlot(planningCoverage, editing.shift.shiftId, editing.workDate)}
           activeZoneIds={activeZoneIds} zones={data.zones} filters={rosterFilters} onFilters={setRosterFilters} onClose={() => setEditing(null)}
           onAssign={(zoneId) => setEditing({ ...editing, kind: 'assign', initialZoneId: zoneId })}
           onSelect={(assignment) => setEditing({ ...editing, kind: 'edit', assignment })} />
@@ -314,7 +328,7 @@ export default function Schedule() {
   );
 }
 
-type RosterGroup = { name: string; coverage?: ZoneCoverage; people: ScheduledShift[] };
+type RosterGroup = { name: string; coverage?: ZoneCoverage & { roles?: ScheduleView['requirements'] }; people: ScheduledShift[] };
 
 function ShiftRosterDialog({ slot, now, people, coverage, activeZoneIds, zones, filters, onFilters, onClose, onSelect, onAssign }: {
   now: Date;
@@ -369,9 +383,12 @@ function ShiftRosterDialog({ slot, now, people, coverage, activeZoneIds, zones, 
                 <span className={group.coverage?.belowMinimum ? s.coverageGap : s.rosterCount}
                   title={group.coverage ? `${planned} planned, ${group.coverage.published} published` : undefined}>
                   {minStaff > 0 ? `${planned} of ${minStaff} staff` : `${planned} staff`}
-                  {group.coverage?.belowMinimum && ' · Below minimum'}
+                  {group.coverage?.belowMinimum && (group.coverage.roles ? ' · Target unmet' : ' · Below minimum')}
                 </span>
               </div>
+              {group.coverage?.roles?.map(role => <span key={role.id} className={role.planned < role.requiredStaff ? s.coverageGap : s.rosterCount}>
+                {role.specialty} · {role.planned}/{role.requiredStaff} planned
+              </span>)}
               {zoneId !== null && !inactive && slot.shift.status === 'ACTIVE' && !closed && (
                 <Button variant="secondary" className={s.rosterAssign} aria-label={`Assign staff to ${group.name}`} onClick={() => onAssign(zoneId)}>Assign</Button>
               )}
