@@ -55,7 +55,8 @@ function StaffingForm({ id, zone, coverage, hour, close }: {
       .then(([choices, rows, schedule]) => {
         if (signal.aborted) return;
         const possible = choices.filter(o => o.zoneId === zone || (coverage && o.checkout))
-          .sort((a, b) => Number(b.zoneId === zone) - Number(a.zoneId === zone));
+          .sort((a, b) => Number(b.zoneId === zone) - Number(a.zoneId === zone)
+            || Number(a.capacity === 1) - Number(b.capacity === 1));
         const active = rows.filter(row => row.status === 'ACTIVE');
         const preferred = hour == null ? undefined : active.find(row => {
           const minutes = (time: string) => +time.slice(0, 2) * 60 + +time.slice(3, 5);

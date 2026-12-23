@@ -44,6 +44,18 @@ function view(initial: string) {
 }
 
 describe('D14 recommendation screens', () => {
+  it('shows measured queue and attendance changes for an accepted staffing target', async () => {
+    signIn('MANAGER');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ...row, status: 'ACCEPTED', eventId: null,
+      recommendationType: 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE',
+      historicalEvidence: { from: '2026-11-01', to: '2026-11-07', zoneName: 'Checkout 1', eventCount: 7, source: 'EVENTS', dataScope: 'LIVE' },
+      impacts: [{ status: 'IMPROVED', baseline: '2026-11-02', workDate: '2026-11-09', hour: 18,
+        role: 'Floor Staff', target: 1, beforeStaff: 0, afterStaff: 1, before: 8, after: 3 }] }));
+    view('/manager/recommendations/' + id);
+    expect(await screen.findByText('Improved')).toBeVisible();
+    expect(screen.getByText('Average queue (people)').parentElement).toHaveTextContent('83');
+    expect(screen.getByText('Floor Staff checked in').parentElement).toHaveTextContent('01');
+  });
   beforeEach(() => {
     signIn('MANAGER');
     HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
@@ -146,11 +158,11 @@ describe('D14 recommendation screens', () => {
       await userEvent.selectOptions(screen.getByLabelText('Period'), '30');
       await userEvent.click(screen.getByText('Analyze activity'));
       await screen.findByText('Review recommendation');
-      expect(screen.queryByText(/Average queue|Average staff|Configured counters/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Average queue|Average staff|Cashier positions at analysis/)).not.toBeInTheDocument();
       await userEvent.click(await screen.findByText('Review recommendation'));
       expect(await screen.findByText('8 waiting')).toBeVisible();
       expect(screen.getByText('1 waiting')).toBeVisible();
-      expect(screen.getByText('Configured counters').parentElement).toHaveTextContent('2');
+      expect(screen.getByText('Cashier positions at analysis').parentElement).toHaveTextContent('2');
       await userEvent.click(screen.getByRole('radio', { name: label }));
       await userEvent.click(screen.getByRole('button', { name: reason }));
       await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
