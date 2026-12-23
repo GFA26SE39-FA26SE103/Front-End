@@ -420,6 +420,26 @@ export default function StoreLayout() {
           {!floors.length && <option value="">No floors</option>}
           {floors.map(floor => <option key={floor.floorId} value={floor.floorId}>{floor.name || `Floor ${floor.floorNumber}`}</option>)}
         </select></label>
+            {selectedFloor && !coverageEditing && (
+              <div className={s.canvasTools}>
+                <Chip tone="neutral">{zones.length} zones</Chip>
+                <Button
+                  variant="secondary"
+                  disabled={mapState.status !== 'ready'}
+                  onClick={() => {
+                    setFocusedZoneId(undefined);
+                    setInitialZoneId(undefined);
+                    if (!zoneEditing) setSelectedCameraId(null);
+                    setZoneEditing(!zoneEditing);
+                    setCoverageEditing(false);
+                    setActionError('');
+                    setActionMessage('');
+                  }}
+                >
+                  {zoneEditing ? (initialZoneId ? 'Close editor' : 'Cancel drawing') : 'Add new zone'}
+                </Button>
+              </div>
+            )}
       </div>
       <div className={s.layoutBody}>
       <section id="store-layout-list" aria-label="Floor objects" hidden={!listOpen} className={s.structure}>
@@ -518,26 +538,7 @@ export default function StoreLayout() {
             <CardHeader
               title={selectedFloor?.name ?? 'Floor plan'}
             />
-            {selectedFloor && (
-              <div className={s.canvasTools}>
-                <Chip tone="neutral">{zones.length} zones</Chip>
-                <Button
-                  variant="secondary"
-                  disabled={mapState.status !== 'ready'}
-                  onClick={() => {
-                    setFocusedZoneId(undefined);
-                    setInitialZoneId(undefined);
-                    if (!zoneEditing) setSelectedCameraId(null);
-                    setZoneEditing(!zoneEditing);
-                    setCoverageEditing(false);
-                    setActionError('');
-                    setActionMessage('');
-                  }}
-                >
-                  {zoneEditing ? (initialZoneId ? 'Close editor' : 'Cancel drawing') : 'Add new zone'}
-                </Button>
-              </div>
-            )}
+
           </div>
           {mapState.status === 'ready' ? (
             <FloorPlanSurface compactZones
@@ -557,7 +558,7 @@ export default function StoreLayout() {
                 setActionError('');
                 setActionMessage('');
               }}
-              zoneEditor={zoneEditing ? { toolbarContainer: zoneToolbarHost, onSelectZone: setFocusedZoneId, zones, initialZoneId, saving: zoneSaving, onSave: saveZone, onDelete: removeZone, onCancel: () => { setZoneEditing(false); setFocusedZoneId(undefined); setInitialZoneId(undefined); } } : undefined}
+              zoneEditor={zoneEditing ? { onEditAdjacency: id => { setFocusedZoneId(id); setAdjacencyOpen(true); }, toolbarContainer: zoneToolbarHost, onSelectZone: setFocusedZoneId, zones, initialZoneId, saving: zoneSaving, onSave: saveZone, onDelete: removeZone, onCancel: () => { setZoneEditing(false); setFocusedZoneId(undefined); setInitialZoneId(undefined); } } : undefined}
             />
           ) : mapState.status === 'loading' || (mapState.status === 'idle' && Boolean(selectedFloor?.mapAssetUrl)) ? (
             <div className={s.emptyPlan}><Icon name="scan" size={20} /><p>Loading floor plan…</p></div>
@@ -598,7 +599,7 @@ export default function StoreLayout() {
         }}>Set camera coverage</Button>
       </div>}
 
-        {focusedZone && <Button variant="secondary" disabled={zoneSaving} onClick={() => setAdjacencyOpen(true)}>Adjacent zones</Button>}
+        {focusedZone && !zoneEditing && <Button variant="secondary" disabled={zoneSaving} onClick={() => setAdjacencyOpen(true)}>Adjacent zones</Button>}
       </aside>}
       {selectedCamera && !zoneEditing && !coverageEditing && <aside className={s.props} aria-label="Camera details">
         <div className={s.panelHeader}><CardHeader title="Camera placement" />

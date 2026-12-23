@@ -16,6 +16,7 @@ export type ZoneEditorSave = {
 };
 
 export type ZoneEditorOverlayProps = {
+  onEditAdjacency?: (zoneId: string) => void;
   compact?: boolean;
   toolbarContainer?: HTMLElement | null;
   onSelectZone?: (zoneId: string | undefined) => void;
@@ -99,7 +100,7 @@ const textColorFor = (color: string) => {
   return red * 0.299 + green * 0.587 + blue * 0.114 > 160 ? '#111827' : '#FFFFFF';
 };
 
-export function ZoneEditorOverlay({ compact = false, toolbarContainer, onSelectZone, initialZoneId, zones, saving, onSave, onDelete, onCancel }: ZoneEditorOverlayProps) {
+export function ZoneEditorOverlay({ onEditAdjacency, compact = false, toolbarContainer, onSelectZone, initialZoneId, zones, saving, onSave, onDelete, onCancel }: ZoneEditorOverlayProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const drawingLayerRef = useRef<SVGSVGElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
@@ -397,6 +398,8 @@ export function ZoneEditorOverlay({ compact = false, toolbarContainer, onSelectZ
           onChange={(event) => { setAreaM2(event.target.value); setAreaEdited(true); }} />
       </label>
       </details>
+      {selectedZoneId && onEditAdjacency && <button type="button" className={s.adjacency} disabled={saving}
+        onClick={() => onEditAdjacency(selectedZoneId)}>Adjacent zones</button>}
       {selectedZoneId && <details className={s.appearance} open={usageOpen} onToggle={event => setUsageOpen(event.currentTarget.open)}>
         <summary>Usage</summary>
         {usageOpen && <ZoneUsageSummary key={`${selectedZoneId}:${usageRevision}`} zoneId={selectedZoneId} />}
@@ -412,12 +415,16 @@ export function ZoneEditorOverlay({ compact = false, toolbarContainer, onSelectZ
       {!confirmDelete && <>
         <div className={s.secondaryActions}>
           {canUndo && <button type="button" disabled={saving} onClick={undo}>Undo</button>}
-          {selectedZoneId && <button type="button" className={s.delete} disabled={saving} onClick={() => setConfirmDelete(true)}>Delete zone</button>}
+
         </div>
         <div className={s.editorActions}>
         <button type="button" disabled={saving} onClick={onCancel}>Cancel</button>
         <button type="button" className={s.save} disabled={saving || !complete} onClick={() => void save()}>{saving ? 'Saving…' : 'Save zone'}</button>
-      </div></>}
+      </div>
+        {selectedZoneId && <div className={s.destructiveActions}>
+          <button type="button" className={s.delete} disabled={saving} onClick={() => setConfirmDelete(true)}>Delete zone</button>
+        </div>}
+      </>}
     </div>
   );
 

@@ -45,6 +45,21 @@ const renderEditor = (zones: typeof rectangleZone[] = []) => {
 };
 
 describe('ZoneEditorOverlay', () => {
+  it('keeps adjacency before usage and deletion after save actions', () => {
+    const onEditAdjacency = vi.fn();
+    render(<ZoneEditorOverlay zones={[rectangleZone]} initialZoneId={rectangleZone.zoneId}
+      saving={false} onSave={vi.fn()} onDelete={vi.fn()} onCancel={vi.fn()} onEditAdjacency={onEditAdjacency} />);
+    const adjacency = screen.getByRole('button', { name: 'Adjacent zones' });
+    const usage = screen.getByText('Usage');
+    const save = screen.getByRole('button', { name: 'Save zone' });
+    const remove = screen.getByRole('button', { name: 'Delete zone' });
+    expect(adjacency.compareDocumentPosition(usage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(usage.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(save.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(adjacency);
+    expect(onEditAdjacency).toHaveBeenCalledWith(rectangleZone.zoneId);
+  });
+
   it('shows only hovered or selected names in compact Admin mode', () => {
     render(<ZoneEditorOverlay compact zones={[rectangleZone, polygonZone]} saving={false}
       onSave={vi.fn()} onDelete={vi.fn()} onCancel={vi.fn()} />);

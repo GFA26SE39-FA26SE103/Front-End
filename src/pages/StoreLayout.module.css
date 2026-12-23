@@ -265,3 +265,7 @@
   .workspace { flex-basis: 100%; }
   .floorToolbar { gap: 10px; }
 }
+
+.floorToolbar .canvasTools { margin-left: auto; }
+.floorToolbar > label select, .floorToolbar button { box-sizing: border-box; min-height: 40px; }
+@media (max-width: 700px) { .floorToolbar .canvasTools { width: 100%; margin-left: 0; justify-content: flex-start; } }
