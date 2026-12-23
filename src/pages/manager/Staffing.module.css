@@ -1,3 +1,4 @@
+.total { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .targets { flex: none; max-height: 220px; overflow: auto; font-size: 13px; }
 .targets summary { cursor: pointer; font-weight: 600; }
 .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; }

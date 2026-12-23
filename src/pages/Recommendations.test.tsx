@@ -44,6 +44,23 @@ function view(initial: string) {
 }
 
 describe('D14 recommendation screens', () => {
+  it('shows the earlier outcome and proposed queue support before acceptance', async () => {
+    signIn('MANAGER');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ...row, eventId: null,
+      recommendationType: 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE',
+      historicalEvidence: { from: '2026-12-14', to: '2026-12-23', zoneName: 'Checkout 1', eventCount: 11,
+        source: 'EVENTS', dataScope: 'LIVE', localHour: 18 },
+      staffing: { enabledCountersNow: 1, sampleSize: 11, samplesWithoutSchedule: 0, meanScheduledStaff: 1,
+        priorImpact: { status: 'IMPROVED', baseline: '2026-12-14', workDate: '2026-12-21', hour: 18,
+          role: 'Floor Staff', target: 1, beforeStaff: 0, afterStaff: 1, before: 8, after: 3 } } }));
+    view('/manager/recommendations/' + id);
+    const previous = await screen.findByRole('table', { name: 'Previous intervention' });
+    expect(previous).toHaveTextContent('3 (-62.5%)');
+    expect(previous).toHaveTextContent('14 Dec 2026');
+    expect(screen.getByText(/Add Floor Staff to the shift covering 18:00/)).toBeVisible();
+    expect(screen.queryByText('Plan staffing')).not.toBeInTheDocument();
+  });
+
   it('shows measured queue and attendance changes for an accepted staffing target', async () => {
     signIn('MANAGER');
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ...row, status: 'ACCEPTED', eventId: null,
@@ -53,6 +70,8 @@ describe('D14 recommendation screens', () => {
         role: 'Floor Staff', target: 1, beforeStaff: 0, afterStaff: 1, before: 8, after: 3 }] }));
     view('/manager/recommendations/' + id);
     expect(await screen.findByText('Improved')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Plan staffing' })).toBeVisible();
+    expect(screen.queryByText('Decision recorded')).not.toBeInTheDocument();
     expect(screen.getByText('Average queue (people)').parentElement).toHaveTextContent('83');
     expect(screen.getByText('Floor Staff checked in').parentElement).toHaveTextContent('01');
   });

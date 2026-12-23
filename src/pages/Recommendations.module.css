@@ -67,7 +67,6 @@
 .sectionHeading { gap: 12px; min-width: 0; }
 .sectionHeading > div { display: grid; gap: 4px; }
 .sectionIcon { width: 36px; height: 36px; flex-shrink: 0; display: grid; place-items: center; border-radius: 9px; background: var(--color-surface-2); color: var(--color-text-muted); }
-.acceptedIcon { color: var(--color-success); font-size: 20px; }
 .actionDescription { max-width: 82ch; font-size: 15px; line-height: 1.85; color: var(--color-text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .evidenceMetrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
 .evidenceMetrics > div { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--color-border); border-radius: 9px; background: var(--color-surface-2); }
@@ -116,6 +115,7 @@
 .page .table a { white-space: normal; overflow-wrap: anywhere; }
 .badges, .quickReasons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .badges { margin-left: auto; }
+.queuePlan { font-size: 16px; line-height: 1.5; }
 .table.impact { font-size: 16px; }
 .improved { color: var(--color-success); }
 .staffEvidence { display: grid; gap: 10px; }

@@ -56,7 +56,7 @@ it('edits a target in place and confirms cancellation in a dialog', async () => 
 });
 
 it('opens the schedule without rewriting a fulfilled target from Plan staffing', async () => {
-  fetchApi.mockResolvedValueOnce([{ zoneId: 'z', specialty: 'Cashier', zoneName: 'A', specialtyId: 'c', capacity: 2, checkout: true }])
+  fetchApi.mockResolvedValueOnce([{ zoneId: 'z', specialty: 'Floor Staff', zoneName: 'A', specialtyId: 'c', capacity: null, checkout: true }])
     .mockResolvedValueOnce([{ shiftId: 's', name: 'Evening', startTime: '18:00', endTime: '22:00', status: 'ACTIVE' }])
     .mockImplementationOnce(async (path: string) => ({ requirements: [
       { id: 't', recommendationId: 'r', shiftId: 's', workDate: new URL(path, 'http://localhost').searchParams.get('from'),
@@ -72,7 +72,7 @@ it('opens the schedule without rewriting a fulfilled target from Plan staffing',
 });
 
 it('loads the approved total from Schedule and updates it instead of creating a duplicate', async () => {
-  fetchApi.mockResolvedValueOnce([{ zoneId: 'z', specialty: 'Cashier', zoneName: 'A', specialtyId: 'c', capacity: 2, checkout: true }])
+  fetchApi.mockResolvedValueOnce([{ zoneId: 'z', specialty: 'Floor Staff', zoneName: 'A', specialtyId: 'c', capacity: null, checkout: true }])
     .mockResolvedValueOnce([{ shiftId: 's', name: 'Evening', startTime: '18:00', endTime: '22:00', status: 'ACTIVE' }])
     .mockImplementationOnce(async (path: string) => ({ requirements: [
       { id: 't', recommendationId: 'r', shiftId: 's', workDate: new URL(path, 'http://localhost').searchParams.get('from'),
@@ -98,8 +98,8 @@ it('defaults to queue support at a single cashier position', async () => {
   fireEvent.click(screen.getByText('Plan staffing'));
   await screen.findByText(/Evening/);
   expect(screen.getByLabelText(/Zone · Specialty/)).toHaveDisplayValue(/Floor Staff/);
-  fireEvent.change(screen.getByLabelText(/Zone · Specialty/), { target: { value: '1' } });
-  expect(screen.getByLabelText(/Total staff/)).toHaveAttribute('max', '1');
+  expect(screen.queryByRole('option', { name: /Cashier/ })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Floor staff help|Enable a counter/)).not.toBeInTheDocument();
 });
 
 it('approves only the selected total before opening the corresponding schedule', async () => {
@@ -112,13 +112,8 @@ it('approves only the selected total before opening the corresponding schedule',
   fireEvent.click(screen.getByText('Plan staffing'));
   await screen.findByText(/Evening/);
   const total = screen.getByLabelText(/Total staff/);
-  expect(total).toHaveAttribute('max', '2');
-  expect(total).toHaveAccessibleDescription('2 configured counters · Up to 2 cashiers in total');
-  const role = screen.getByLabelText(/Zone · Specialty/);
-  fireEvent.change(role, { target: { value: '1' } });
+  expect(screen.queryByRole('option', { name: /Cashier/ })).not.toBeInTheDocument();
   expect(total).not.toHaveAttribute('max');
-  expect(total).toHaveAccessibleDescription(/do not count toward the cashier target/);
-  fireEvent.change(role, { target: { value: '0' } });
   const workDate = (screen.getByLabelText('Date') as HTMLInputElement).value;
   expect(fetchApi).toHaveBeenCalledTimes(3);
   fireEvent.change(screen.getByLabelText(/Total staff/), { target: { value: '2' } });
@@ -126,5 +121,5 @@ it('approves only the selected total before opening the corresponding schedule',
   await waitFor(() => expect(screen.getByText('?date=' + workDate)).toBeInTheDocument());
   expect(fetchApi).toHaveBeenCalledTimes(4);
   expect(fetchApi.mock.calls[3][0]).toBe('/api/manager/recommendations/r/staffing');
-  expect(JSON.parse(fetchApi.mock.calls[3][1].body)).toEqual({ shiftId: 's', workDate, zoneId: 'z', specialtyId: 'c', requiredStaff: 2 });
+  expect(JSON.parse(fetchApi.mock.calls[3][1].body)).toEqual({ shiftId: 's', workDate, zoneId: 'z', specialtyId: 'f', requiredStaff: 2 });
 });
