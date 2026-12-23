@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { getCamera, type CameraRecord } from '../../api/cameras';
 import type { FloorRecord, ZoneRecord } from '../../api/floors';
 import { replayRecordedMonitoring } from '../../api/monitoringRuntime';
@@ -88,6 +88,10 @@ export default function OperatorCameraLive({ workspace = 'operator' }: { workspa
 }
 
 function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: LiveWorkspace }) {
+  const { state } = useLocation();
+  const origin = state?.detailOrigin;
+  const surveillanceOrigin = workspace === 'operator' && typeof origin === 'string'
+    && /^\/operator\/surveillance(?:\?[^#]*)?$/.test(origin) ? origin : null;
   const [camera, setCamera] = useState<CameraRecord | null>(null);
   const [floor, setFloor] = useState<FloorRecord | null>(null);
   const [details, setDetails] = useState<FloorDetails | null>(null);
@@ -170,12 +174,14 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
   const floorBase = workspace === 'admin' ? '/admin/live-floor-map' : '/operator/floor-map';
   const cameraBase = workspace === 'admin' ? '/admin/live-cameras' : '/operator/cameras';
   const floorLink = `${floorBase}${floor ? `?floor=${floor.floorId}` : ''}`;
+  const returnPath = surveillanceOrigin ?? floorLink;
+  const returnLabel = surveillanceOrigin ? 'Back to surveillance' : 'Back to floor map';
 
   if (error) {
     const message = (
       <div className={s.message}>
         <p role="alert">{error}</p>
-        <Link to={floorBase}>Back to floor map</Link>
+        <Link to={surveillanceOrigin ?? floorBase}>{returnLabel}</Link>
       </div>
     );
     if (workspace === 'admin') {
@@ -194,8 +200,10 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
     <>
       <section className={s.stage}>
         <div className={s.video}>
+          {/* Surveillance uses the existing stream; runtime/Event/Task data comes from useCameraMonitoring without an AI preview lease. */}
           {showReplay
             ? <CameraLivePreview key={replayId} cameraId={cameraId} enabled recorded regions={regions} />
+            : surveillanceOrigin ? <CameraLivePreview cameraId={cameraId} enabled={live && Boolean(camera)} regions={regions} />
             : <AnnotatedPreview cameraId={cameraId} enabled={live && Boolean(camera)} regions={regions}
                 restartKey={aiRestartKey} monitoringReplayAvailable={canReplay} />}
           {!showReplay && map.status === 'ready' && details && camera && (
@@ -233,7 +241,7 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
             <Button variant="secondary" disabled={restartingAi} onClick={() => setReplayId((id) => (id ?? 0) + 1)}>Watch recording</Button>
           </>}
           {showReplay && <span className={s.controlNote}>Recorded video playback</span>}
-          <Link className={s.back} to={floorLink}>Back to floor map</Link>
+          <Link className={s.back} to={returnPath}>{returnLabel}</Link>
         </div>
         {replayError && <p role="alert">{replayError}</p>}
       </section>
@@ -273,6 +281,7 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
               <Link
                 key={item.cameraId}
                 to={`${cameraBase}/${item.cameraId}`}
+                state={surveillanceOrigin ? { detailOrigin: surveillanceOrigin } : undefined}
                 className={`${s.switchRow} ${current ? s.switchCurrent : ''}`}
                 aria-current={current ? 'page' : undefined}
               >

@@ -106,6 +106,19 @@ describe('OperatorCameraLive', () => {
     URL.revokeObjectURL = vi.fn();
   });
 
+  it('returns to the Surveillance filter and page without starting an annotated AI preview', async () => {
+    vi.mocked(prepareCameraPlayback).mockResolvedValue({ cameraId: 'cam-3', transport: 'MP4', url: '/video.mp4' });
+    const origin = '/operator/surveillance?floorId=floor-1&page=2';
+    render(<MemoryRouter initialEntries={[{ pathname: '/operator/cameras/cam-3', state: { detailOrigin: origin } }]}>
+      <Routes><Route path="/operator/cameras/:cameraId" element={<OperatorCameraLive />} /></Routes>
+    </MemoryRouter>);
+    await screen.findByRole('heading', { name: 'CAM-03 · Checkout, Aisles' });
+    expect(screen.getByRole('link', { name: 'Back to surveillance' })).toHaveAttribute('href', origin);
+    await screen.findByLabelText('Recorded video preview');
+    expect(screen.queryByTestId('annotated-preview')).not.toBeInTheDocument();
+    expect(prepareCameraPlayback).toHaveBeenCalledWith('cam-3', expect.any(AbortSignal));
+  });
+
   it('shows the live preview, every covered zone, and the floor minimap', async () => {
     renderPage();
 
