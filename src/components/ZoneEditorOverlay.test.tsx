@@ -1,10 +1,12 @@
+import { listZoneAdjacency } from '../api/floors';
 import { ApiError } from '../api/client';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZoneEditorOverlay, ZoneLayer } from './ZoneEditorOverlay';
 
 vi.mock('../api/floors', () => ({
+  listZoneAdjacency: vi.fn().mockResolvedValue([]),
   getZoneUsage: vi.fn().mockResolvedValue({ dependencies: [], monitoring: null, recentStaffNames: [] }),
 }));
 
@@ -45,19 +47,54 @@ const renderEditor = (zones: typeof rectangleZone[] = []) => {
 };
 
 describe('ZoneEditorOverlay', () => {
-  it('keeps adjacency before usage and deletion after save actions', () => {
-    const onEditAdjacency = vi.fn();
-    render(<ZoneEditorOverlay zones={[rectangleZone]} initialZoneId={rectangleZone.zoneId}
-      saving={false} onSave={vi.fn()} onDelete={vi.fn()} onCancel={vi.fn()} onEditAdjacency={onEditAdjacency} />);
-    const adjacency = screen.getByRole('button', { name: 'Adjacent zones' });
+  beforeEach(() => vi.mocked(listZoneAdjacency).mockReset().mockResolvedValue([]));
+  it('keeps adjacency inline, stages changes and includes them in Save zone', async () => {
+    const onSave = vi.fn();
+    render(<ZoneEditorOverlay zones={[rectangleZone, polygonZone]} initialZoneId={rectangleZone.zoneId}
+      adjacency={{ floorId: rectangleZone.floorId, mapWidth: 1200, mapHeight: 800 }}
+      saving={false} onSave={onSave} onDelete={vi.fn()} onCancel={vi.fn()} />);
+    const adjacency = screen.getByText('Adjacent zones');
     const usage = screen.getByText('Usage');
     const save = screen.getByRole('button', { name: 'Save zone' });
-    const remove = screen.getByRole('button', { name: 'Delete zone' });
     expect(adjacency.compareDocumentPosition(usage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(usage.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(save.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(save.compareDocumentPosition(screen.getByRole('button', { name: 'Delete zone' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(adjacency);
-    expect(onEditAdjacency).toHaveBeenCalledWith(rectangleZone.zoneId);
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Bakery' }));
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.click(save);
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ adjacentZoneIds: [polygonZone.zoneId] })));
+  });
+
+  it('suggests nearby zones first without selecting them and Cancel does not save', async () => {
+    const onSave = vi.fn(); const onCancel = vi.fn();
+    const far = { ...polygonZone, zoneId: 'far', name: 'Far zone', mapPolygon: [{x:.9,y:.9},{x:1,y:.9},{x:1,y:1},{x:.9,y:1}] };
+    const otherFloor = { ...polygonZone, zoneId: 'other-floor', floorId: 'floor-2' };
+    render(<ZoneEditorOverlay zones={[far, rectangleZone, polygonZone, otherFloor]} initialZoneId={rectangleZone.zoneId}
+      adjacency={{ floorId: rectangleZone.floorId, mapWidth: 1200, mapHeight: 800 }}
+      saving={false} onSave={onSave} onDelete={vi.fn()} onCancel={onCancel} />);
+    fireEvent.click(screen.getByText('Adjacent zones'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save zone' })).toBeEnabled());
+    const choices = screen.getAllByRole('checkbox');
+    expect(choices).toHaveLength(2);
+    expect(choices[0]).toHaveAccessibleName('Bakery');
+    expect(choices.every(choice => !(choice as HTMLInputElement).checked)).toBe(true);
+    fireEvent.click(choices[0]);
+    fireEvent.change(screen.getByLabelText('Zone name'), { target: { value: 'Unsaved name' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalledOnce(); expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('blocks Save zone after adjacency load fails and supports retry', async () => {
+    vi.mocked(listZoneAdjacency).mockRejectedValueOnce(new Error('Cannot load links'));
+    render(<ZoneEditorOverlay zones={[rectangleZone]} initialZoneId={rectangleZone.zoneId}
+      adjacency={{ floorId: rectangleZone.floorId, mapWidth: 1, mapHeight: 1 }}
+      saving={false} onSave={vi.fn()} onDelete={vi.fn()} onCancel={vi.fn()} />);
+    fireEvent.click(screen.getByText('Adjacent zones'));
+    await screen.findByText('Cannot load links');
+    expect(screen.getByRole('button', { name: 'Save zone' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry adjacency' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save zone' })).toBeEnabled());
   });
 
   it('shows only hovered or selected names in compact Admin mode', () => {

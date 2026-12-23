@@ -23,7 +23,6 @@ import { useConfirm } from '../components/ConfirmDialog';
 import { Dialog } from '../components/Dialog';
 import { FloorPlanSurface, type PlacementChange } from '../components/FloorPlanSurface';
 import { FloorEditor } from '../components/FloorEditor';
-import { ZoneAdjacencyEditor } from '../components/ZoneAdjacencyEditor';
 import type { ZoneEditorSave } from '../components/ZoneEditorOverlay';
 import { Icon } from '../components/Icon';
 import { Button, CardHeader, Chip, Segmented } from '../components/ui';
@@ -88,7 +87,6 @@ export default function StoreLayout() {
   const [nextCameraId, setNextCameraId] = useState('');
   const [coverageDirty, setCoverageDirty] = useState(false);
   const [coverageBusy, setCoverageBusy] = useState(false);
-  const [adjacencyOpen, setAdjacencyOpen] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -213,7 +211,7 @@ export default function StoreLayout() {
   const selectedCamera = cameras.find((camera) => camera.cameraId === selectedCameraId) ?? null;
   const selectedDraft = selectedCameraId ? drafts[selectedCameraId] : undefined;
   const dirtyCameraIds = useMemo(() => new Set(Object.keys(drafts)), [drafts]);
-  const otherFloorChangesBlocked = uploading || saving || zoneSaving || (zoneEditing && mapState.status === 'ready') || adjacencyOpen || dirtyCameraIds.size > 0;
+  const otherFloorChangesBlocked = uploading || saving || zoneSaving || (zoneEditing && mapState.status === 'ready') || dirtyCameraIds.size > 0;
   const floorChangesBlocked = otherFloorChangesBlocked || coverageEditing;
 
   // Checking permission must not clear flags: another guard may still reject dismissal.
@@ -240,7 +238,6 @@ export default function StoreLayout() {
     setActionMessage('');
     setZoneEditing(false);
     setCoverageEditing(false);
-    setAdjacencyOpen(false);
   };
 
   const uploadMap = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -372,6 +369,7 @@ export default function StoreLayout() {
       colorHex: draft.colorHex,
       status: existing?.status ?? 'ACTIVE',
       ...(draft.areaM2 !== undefined ? { areaM2: draft.areaM2 } : {}),
+      ...(draft.adjacentZoneIds !== undefined ? { adjacentZoneIds: draft.adjacentZoneIds } : {}),
     };
     setZoneSaving(true);
     setActionError('');
@@ -519,14 +517,7 @@ export default function StoreLayout() {
           setActionMessage(`Deleted floor "${deleted.name}".`);
         }}
       />}
-      {adjacencyOpen && <ZoneAdjacencyEditor
-        zones={zones} initialZoneId={focusedZoneId} mapWidth={Math.max(1, selectedFloor?.mapWidth ?? 1)} mapHeight={Math.max(1, selectedFloor?.mapHeight ?? 1)}
-        onClose={() => setAdjacencyOpen(false)}
-        onSaved={zoneName => {
-          setActionError('');
-          setActionMessage(`Zone adjacency saved for ${zoneName}.`);
-        }}
-      />}
+
 
       <div className={s.workspace}>
         <section className={s.canvas}>
@@ -550,7 +541,7 @@ export default function StoreLayout() {
               onSelectCamera={id => { setSelectedCameraId(id); setCameraSelectionError(''); }}
               onChangePlacement={changePlacement}
               zones={zones}
-              onSelectZone={coverageEditing || adjacencyOpen ? undefined : id => {
+              onSelectZone={coverageEditing ? undefined : id => {
                 setFocusedZoneId(id); setListTab('zones');
                 setInitialZoneId(id);
                 setZoneEditing(true);
@@ -558,7 +549,7 @@ export default function StoreLayout() {
                 setActionError('');
                 setActionMessage('');
               }}
-              zoneEditor={zoneEditing ? { onEditAdjacency: id => { setFocusedZoneId(id); setAdjacencyOpen(true); }, toolbarContainer: zoneToolbarHost, onSelectZone: setFocusedZoneId, zones, initialZoneId, saving: zoneSaving, onSave: saveZone, onDelete: removeZone, onCancel: () => { setZoneEditing(false); setFocusedZoneId(undefined); setInitialZoneId(undefined); } } : undefined}
+              zoneEditor={zoneEditing ? { adjacency: { floorId: selectedFloorId!, mapWidth: selectedFloor?.mapWidth ?? 1, mapHeight: selectedFloor?.mapHeight ?? 1 }, toolbarContainer: zoneToolbarHost, onSelectZone: setFocusedZoneId, zones, initialZoneId, saving: zoneSaving, onSave: saveZone, onDelete: removeZone, onCancel: () => { setZoneEditing(false); setFocusedZoneId(undefined); setInitialZoneId(undefined); } } : undefined}
             />
           ) : mapState.status === 'loading' || (mapState.status === 'idle' && Boolean(selectedFloor?.mapAssetUrl)) ? (
             <div className={s.emptyPlan}><Icon name="scan" size={20} /><p>Loading floor plan…</p></div>
@@ -599,7 +590,6 @@ export default function StoreLayout() {
         }}>Set camera coverage</Button>
       </div>}
 
-        {focusedZone && !zoneEditing && <Button variant="secondary" disabled={zoneSaving} onClick={() => setAdjacencyOpen(true)}>Adjacent zones</Button>}
       </aside>}
       {selectedCamera && !zoneEditing && !coverageEditing && <aside className={s.props} aria-label="Camera details">
         <div className={s.panelHeader}><CardHeader title="Camera placement" />

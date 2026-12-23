@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError } from '../api/client';
-import type { MapPoint, ZoneRecord } from '../api/floors';
+import { listZoneAdjacency, type MapPoint, type ZoneRecord } from '../api/floors';
+import { zoneBoundaryDistance } from './zoneBoundaryDistance';
 import { clientToNormalized } from './floorPlanGeometry';
 import { ZoneUsageSummary } from './ZoneUsageSummary';
 import s from './ZoneEditorOverlay.module.css';
@@ -13,10 +14,11 @@ export type ZoneEditorSave = {
   colorHex: string;
   mapPolygon: MapPoint[];
   areaM2?: number | null;
+  adjacentZoneIds?: string[];
 };
 
 export type ZoneEditorOverlayProps = {
-  onEditAdjacency?: (zoneId: string) => void;
+  adjacency?: { floorId: string; mapWidth: number; mapHeight: number };
   compact?: boolean;
   toolbarContainer?: HTMLElement | null;
   onSelectZone?: (zoneId: string | undefined) => void;
@@ -100,7 +102,7 @@ const textColorFor = (color: string) => {
   return red * 0.299 + green * 0.587 + blue * 0.114 > 160 ? '#111827' : '#FFFFFF';
 };
 
-export function ZoneEditorOverlay({ onEditAdjacency, compact = false, toolbarContainer, onSelectZone, initialZoneId, zones, saving, onSave, onDelete, onCancel }: ZoneEditorOverlayProps) {
+export function ZoneEditorOverlay({ adjacency, compact = false, toolbarContainer, onSelectZone, initialZoneId, zones, saving, onSave, onDelete, onCancel }: ZoneEditorOverlayProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const drawingLayerRef = useRef<SVGSVGElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
@@ -123,6 +125,27 @@ export function ZoneEditorOverlay({ onEditAdjacency, compact = false, toolbarCon
   const [usageOpen, setUsageOpen] = useState(false);
   const [error, setError] = useState('');
   const [toolbarPosition, setToolbarPosition] = useState({ x: 16, y: 16 });
+
+  const adjacencyEnabled = Boolean(adjacency);
+  const [adjacent, setAdjacent] = useState<{ zoneId?: string; ids: string[]; status: 'loading' | 'ready' | 'error'; message?: string }>({ ids: [], status: 'ready' });
+  const [adjacencyRetry, setAdjacencyRetry] = useState(0);
+  useEffect(() => {
+    if (!adjacencyEnabled || !selectedZoneId) { setAdjacent({ ids: [], status: 'ready' }); return; }
+    const controller = new AbortController();
+    const zoneId = selectedZoneId;
+    setAdjacent({ zoneId, ids: [], status: 'loading' });
+    listZoneAdjacency(zoneId, controller.signal).then(items => {
+      if (!controller.signal.aborted) setAdjacent({ zoneId, ids: items.map(item => item.zoneId), status: 'ready' });
+    }).catch(reason => {
+      if (!controller.signal.aborted) setAdjacent({ zoneId, ids: [], status: 'error', message: reason instanceof Error ? reason.message : 'Could not load adjacent zones.' });
+    });
+    return () => controller.abort();
+  }, [adjacencyEnabled, selectedZoneId, adjacencyRetry]);
+  const adjacencyReady = !adjacencyEnabled || adjacent.zoneId === selectedZoneId && adjacent.status === 'ready';
+  const candidates = useMemo(() => adjacency ? zones.filter(zone => zone.zoneId !== selectedZoneId && zone.floorId === adjacency.floorId)
+    .map(zone => ({ zone, distance: zoneBoundaryDistance(points, zone.mapPolygon, adjacency.mapWidth, adjacency.mapHeight) }))
+    .sort((a, b) => a.distance - b.distance || a.zone.name.localeCompare(b.zone.name) || a.zone.zoneId.localeCompare(b.zone.zoneId))
+    .map(item => item.zone) : [], [zones, selectedZoneId, points, adjacency?.floorId, adjacency?.mapWidth, adjacency?.mapHeight]);
 
   const resetDraft = () => {
     setPoints([]);
@@ -304,6 +327,7 @@ export function ZoneEditorOverlay({ onEditAdjacency, compact = false, toolbarCon
   };
 
   const save = async () => {
+    if (!adjacencyReady) return setError('Load adjacent zones before saving.');
     const trimmedName = name.trim();
     if (!complete || !isAxisAlignedRectangle(points)) return setError('Draw a rectangular zone before saving.');
     if (!trimmedName) return setError('Enter a zone name.');
@@ -317,7 +341,7 @@ export function ZoneEditorOverlay({ onEditAdjacency, compact = false, toolbarCon
     setError('');
     try {
       await onSave({ zoneId: selectedZoneId, name: trimmedName, zoneType, colorHex: colorHex.toUpperCase(), mapPolygon: points,
-        ...(areaEdited ? { areaM2: area } : {}) });
+        ...(areaEdited ? { areaM2: area } : {}), ...(adjacencyEnabled ? { adjacentZoneIds: adjacent.ids } : {}) });
       resetDraft();
     } catch (reason) {
       setError(reason instanceof Error && reason.message ? reason.message : 'Could not save the zone.');
@@ -403,8 +427,21 @@ export function ZoneEditorOverlay({ onEditAdjacency, compact = false, toolbarCon
       </label>
       </div>
       </details>
-      {selectedZoneId && onEditAdjacency && <button type="button" className={s.adjacency} disabled={saving}
-        onClick={() => onEditAdjacency(selectedZoneId)}><span>Adjacent zones</span>{compact && <span aria-hidden="true">›</span>}</button>}
+      {adjacency && <details className={s.appearance}>
+        <summary>Adjacent zones</summary>
+        {!adjacencyReady && adjacent.status !== 'error' && <p role="status">Loading adjacent zones…</p>}
+        {adjacent.status === 'error' && <div role="alert"><p>{adjacent.message}</p><button type="button" disabled={saving} onClick={() => setAdjacencyRetry(value => value + 1)}>Retry adjacency</button></div>}
+        <fieldset className={s.adjacentChoices} disabled={saving || !adjacencyReady}>
+          <legend className={s.srOnly}>Adjacent zones on the same floor</legend>
+          {candidates.map(zone => <label key={zone.zoneId}>
+            <input type="checkbox" checked={adjacent.ids.includes(zone.zoneId)} onChange={event => {
+              const checked = event.target.checked;
+              setAdjacent(value => ({ ...value, ids: checked ? [...value.ids, zone.zoneId] : value.ids.filter(id => id !== zone.zoneId) }));
+            }} />{zone.name}
+          </label>)}
+          {adjacencyReady && !candidates.length && <p>No other zones on this floor.</p>}
+        </fieldset>
+      </details>}
       {selectedZoneId && <details className={s.appearance} open={usageOpen} onToggle={event => setUsageOpen(event.currentTarget.open)}>
         <summary>Usage</summary>
         {usageOpen && <ZoneUsageSummary key={`${selectedZoneId}:${usageRevision}`} zoneId={selectedZoneId} />}
@@ -424,7 +461,7 @@ export function ZoneEditorOverlay({ onEditAdjacency, compact = false, toolbarCon
         </div>
         <div className={s.editorActions}>
         <button type="button" disabled={saving} onClick={onCancel}>Cancel</button>
-        <button type="button" className={s.save} disabled={saving || !complete} onClick={() => void save()}>{saving ? 'Saving…' : 'Save zone'}</button>
+        <button type="button" className={s.save} disabled={saving || !complete || !adjacencyReady} onClick={() => void save()}>{saving ? 'Saving…' : 'Save zone'}</button>
       </div>
         {selectedZoneId && <div className={s.destructiveActions}>
           <button type="button" className={s.delete} disabled={saving} onClick={() => setConfirmDelete(true)}>Delete zone</button>

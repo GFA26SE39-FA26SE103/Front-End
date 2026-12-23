@@ -43,6 +43,7 @@ export type ZoneRequest = {
   status: string;
   colorHex: string | null;
   areaM2?: number | null;
+  adjacentZoneIds?: string[];
 };
 
 export type AdjacentZoneRecord = Pick<ZoneRecord, 'zoneId' | 'floorId' | 'code' | 'name' | 'status'>;

@@ -28,7 +28,7 @@ export type FloorPlanSurfaceProps = {
   compactZones?: boolean;
   onSelectZone?: (zoneId: string) => void;
   zoneEditor?: {
-    onEditAdjacency?: (zoneId: string) => void;
+    adjacency?: { floorId: string; mapWidth: number; mapHeight: number };
     toolbarContainer?: HTMLElement | null;
     onSelectZone?: (zoneId: string | undefined) => void;
     initialZoneId?: string;

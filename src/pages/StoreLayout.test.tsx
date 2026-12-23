@@ -442,24 +442,26 @@ describe('StoreLayout', () => {
     });
   });
 
-  it('opens zone adjacency management for the selected floor', async () => {
+  it('saves zone details and adjacency together without opening the old popup', async () => {
     const queue = {
       zoneId: 'zone-queue', floorId: floor.floorId, code: 'QUEUE', name: 'Queue', zoneType: 'CHECKOUT',
-      mapPolygon: [], colorHex: '#3B82F6', minStaff: 0, status: 'ACTIVE', updatedAt: '2026-11-09T00:00:00Z',
+      mapPolygon: [{x:.1,y:.1},{x:.3,y:.1},{x:.3,y:.4},{x:.1,y:.4}], colorHex: '#3B82F6', minStaff: 0, status: 'ACTIVE', updatedAt: '2026-11-09T00:00:00Z',
     };
     const checkout = { ...queue, zoneId: 'zone-checkout', code: 'CHECKOUT', name: 'Checkout' };
     vi.mocked(listZones).mockResolvedValueOnce([queue, checkout]);
     vi.mocked(listZoneAdjacency).mockResolvedValueOnce([checkout]);
-    const user = userEvent.setup();
-    renderPage();
+    vi.mocked(updateZone).mockResolvedValueOnce(queue);
+    const user = userEvent.setup(); renderPage();
     await screen.findByRole('img', { name: /uploaded floor plan/i });
-
     await user.click(screen.getByRole('tab', { name: 'Zones' }));
     await user.click(within(screen.getByRole('region', { name: 'Zones on this floor' })).getByRole('button', { name: 'Queue' }));
-    await user.click(screen.getByRole('button', { name: 'Adjacent zones' }));
-
-    expect(await screen.findByRole('heading', { name: 'Zone adjacency' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Checkout (CHECKOUT)')).toBeChecked();
+    await user.click(screen.getByText('Adjacent zones'));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Checkout' })).toBeChecked());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Checkout' }));
+    await user.click(screen.getByRole('button', { name: 'Save zone' }));
+    await waitFor(() => expect(updateZone).toHaveBeenCalledWith(queue.zoneId, expect.objectContaining({ adjacentZoneIds: [] })));
+    expect(replaceZoneAdjacency).not.toHaveBeenCalled();
   });
 
   it('adds an already registered camera to the map instead of registering a new one', async () => {
@@ -590,7 +592,7 @@ describe('StoreLayout', () => {
     await user.click(screen.getByRole('button', { name: 'Save zone' }));
 
     await waitFor(() => expect(createZone).toHaveBeenCalledWith('floor-1', {
-      code: 'PRODUCE', name: 'Produce', zoneType: 'STORE_AISLE', colorHex: '#22C55E', status: 'ACTIVE',
+      code: 'PRODUCE', name: 'Produce', zoneType: 'STORE_AISLE', colorHex: '#22C55E', status: 'ACTIVE', adjacentZoneIds: [],
       mapPolygon: [{ x: 0.1, y: 0.1 }, { x: 0.5, y: 0.1 }, { x: 0.5, y: 0.5 }, { x: 0.1, y: 0.5 }],
     }));
     expect(await screen.findByText('Zone saved.')).toBeInTheDocument();
