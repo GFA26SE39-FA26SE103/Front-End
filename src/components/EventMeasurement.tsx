@@ -3,6 +3,7 @@ export function EventMeasurement({ metricValue, measurementType }: { metricValue
   const people = `${count} ${metricValue === 1 ? 'person' : 'people'}`;
   switch (measurementType) {
     case 'PEOPLE_COUNT': return <><dt>Last zone count</dt><dd>{people}</dd></>;
+    case 'CHECKOUT_QUEUE_LENGTH':
     case 'QUEUE_LENGTH': return <><dt>Last queue count</dt><dd>{people}</dd></>;
     case 'CROWD_DENSITY': return <><dt>Last crowd density</dt><dd>{people} per m²</dd></>;
     case 'WAITING_TIME': return <><dt>Last wait time</dt><dd>{count} min</dd></>;

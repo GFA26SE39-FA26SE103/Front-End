@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveSession } from '../../auth/session';
@@ -73,7 +73,7 @@ describe('Operational Event history', () => {
     expect(calls.every(call => !call.pathname.includes('/recommendations'))).toBe(true);
   });
 
-  it('defaults to All statuses, priorities, dates and zones and opens the linked task from detail', async () => {
+  it('defaults Operator to Active with all priorities, dates and zones and opens the linked task', async () => {
     show();
     expect(await screen.findByRole('link', { name: 'View details for Long queue' })).toBeInTheDocument();
     expect(screen.queryByText(/^(Event history|Updated )/)).not.toBeInTheDocument();
@@ -81,7 +81,7 @@ describe('Operational Event history', () => {
     expect(screen.queryByText(event.sourceCode)).not.toBeInTheDocument();
     expect(screen.queryByText(event.cameraCode)).not.toBeInTheDocument();
     expect(screen.getByText('Page 1 of 2')).toBeVisible();
-    expect(screen.getByLabelText('Event status')).toHaveValue('ALL');
+    expect(screen.getByLabelText('Event status')).toHaveValue('ACTIVE');
     expect(screen.getByLabelText('Event priority')).toHaveValue('ALL');
     expect(screen.getByLabelText('Detected from')).toHaveValue('');
     expect(within(screen.getByRole('row', { name: /Long queue/ })).getByText('Cleared')).toBeInTheDocument();
@@ -104,6 +104,42 @@ describe('Operational Event history', () => {
     show('/operator/events/event-1');
     expect(await screen.findByText('1 person')).toBeVisible();
     expect(screen.getByText('Last zone count')).toBeVisible();
+  });
+  it('shows checkout queue units and prioritises linked tasks before evidence', async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValue(json({
+      event: { ...event, measurementType: 'CHECKOUT_QUEUE_LENGTH' },
+      tasks: [{ taskId: 'task-1', title: 'Assist queue', status: 'IN_PROGRESS', assigneeName: 'Staff A', createdAt: event.detectedAt }],
+      hasMoreTasks: false,
+    }));
+    show('/operator/events/event-1');
+    expect(await screen.findByText('Last queue count')).toBeVisible();
+    expect(screen.getByText('4 people')).toBeVisible();
+    expect(screen.getByText('Event cleared · Task handling ongoing')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Open task' })).toHaveAttribute('href', '/operator/tasks/task-1');
+    expect(screen.getByRole('link', { name: /Open monitoring/ })).toHaveAttribute('href', '/operator/cameras/cam-1');
+    const headings = screen.getAllByRole('heading').map(item => item.textContent);
+    expect(headings.indexOf('Linked tasks · 1')).toBeLessThan(headings.indexOf('Detection evidence'));
+    expect(headings.indexOf('Detection evidence')).toBeLessThan(headings.indexOf('Timeline'));
+  });
+  it('retains the last list with a stale warning when a background refresh fails', async () => {
+    vi.useFakeTimers();
+    try {
+      show();
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(screen.getByRole('table')).toBeInTheDocument();
+      fail = true;
+      await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+      expect(screen.getByRole('alert')).toHaveTextContent('Showing the last successful result');
+      expect(screen.getByRole('table')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry events' })).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
+  });
+  it('keeps explicit All statuses selected after applying filters', async () => {
+    show('/operator/events?status=ALL');
+    await screen.findByRole('table');
+    expect(screen.getByLabelText('Event status')).toHaveValue('ALL');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
+    await waitFor(() => expect(calls.at(-1)?.searchParams.get('status')).toBe('ALL'));
   });
   it('limits the Operator end date to the last day of 2030', async () => {
     show();

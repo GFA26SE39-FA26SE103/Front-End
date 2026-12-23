@@ -3,7 +3,7 @@ import { useHistoryScroll } from '../../components/useHistoryScroll';
 import { DetailBack, DetailLink } from '../manager/DetailNavigation';
 import { displayStatus } from '../../displayStatus';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { getOperationalEvent, getEventEvidence, listEventZones, listOperationalEvents, type EventEvidence, type EventQuery, type EventZone, type OperationalEvent } from '../../api/operationalEvents';
 import { Dialog } from '../../components/Dialog';
 import { ManagerLayout } from '../../components/ManagerLayout';
@@ -40,7 +40,7 @@ function Filters({ query, zones, onApply, maxTo }: { query: EventQuery; maxTo?: 
       <label className={s.zoneFilter}>Zone<select aria-label="Event zone" value={draft.zoneId} onChange={event => setDraft({ ...draft, zoneId: event.target.value })}><option value="">All zones</option>{draft.zoneId && !zones.some(zone => zone.zoneId === draft.zoneId) && <option value={draft.zoneId}>Selected zone</option>}{zones.map(zone => <option key={zone.zoneId} value={zone.zoneId}>{zone.name}{zone.status !== 'ACTIVE' ? ' (inactive)' : ''}</option>)}</select></label>
       <label>From<input aria-label="Detected from" type="date" min="2000-01-01" value={draft.from} onChange={event => setDraft({ ...draft, from: event.target.value })} /></label>
       <label>To<input aria-label="Detected to" type="date" min="2000-01-01" max={maxTo} value={draft.to} onChange={event => setDraft({ ...draft, to: event.target.value })} /></label>
-      <Button type="submit">Apply filters</Button><Button variant="secondary" onClick={() => { setDraft({ status: 'ALL', priority: 'ALL', zoneId: '', from: '', to: '' }); setError(''); onApply({ page: 1, pageSize: query.pageSize }); }}>Clear filters</Button>
+      <Button type="submit">Apply filters</Button><Button variant="secondary" onClick={() => { setDraft({ status: 'ALL', priority: 'ALL', zoneId: '', from: '', to: '' }); setError(''); onApply({ status: 'ALL', page: 1, pageSize: query.pageSize }); }}>Clear filters</Button>
     </div>
     {error && <p className={s.error} role="alert">{error}</p>}
   </form>;
@@ -51,12 +51,12 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
   const search = params.toString();
   const query = useMemo<EventQuery>(() => {
     const values = new URLSearchParams(search);
-    return { status: values.get('status') || 'ALL', priority: values.get('priority') || 'ALL', zoneId: values.get('zoneId') || undefined,
+    return { status: values.get('status') || (workspace === 'operator' ? 'ACTIVE' : 'ALL'), priority: values.get('priority') || 'ALL', zoneId: values.get('zoneId') || undefined,
       from: values.get('from') || undefined, to: values.get('to') || undefined, page: Number(values.get('page') || 1), pageSize: 20 };
-  }, [search]);
+  }, [search, workspace]);
   const load = useCallback((signal: AbortSignal) => listOperationalEvents(query, signal), [query]);
   const { data, error, refresh } = useTaskPolling(load, false, 'events');
-  const visible = error ? undefined : data;
+  const visible = workspace === 'operator' ? data : error ? undefined : data;
   const [zones, setZones] = useState<EventZone[]>([]);
   const [zoneError, setZoneError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -69,7 +69,7 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
   }, [attempt]);
   function apply(values: EventQuery) {
     const next = new URLSearchParams();
-    for (const [key, value] of Object.entries(values)) if (value !== undefined && value !== '' && value !== 'ALL') next.set(key, String(value));
+    for (const [key, value] of Object.entries(values)) if (value !== undefined && value !== '' && (value !== 'ALL' || (key === 'status' && workspace === 'operator'))) next.set(key, String(value));
     setParams(next);
   }
   const scroll = useHistoryScroll<HTMLDivElement>();
@@ -79,15 +79,15 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
       <Filters key={search} query={query} zones={zones} maxTo={workspace === 'operator' ? MAX_TO_DATE : undefined} onApply={apply} />
       {zoneError && !error && <div className={s.catalogError} role="alert">Zone choices unavailable. {zoneError}<Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>Retry zones</Button></div>}
     </Card>
-    {error && <Card><p className={s.error} role="alert">{error} Figures are hidden until a successful refresh.</p><Button variant="secondary" onClick={refresh}>Retry events</Button></Card>}
+    {error && <Card><p className={s.error} role="alert">{error} {workspace === 'operator' && data ? 'Showing the last successful result; it may be out of date.' : 'Figures are hidden until a successful refresh.'}</p><Button variant="secondary" onClick={refresh}>Retry events</Button></Card>}
     {!data && !error && <p role="status" className={s.note}>Loading events…</p>}
     {visible && <Card>
       <div className={s.heading}><h3>{visible.totalCount.toLocaleString()} matching events</h3></div>
       {visible.items.length === 0 ? <p className={s.empty}>No events match these filters. Clear filters to include all statuses and history.</p> : <div className={s.tableWrap}><table className={s.table}>
-        <caption className={s.srOnly}>Operational event history</caption><thead><tr><th scope="col">Event</th><th scope="col">Zone</th><th scope="col">Priority / status</th><th scope="col">Detected</th><th scope="col">Cleared</th><th scope="col">Actions</th></tr></thead>
+        <caption className={s.srOnly}>Operational event history</caption><thead><tr><th scope="col">Event</th><th scope="col">Zone</th><th scope="col">Priority / status</th><th scope="col">Detected</th><th scope="col">Cleared</th>{workspace === 'operator' && <th scope="col">Tasks</th>}<th scope="col">Actions</th></tr></thead>
         <tbody>{visible.items.map(event => <tr key={event.eventId}>
           <th scope="row">{event.eventTypeName}</th>
-          <td>{event.zoneName}</td><td><Badges event={event} /></td><td>{date(event.detectedAt)}</td><td>{date(event.clearedAt)}</td>
+          <td>{event.zoneName}</td><td><Badges event={event} /></td><td>{date(event.detectedAt)}</td><td>{date(event.clearedAt)}</td>{workspace === 'operator' && <td>{event.taskCount}</td>}
           <td><DetailLink to={`${base}/${encodeURIComponent(event.eventId)}${search ? `?${search}` : ''}`} aria-label={`View details for ${event.eventTypeName}`}>View details</DetailLink></td>
 
         </tr>)}</tbody>
@@ -105,28 +105,35 @@ export function OperationalEventDetail({ workspace = 'operator' }: { workspace?:
   const returnTo = workspace === 'operator' ? recommendationReturnPath(location.state) : undefined;
   const load = useCallback((signal: AbortSignal) => getOperationalEvent(eventId, signal), [eventId]);
   const { data, error, refresh } = useTaskPolling(load, false, 'events');
-  const visible = error ? undefined : data;
+  const visible = workspace === 'operator' ? data : error ? undefined : data;
   const event = visible?.event;
   const scroll = useHistoryScroll<HTMLDivElement>();
   const [evidenceOf, setEvidenceOf] = useState<EventEvidence>();
-  return <Layout workspace={workspace} detail><div ref={scroll} className={`${s.page} ${workspace === 'manager' ? s.managerPage : ''}`}>
-    <div className={s.heading}><DetailBack fallback={returnTo ?? `/${workspace}/events${params.size ? `?${params}` : ''}`} /></div>
-    {error && <Card><p className={s.error} role="alert">{error}</p><Button variant="secondary" onClick={refresh}>Retry event</Button></Card>}
-    {!data && !error && <p role="status">Loading event…</p>}
-    {visible && event && <>
-      <div className={s.summaryGrid}>
-      <Card><div className={s.heading}><div><h2>{event.eventTypeName}</h2><p>{event.sourceCode}</p></div><Badges event={event} /></div>
-        <dl className={s.facts}><div><dt>Zone</dt><dd>{event.zoneName}</dd></div><div><dt>Camera</dt><dd>{workspace === 'operator' ? <Link to={`/operator/cameras/${encodeURIComponent(event.cameraId)}`}>{event.cameraName} · {event.cameraCode}</Link> : `${event.cameraName} · ${event.cameraCode}`}</dd></div><div><EventMeasurement {...event} /></div><div><dt>Event type</dt><dd>{event.eventTypeCode}</dd></div></dl>
-      </Card>
-      <Card><h3>Timeline</h3><dl className={s.facts}><div><dt>Detected</dt><dd>{date(event.detectedAt)}</dd></div><div><dt>Last observed</dt><dd>{date(event.lastObservedAt)}</dd></div><div><dt>Cleared</dt><dd>{date(event.clearedAt)}</dd></div><div><dt>Last updated</dt><dd>{date(event.updatedAt)}</dd></div></dl></Card>
-      </div>
-      <Card><h3>Detection evidence</h3>
+  const timeline = event && (<Card><h3>Timeline</h3><dl className={s.facts}><div><dt>Detected</dt><dd>{date(event.detectedAt)}</dd></div><div><dt>Last observed</dt><dd>{date(event.lastObservedAt)}</dd></div><div><dt>Cleared</dt><dd>{date(event.clearedAt)}</dd></div>{workspace === 'manager' && <div><dt>Last updated</dt><dd>{date(event.updatedAt)}</dd></div>}</dl></Card>);
+  const evidence = visible && (<Card><h3>Detection evidence</h3>
         {visible.evidence?.length ? <div className={s.evidenceList}>{visible.evidence.map(frame => <div className={s.heading} key={frame.priority}>
           <p><Chip tone={frame.priority === 'CRITICAL' ? 'danger' : 'warning'}>{displayStatus(frame.priority)}</Chip> · {date(frame.capturedAt)}</p>
           <Button variant="secondary" onClick={() => setEvidenceOf(frame)}>View evidence</Button>
         </div>)}</div> : <p className={s.empty}>No captured evidence available.</p>}
+      </Card>);
+  const tasks = visible && event && (<Card><h3>Linked tasks · {event.taskCount}</h3>{visible.tasks.length === 0 ? <p className={s.empty}>No linked tasks.</p> : <div className={s.tableWrap}><table className={s.table}><thead><tr><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Assignee</th><th scope="col">Created</th>{workspace === 'operator' && <th scope="col">Actions</th>}</tr></thead><tbody>{visible.tasks.map(task => <tr key={task.taskId}><th scope="row"><DetailLink to={`/${workspace}/tasks/${encodeURIComponent(task.taskId)}`}>{task.title}</DetailLink></th><td>{workspace === 'operator' ? <Chip tone={task.status === 'VERIFIED' ? 'success' : task.status === 'SUBMITTED' ? 'warning' : 'neutral'}>{displayStatus(task.status)}</Chip> : displayStatus(task.status)}</td><td>{task.assigneeName || 'Unassigned'}</td><td>{date(task.createdAt)}</td>{workspace === 'operator' && <td><DetailLink to={`/${workspace}/tasks/${encodeURIComponent(task.taskId)}`}>Open task</DetailLink></td>}</tr>)}</tbody></table></div>}{visible.hasMoreTasks && <p className={s.note}>Showing the 100 most recent linked tasks.</p>}</Card>);
+  return <Layout workspace={workspace} detail><div ref={scroll} className={`${s.page} ${workspace === 'manager' ? s.managerPage : ''}`}>
+    <div className={s.heading}><DetailBack fallback={returnTo ?? `/${workspace}/events${params.size ? `?${params}` : ''}`} /></div>
+    {error && <Card><p className={s.error} role="alert">{error}{workspace === 'operator' && data ? ' Showing the last successful result; it may be out of date.' : ''}</p><Button variant="secondary" onClick={refresh}>Retry event</Button></Card>}
+    {!data && !error && <p role="status">Loading event…</p>}
+    {visible && event && <>
+      <div className={workspace === 'manager' ? s.summaryGrid : undefined}>
+      <Card><div className={s.heading}><div><h2>{event.eventTypeName}</h2>{workspace === 'manager' && <p>{event.sourceCode}</p>}</div><Badges event={event} /></div>
+        <dl className={s.facts}><div><dt>Zone</dt><dd>{event.zoneName}</dd></div><div><dt>Camera</dt><dd>{workspace === 'operator' ? <DetailLink to={`/operator/cameras/${encodeURIComponent(event.cameraId)}`}>Open monitoring · {event.cameraCode}</DetailLink> : `${event.cameraName} · ${event.cameraCode}`}</dd></div><div><EventMeasurement {...event} /></div>{workspace === 'manager' && <div><dt>Event type</dt><dd>{event.eventTypeCode}</dd></div>}</dl>
+        {workspace === 'operator' && <>
+          {event.status === 'CLEARED' && visible.tasks.some(task => !['VERIFIED', 'CANCELLED'].includes(task.status)) && <p className={s.note}>Event cleared · Task handling ongoing</p>}
+          <details><summary>Event information</summary><dl className={s.facts}><div><dt>Reference</dt><dd>{event.sourceCode}</dd></div><div><dt>Event type</dt><dd>{event.eventTypeCode}</dd></div><div><dt>Last updated</dt><dd>{date(event.updatedAt)}</dd></div></dl></details>
+        </>}
       </Card>
-      <Card><h3>Linked tasks · {event.taskCount}</h3>{visible.tasks.length === 0 ? <p className={s.empty}>No linked tasks.</p> : <div className={s.tableWrap}><table className={s.table}><thead><tr><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Assignee</th><th scope="col">Created</th></tr></thead><tbody>{visible.tasks.map(task => <tr key={task.taskId}><th scope="row"><DetailLink to={`/${workspace}/tasks/${encodeURIComponent(task.taskId)}`}>{task.title}</DetailLink></th><td>{displayStatus(task.status)}</td><td>{task.assigneeName || 'Unassigned'}</td><td>{date(task.createdAt)}</td></tr>)}</tbody></table></div>}{visible.hasMoreTasks && <p className={s.note}>Showing the 100 most recent linked tasks.</p>}</Card>
+      {workspace === 'manager' && timeline}
+
+      </div>
+      {workspace === 'operator' ? <>{tasks}{evidence}{timeline}</> : <>{evidence}{tasks}</>}
     </>}
     {visible && event && evidenceOf && <EventEvidenceDialog key={`${eventId}-${evidenceOf.priority}`} event={event} frame={evidenceOf} onClose={() => setEvidenceOf(undefined)} />}
   </div></Layout>;

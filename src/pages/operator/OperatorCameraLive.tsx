@@ -176,14 +176,16 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
   const floorBase = workspace === 'admin' ? '/admin/live-floor-map' : '/operator/floor-map';
   const cameraBase = workspace === 'admin' ? '/admin/live-cameras' : '/operator/cameras';
   const floorLink = `${floorBase}${floor ? `?floor=${floor.floorId}` : ''}`;
-  const returnPath = surveillanceOrigin ?? floorLink;
-  const returnLabel = surveillanceOrigin ? 'Back to surveillance' : 'Back to floor map';
+  const eventOrigin = workspace === 'operator' && typeof origin === 'string'
+    && /^\/operator\/events\/[^/?#]+(?:\?[^#]*)?$/.test(origin) ? origin : null;
+  const returnPath = surveillanceOrigin ?? eventOrigin ?? floorLink;
+  const returnLabel = surveillanceOrigin ? 'Back to surveillance' : eventOrigin ? 'Back to event' : 'Back to floor map';
 
   if (error) {
     const message = (
       <div className={s.message}>
         <p role="alert">{error}</p>
-        <Link to={surveillanceOrigin ?? floorBase}>{returnLabel}</Link>
+        <Link to={surveillanceOrigin ?? eventOrigin ?? floorBase}>{returnLabel}</Link>
       </div>
     );
     if (workspace === 'admin') {
