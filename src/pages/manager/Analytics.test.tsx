@@ -47,9 +47,10 @@ beforeEach(() => {
     calls.push({ url, headers: new Headers(init?.headers), signal: init?.signal });
     if (fail && url.pathname.endsWith(fail)) return json({ detail: 'Analytics data is temporarily unavailable. Retry later.', code: 'ANALYTICS_UNAVAILABLE' }, 503);
     const metadata = { ...period, from: url.searchParams.get('from') || period.from, to: url.searchParams.get('to') || period.to, zoneId: url.searchParams.get('zoneId') };
+    if (url.pathname.endsWith('/floors/f/map')) return new Response(new Blob(['map'], {type:'image/png'}));
     if (url.pathname.endsWith('/records')) return json({ counts:{Queue:3}, records:[{id:'e1',isEvent:true,typeName:'Queue',recordedAt:period.generatedAt}] });
     if (url.pathname.endsWith('/heatmap')) return json({ period:metadata,
-      zones: [{ zoneId: 'checkout', name: 'Checkout', floorId: 'f', floor: 'First', polygon: '[{"X":0,"Y":0},{"X":1,"Y":1}]' }],
+      zones: [{ zoneId: 'checkout', name: 'Checkout', floorId: 'f', floor: 'First', polygon: '[{"X":0,"Y":0},{"X":1,"Y":0},{"X":0.5,"Y":1}]' }],
       cells: empty ? [] : [{ zoneId: 'checkout', weekday: 0, hour: 18, events: 3, incidents: 1 }],
     });
     if (url.pathname.endsWith('/overview')) return json({ period: metadata, summary: stats });
@@ -82,13 +83,23 @@ describe('Manager analytics', () => {
     expect(await screen.findByTitle('Checkout · 23:00–24:00 · 0 records')).toBeDisabled();
     fireEvent.click(screen.getByRole('button', {name:'Floor map'}));
     expect(screen.getByTitle('Checkout · 0 records')).toBeDisabled();
-    fireEvent.click(screen.getByText('Day × Hour'));
+    fireEvent.click(screen.getByText('Weekday × Hour'));
     expect(screen.getByTitle('Sun · 00:00–01:00 · 0 records')).toBeDisabled();
     empty = false;
     listeners.forEach(listener => listener('events'));
     expect(await screen.findByTitle('Mon · 18:00–19:00 · 4 records')).toBeEnabled();
     page.unmount();
     expect(listeners.size).toBe(0);
+  });
+
+  it('shows applied totals and the matching weekdays across weeks', async () => {
+    render(<MemoryRouter><Heatmap /></MemoryRouter>);
+    fireEvent.change(await screen.findByLabelText('From'), { target: { value: '2026-10-19' } });
+    fireEvent.click(screen.getByText('Apply filters'));
+    expect(await screen.findByText(/19 Oct.*6 Nov 2026.*All days combined/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Weekday × Hour'));
+    expect(screen.getByTitle('19 Oct 2026, 26 Oct 2026, 2 Nov 2026')).toHaveTextContent('3 days');
+    expect(screen.getByTitle('25 Oct 2026, 1 Nov 2026')).toHaveTextContent('2 days');
   });
 
   it('shows counts by zone, weekday and floor and links to the selected source', async () => {
@@ -98,12 +109,17 @@ describe('Manager analytics', () => {
     fireEvent.click(await screen.findByText(/View records/));
     expect(screen.getByRole('link',{name:/Queue/})).toHaveAttribute('href','/manager/events/e1');
     fireEvent.click(screen.getByLabelText('Close dialog'));
-    fireEvent.click(screen.getByText('Day × Hour'));
+    fireEvent.click(screen.getByText('Weekday × Hour'));
     expect(screen.getByRole('button', { name: 'Mon · 18:00–19:00 · 4 records' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button',{name:'Floor map'}));
     fireEvent.change(screen.getByLabelText('Record type'), { target: { value: 'INCIDENTS' } });
     fireEvent.click(screen.getByText('Apply filters'));
     expect(await screen.findByTitle('Checkout · 1 incident')).toHaveStyle({ backgroundColor: '#86dab0' });
+    const image = await screen.findByAltText('Floor plan');
+    expect(screen.getByTitle('Checkout · 1 incident').style.clipPath).toBe('polygon(0% 0%, 100% 0%, 50% 100%)');
+    fireEvent.error(image);
+    expect(screen.queryByAltText('Floor plan')).toBeNull();
+    expect(screen.getByTitle('Checkout · 1 incident')).toBeEnabled();
     expect(screen.getByText('10+')).toBeInTheDocument();
   });
   it('links to Recommendations with the applied dates and zone without generating here', async () => {

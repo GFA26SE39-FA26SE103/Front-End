@@ -2,6 +2,8 @@ import { observeRealtimeRefresh } from '../../realtime/refresh';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../../api/client';
+import { getFloorMap } from '../../api/floors';
+import { PdfPage } from '../../components/FloorPlanSurface';
 import { Button, Card } from '../../components/ui';
 import dash from './Dashboard.module.css';
 import { ManagerLayout } from '../../components/ManagerLayout';
@@ -15,23 +17,66 @@ const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const hours = Array.from({ length: 24 }, (_, i) => i);
 const label = (hour: number) => String(hour).padStart(2, '0');
 
+function FloorBackground({ floorId }: { floorId: string }) {
+  const [asset, setAsset] = useState<{ url: string; pdf: boolean } | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    let url: string | undefined;
+    void getFloorMap(floorId, controller.signal).then((blob) => {
+      if (controller.signal.aborted) return;
+      url = URL.createObjectURL(blob);
+      setAsset({ url, pdf: blob.type === 'application/pdf' });
+    }).catch(() => {
+      if (!controller.signal.aborted) setAsset(null);
+    });
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [floorId]);
+  if (asset === undefined) return <span className={s.loading} role="status">Loading floor plan…</span>;
+  if (!asset) return null;
+  return asset.pdf ? <PdfPage url={asset.url} /> : (
+    <img src={asset.url} alt="Floor plan" draggable={false} onError={() => setAsset(null)} />
+  );
+}
+
+const periodFormat = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+});
+function periodLabel({ from, to }: Period) {
+  return periodFormat.formatRange(new Date(from), new Date(to));
+}
+
+function datesByWeekday(period?: Period) {
+  const days = weekdays.map(() => [] as string[]);
+  if (!period) return days;
+  const date = new Date(period.from);
+  const last = Date.parse(period.to);
+  while (date.getTime() <= last) {
+    days[(date.getUTCDay() + 6) % 7].push(periodFormat.format(date));
+    date.setUTCDate(date.getUTCDate() + 1);
+  }
+  return days;
+}
+
 function bounds(zone: Zone) {
   try {
     const points: { x?: number; X?: number; y?: number; Y?: number }[] = JSON.parse(zone.polygon);
-    const x = points.map((p) => (p.x ?? p.X ?? NaN) * 900);
-    const y = points.map((p) => (p.y ?? p.Y ?? NaN) * 450);
+    const x = points.map((p) => (p.x ?? p.X ?? NaN) * 100);
+    const y = points.map((p) => (p.y ?? p.Y ?? NaN) * 100);
     if (
       Math.max(...x) <= Math.min(...x) ||
       Math.max(...y) <= Math.min(...y) ||
-      !x.length ||
+      x.length < 3 ||
       ![...x, ...y].every(Number.isFinite)
     )
       return null;
     return {
-      x: Math.min(...x),
-      y: Math.min(...y),
+      x: (Math.max(...x) + Math.min(...x)) / 2,
+      y: (Math.max(...y) + Math.min(...y)) / 2,
       width: Math.max(...x) - Math.min(...x),
-      height: Math.max(...y) - Math.min(...y),
+      shape: 'polygon(' + x.map((v, i) => v + '% ' + y[i] + '%').join(', ') + ')',
     };
   } catch {
     return null;
@@ -129,9 +174,10 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
   }
   const sum = (z: Zone) => sums.get(z.zoneId) ?? 0;
   const ranked = [...filtered].sort((a, b) => sum(b) - sum(a));
+  const dates = datesByWeekday(current?.period);
   const rows =
     mode === 'day'
-      ? weekdays.map((name, i) => ({ name, id: String(i) }))
+      ? weekdays.map((name, i) => ({ name, id: String(i) })).filter(row => dates[Number(row.id)].length)
       : (preview ? ranked.slice(0, 5) : filtered).map((z) => ({ name: z.name, id: z.zoneId }));
   const scale = heatScale(current?.period?.from ?? '2000-01-01', current?.period?.to ?? '2000-01-01');
   const color = (n: number) => scale.filter((band) => band.start <= n).at(-1)?.background;
@@ -168,7 +214,7 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
           ) : (
             <>
               <div className={s.modes}>
-                {Object.entries({ zone: 'Zone × Hour', day: 'Day × Hour', map: 'Floor map' }).map(([key, name]) => (
+                {Object.entries({ zone: 'Zone × Hour', day: 'Weekday × Hour', map: 'Floor map' }).map(([key, name]) => (
                   <button key={key} aria-pressed={mode === key} onClick={() => change(key)}>
                     {name}
                   </button>
@@ -184,7 +230,8 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
                   ))}
                 </select>
               )}
-              {data && <span>{unit(count)}</span>}
+              {data && <span>{unit(count)} · {periodLabel(data.period)}
+                {data.period.from !== data.period.to && (mode === 'day' ? ' · Totals by weekday' : ' · All days combined')}</span>}
             </>
           )}
         </div>
@@ -199,41 +246,46 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
         ) : (
           <>
             {map ? (
-              <div className={s.map}>
-                {filtered.map((z) => {
-                  const box = bounds(z),
-                    n = sum(z);
-                  return (
-                    box && (
-                      <button
-                        key={z.zoneId}
-                        disabled={!n}
-                        title={z.name + ' · ' + unit(n)}
-                        style={{
-                          left: box.x / 9 + '%',
-                          top: box.y / 4.5 + '%',
-                          width: box.width / 9 + '%',
-                          height: box.height / 4.5 + '%',
-                          background: color(n),
-                        }}
-                        onClick={() => select({ zones: [z], hour: hour ? Number(hour) : undefined })}
-                      >
-                        {z.name} <strong>{n}</strong>
-                      </button>
-                    )
-                  );
-                })}
+              <div className={s.scroll}>
+                <div className={s.map}>
+                  {floor && <FloorBackground key={floor} floorId={floor} />}
+                  {filtered.map((z) => {
+                    const box = bounds(z);
+                    if (!box) return null;
+                    const n = sum(z);
+                    const title = z.name + ' · ' + unit(n);
+                    return (
+                      <div className={s.area} key={z.zoneId}>
+                        <button
+                          disabled={!n}
+                          title={title}
+                          aria-label={title}
+                          style={{ clipPath: box.shape, background: color(n) }}
+                          onClick={() => select({ zones: [z], hour: hour ? Number(hour) : undefined })}
+                        />
+                        <span aria-hidden="true" style={{ left: box.x + '%', top: box.y + '%', maxWidth: box.width + '%' }}>
+                          {z.name} <strong>{n}</strong>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             ) : (
               <div className={s.scroll}>
                 <div className={s.grid}>
-                  <span>{mode === 'day' ? 'Day' : 'Zone'}</span>
+                  <span>{mode === 'day' ? 'Weekday' : 'Zone'}</span>
                   {hours.map((h) => (
                     <span key={h}>{label(h)}</span>
                   ))}
                   {rows.map((row) => (
                     <div className={s.line} key={row.id}>
-                      <strong>{row.name}</strong>
+                      <strong>
+                        {row.name}
+                        {mode === 'day' && <small title={dates[Number(row.id)].join(', ')}>
+                          {dates[Number(row.id)].length === 1 ? dates[Number(row.id)][0].slice(0, -5) : dates[Number(row.id)].length + ' days'}
+                        </small>}
+                      </strong>
                       {hours.map((h) => {
                         const n = counts.get(row.id + '-' + h) ?? 0;
                         const title = row.name + ' · ' + range(h) + ' · ' + unit(n);
@@ -420,7 +472,7 @@ function Breakdown({
     >
       <strong>
         {day !== undefined && weekdays[day] + ' · '}
-        {hour === undefined ? 'All hours' : range(hour)}
+        {periodLabel(period)} · {hour === undefined ? 'All hours' : range(hour)}
       </strong>
       {zones.length > 1 && (
         <select aria-label="Review zone" value={zoneId} onChange={(e) => set(e.target.value)}>
