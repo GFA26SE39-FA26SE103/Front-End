@@ -56,6 +56,8 @@ export type Recommendation = {
   reviewedAt: string | null;
   historicalEvidence?: HistoricalRecommendationEvidence | null;
   historicalModel?: string | null;
+  activePlan?: { recommendationId: string; workDate: string; role: string; target: number;
+    status: 'PENDING' | 'SCHEDULED' | 'MONITORING' } | null;
   impacts?: StaffingImpact[] | null;
   staffing?: { priorImpact?: StaffingImpact | null; enabledCountersNow: number; sampleSize: number; meanScheduledStaff: number; samplesWithoutSchedule: number;
     meanCheckedInStaff?: number | null; verifiedSamples?: number;

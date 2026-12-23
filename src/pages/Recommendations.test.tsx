@@ -61,6 +61,30 @@ describe('D14 recommendation screens', () => {
     expect(screen.queryByText('Plan staffing')).not.toBeInTheDocument();
   });
 
+  it('links directly to existing coverage and explains partial attendance', async () => {
+    signIn('MANAGER');
+    const saved = { ...row, status: 'ACCEPTED', eventId: null,
+      recommendationType: 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE',
+      historicalEvidence: { ...analysisSummary, zoneName: 'Checkout 1', eventCount: 11, source: 'EVENTS', localHour: 18 },
+      activePlan: { recommendationId: id, status: 'SCHEDULED', workDate: '2026-12-28', role: 'Floor Staff', target: 1 },
+      staffing: { enabledCountersNow: 1, sampleSize: 11, verifiedSamples: 9, meanCheckedInStaff: 1,
+        samplesWithoutSchedule: 0, meanScheduledStaff: 1 } };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith('/analyze')) return json({ recommendations: [saved], summary: analysisSummary });
+      if (path.endsWith('/' + id)) return json(saved);
+      if (path.endsWith('/recommendations')) return json({ items: [saved], page: 1, hasMore: false });
+      return json([]);
+    });
+    view('/manager/recommendations');
+    await userEvent.click(await screen.findByText('Analyze activity'));
+    expect(await screen.findByText('Open schedule')).toHaveAttribute('href', '/manager/schedule?date=2026-12-28');
+    await userEvent.click(screen.getByText('View recommendation'));
+    expect((await screen.findByText('Attendance verified')).parentElement).toHaveTextContent('9 of 11 events');
+    expect(screen.queryByText('Plan staffing')).not.toBeInTheDocument();
+    expect(screen.getByText('Scheduled')).toBeVisible();
+  });
+
   it('shows measured queue and attendance changes for an accepted staffing target', async () => {
     signIn('MANAGER');
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ...row, status: 'ACCEPTED', eventId: null,
