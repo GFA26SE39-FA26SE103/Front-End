@@ -334,6 +334,7 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
     || 'Name unavailable';
   const historical = value.eventId === null && ['REVIEW_HISTORICAL_CHECKOUT_COVERAGE', 'INSPECT_HISTORICAL_CONGESTION', 'REVIEW_HISTORICAL_INCIDENT_PREVENTION'].includes(value.recommendationType);
   const pendingReview = !historical && (value.status === 'AVAILABLE' || value.status === 'DEFERRED');
+  const traffic = value.staffing?.traffic;
   const canPlan = value.historicalEvidence?.assessment?.canPlanStaffing !== false;
   const goesToSchedule = canPlan && value.recommendationType === 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE';
   return <>
@@ -354,7 +355,11 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
           {value.staffing && <p>{value.staffing.samplesWithoutSchedule === value.staffing.sampleSize
             ? 'No scheduled staff found'
             : `Avg. ${value.staffing.meanScheduledStaff} scheduled`}
+            {value.staffing.meanCheckedInStaff != null && ` · ${value.staffing.meanCheckedInStaff} checked in (${value.staffing.verifiedSamples}/${value.staffing.sampleSize} verified)`}
             {goesToSchedule && ` · ${value.staffing.enabledCountersNow} enabled counters at analysis`}</p>}
+          {traffic && <p>{traffic.adjacentZone
+            ? `Avg. queue: ${traffic.matchedSourceQueue} here vs ${traffic.adjacentQueue} at ${traffic.adjacentZone} · ${traffic.matchedSamples} matched intervals`
+            : `Avg. ${traffic.meanQueue == null ? traffic.meanPeople + ' people' : traffic.meanQueue + ' in queue'} · ${traffic.samples} intervals`}</p>}
           {value.historicalEvidence && <HistoricalEvidenceCard evidence={value.historicalEvidence} records={value.historicalRecords} />}
         {value.guidance && <div className={s.guidance}>
           <section aria-labelledby="recommendation-why"><h3 id="recommendation-why">Why this action</h3><p>{value.guidance.rationale}</p></section>
