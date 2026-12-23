@@ -162,6 +162,26 @@ describe('D14 recommendation screens', () => {
       expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/analyze'))).toHaveLength(1);
     });
 
+  it('keeps history independent of Heatmap and Find improvements filters', async () => {
+    const queries: URLSearchParams[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/zones')) return json([{ zoneId: 'zone-1', name: 'Checkout', status: 'ACTIVE' }]);
+      if (url.pathname.endsWith('/recommendations')) queries.push(url.searchParams);
+      const page = Number(url.searchParams.get('page'));
+      return json({ items: [{ ...row, zoneId: 'zone-2', title: 'Spill in Bakery' }], page, hasMore: page === 1 });
+    });
+    view('/manager/recommendations?zoneId=zone-1&from=2026-11-01&to=2026-11-12&source=EVENTS');
+    expect(await screen.findByText('Spill in Bakery')).toBeVisible();
+    expect(screen.getByLabelText('Zone')).toHaveValue('zone-1');
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByText('Page 2');
+    await userEvent.selectOptions(screen.getByLabelText('Zone'), '');
+    expect(screen.getByText('Page 2')).toBeVisible();
+    expect(queries.length).toBeGreaterThan(0);
+    for (const query of queries) expect(query.has('zoneId')).toBe(false);
+  });
+
   it('generates historical advice with carried filters, displays evidence and refreshes history', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, options) => {
       const path = new URL(String(input)).pathname;

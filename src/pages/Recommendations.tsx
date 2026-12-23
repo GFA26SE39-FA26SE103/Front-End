@@ -238,10 +238,10 @@ function ManagerRecommendations() {
   const request = useRef<AbortController | null>(null);
   const zoneLoad = useCallback((signal: AbortSignal) => listEventZones(signal), []);
   const zones = useResource(zoneLoad);
-  const load = useCallback((signal: AbortSignal) => listRecommendations('manager', page, status, signal, draft.zoneId || undefined), [page, status, draft.zoneId]);
+  const load = useCallback((signal: AbortSignal) => listRecommendations('manager', page, status, signal), [page, status]);
   const { value, error, refresh } = useResource(load, true);
   useEffect(() => () => request.current?.abort(), []);
-  function update(next: typeof draft) { analyses.delete(location.state?.analysisKey); setDraft(next); setGenerated(null); setGenerationError(''); setPage(1); }
+  function update(next: typeof draft) { analyses.delete(location.state?.analysisKey); setDraft(next); setGenerated(null); setGenerationError(''); }
   async function generate(event: FormEvent) {
     event.preventDefault();
     if (request.current) return;
@@ -261,7 +261,7 @@ function ManagerRecommendations() {
           analyses.set(analysisKey, { owner, draft, period, result });
           void navigate(location.pathname + location.search, { replace: true, state: { analysisKey } });
         }
-        setGenerated(result); setPage(1); refresh();
+        setGenerated(result); refresh();
       }
     } catch (reason) { if (!controller.signal.aborted) setGenerationError(message(reason)); }
     finally { request.current = null; if (!controller.signal.aborted) setBusy(false); }
