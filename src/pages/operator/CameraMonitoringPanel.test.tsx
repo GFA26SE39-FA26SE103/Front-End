@@ -5,6 +5,16 @@ import { CameraMonitoringPanel } from './CameraMonitoringPanel';
 import type { CameraMonitoringState } from './useCameraMonitoring';
 const state: CameraMonitoringState = { loading: false, runtimeError: '', feedError: '', runtime: { cameraId: 'cam', state: 'RUNNING', reason: 'MEASUREMENTS_ACTIVE', errorCode: null, videoSourceType: 'RECORDED', sessionId: 'session', sourceElapsedMs: 6000, observedAt: '2026-10-03T00:00:00Z', isStale: false, annotationContext: 'confidence:0.5', zones: [{ zoneId: 'z', zoneName: 'Frozen', configId: 'c', configVersion: '2026-10-03T00:00:00Z', configurationStatus: 'ACTIVE', confidence: .7, peopleCount: 3, queueCount: 0, issueCode: null, rules: [{ ruleId: 'r', incidentCode: 'LONG_QUEUE', incidentName: 'Long Queue', mode: 'QUEUE_LENGTH', unit: 'PEOPLE', warningThreshold: 1, criticalThreshold: 2, sustainSec: 1, cooldownSec: 300, metricValue: 0, warningProgressMs: 0, criticalProgressMs: 0, cooldownRemainingSec: 0, reason: 'QUEUE_DWELL_PENDING', incidentId: null, operationalEventPriority: 'WARNING' }] }] }, feed: { items: [], hasMore: false, nextCreatedAt: null, nextIncidentId: null } };
 describe('live monitoring and incidents', () => {
+  it('does not show all clear before events have loaded', () => {
+    render(<CameraMonitoringPanel workspace="operator" state={{ ...state, loading: true, events: null }} />);
+    expect(screen.getByText('Loading events…')).toBeInTheDocument();
+    expect(screen.queryByText('No active events')).not.toBeInTheDocument();
+  });
+  it('does not show stopped monitoring measurements as current', () => {
+    render(<CameraMonitoringPanel workspace="operator" state={{ ...state, runtime: { ...state.runtime!, state: 'STOPPED' } }} />);
+    expect(screen.getByText('No reading')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Queue length 0 people/)).not.toBeInTheDocument();
+  });
   it.each([
     { peopleCount: 3, areaM2: 20, isStale: false, expected: /0[.,]15 people\/m²/ },
     { peopleCount: 0, areaM2: 20, isStale: false, expected: /0 people\/m²/ },
@@ -59,6 +69,14 @@ describe('live monitoring and incidents', () => {
     expect(card).toHaveTextContent('Critical');
     expect(card).toHaveTextContent('Checkout 1 · 7 people · since 23:05');
     expect(card).toHaveTextContent('1 task');
+    expect(within(card).getByRole('link', { name: 'Open event' })).toHaveAttribute('href', '/operator/events/e1');
+  });
+  it('links an existing task alongside its event', () => {
+    render(<MemoryRouter><CameraMonitoringPanel state={{ ...state, eventTasks: { e1: { label: 'Awaiting verification', tone: 'warning', taskId: 'task-1' } }, events: [{ eventId: 'e1', sourceCode: 'EVT-1', eventTypeId: 't', eventTypeCode: 'LONG_QUEUE', eventTypeName: 'Long Queue', zoneId: 'z', zoneName: 'Checkout 1', cameraId: 'cam', cameraCode: 'CAM', cameraName: 'Cam', priority: 'CRITICAL', status: 'ACTIVE', metricValue: 7, measurementType: 'CHECKOUT_QUEUE_LENGTH', detectedAt: '2026-11-28T16:05:00Z', lastObservedAt: '2026-11-28T16:06:00Z', clearedAt: null, updatedAt: '2026-11-28T16:06:00Z', taskCount: 1 }] }} eventsBase="/operator/events" tasksBase="/operator/tasks" /></MemoryRouter>);
+    const card = screen.getByRole('article', { name: 'Long Queue event' });
+    expect(card).toHaveTextContent('Critical');
+    expect(card).toHaveTextContent('Checkout 1 · 7 people · since 23:05');
+    expect(within(card).getByRole('link', { name: 'Open task' })).toHaveAttribute('href', '/operator/tasks/task-1');
     expect(within(card).getByRole('link', { name: 'Open event' })).toHaveAttribute('href', '/operator/events/e1');
   });
   it('folds the AI rules into each covered zone and keeps rules visible when the camera is down', () => {

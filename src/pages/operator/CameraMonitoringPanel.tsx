@@ -8,7 +8,7 @@ const reasons: Record<string, string> = {
   MONITORING_STOP_PENDING: 'Monitoring is stopping. Wait until it stops before restarting playback.',
   NO_ACTIVE_CONFIGURATION: 'No active monitoring configuration.', SUSTAIN_PENDING: 'Waiting for the reading to stay above the threshold.',
   QUEUE_DWELL_PENDING: 'Waiting for someone to stay in the queue area for 5 seconds.',
-  COOLDOWN: 'Cooldown after incident closure.', RULE_RUNTIME_UNSUPPORTED: 'This rule measurement is not supported yet.',
+  COOLDOWN: 'Event cooldown.', RULE_RUNTIME_UNSUPPORTED: 'This rule measurement is not supported yet.',
   MEASUREMENT_SOURCE_AMBIGUOUS: 'Zone has multiple active cameras. Select one active measurement mapping in Store layout.',
   DENSITY_AREA_REQUIRED: 'Enter the measured zone area in Store layout before activating crowd density.',
   DENSITY_SINGLE_ROI_REQUIRED: 'Use one active ROI covering the measured zone area.',
@@ -34,31 +34,35 @@ export type CoveredZone = { zoneId: string; name: string; coverage?: { label: st
 export function CameraMonitoringPanel({ state, workspace = 'admin', eventsBase, tasksBase, zones, zonesNote }: {
   state: CameraMonitoringState; workspace?: LiveWorkspace; eventsBase?: string; tasksBase?: string; zones?: CoveredZone[]; zonesNote?: string;
 }) {
-  const { runtime, feed, runtimeError, feedError, loading, events, eventsError, eventTasks, stuckZoneIds } = state;
+  const { runtime, feed, runtimeError, feedError, loading, events, eventsError, eventTasks, eventTasksLoading, eventTasksError, stuckZoneIds } = state;
   const operator = workspace === 'operator';
   const runtimeReason = runtime ? runtime.errorCode ?? runtime.reason : '';
-  const live = !!runtime && !runtime.isStale && !runtimeError && runtime.state !== 'ERROR';
+  const live = !!runtime && !runtime.isStale && !runtimeError && (operator ? runtime.state === 'RUNNING' : runtime.state !== 'ERROR');
   const zoneCards: CoveredZone[] = [...(zones ?? []), ...(runtime?.zones ?? [])
     .filter(zone => !zones?.some(item => item.zoneId === zone.zoneId)).map(zone => ({ zoneId: zone.zoneId, name: zone.zoneName }))];
   const showReason = !!runtime && runtime.state !== 'COMPLETED' && (!live || runtime.state !== 'RUNNING') && !silent.has(runtimeReason);
-  return <section className={s.monitoring} aria-label={operator ? 'Monitoring' : 'Monitoring and incidents'}>
+  return <section className={`${s.monitoring} ${operator ? s.operatorMonitoring : ''}`} aria-label={operator ? 'Monitoring' : 'Monitoring and incidents'}>
     {loading && !runtime && <p role="status" className={s.muted}>Loading monitoring…</p>}
     {runtimeError && <p role="alert">{runtimeError}{runtime ? ' · Last runtime data is stale.' : ''}</p>}
     {showReason && <p>{reasonLabel(runtimeReason)}{runtime.isStale && !runtimeError ? ' Measurements are stale.' : ''}</p>}
 
     <Overline>ACTIVE EVENTS</Overline>
     {eventsError && <p role="alert">{eventsError}{events ? ' · Last event list is stale.' : ''}</p>}
-    {!eventsError && !events?.length && <p className={s.allClear}>No active events</p>}
+    {!eventsError && events == null && <p role="status" className={s.muted}>Loading events…</p>}
+    {!eventsError && events?.length === 0 && <p className={s.allClear}>No active events</p>}
+    {eventTasksError && <p role="alert">{eventTasksError}</p>}
     {events?.map(event => {
       const task = eventTasks?.[event.eventId];
       return <article key={event.eventId} className={s.incident} aria-label={`${event.eventTypeName} event`}>
         <div className={s.cardHead}><strong>{event.eventTypeName}</strong><Chip tone={levelTone(event.priority)}>{levelLabel(event.priority)}</Chip></div>
         <p>{event.zoneName} · {event.metricValue} {queueModes.has(event.measurementType) || event.measurementType === 'PEOPLE_COUNT' ? 'people' : ''} · since {time(event.detectedAt)}</p>
         {task ? <p className={task.needsAssignment ? s.needsAction : s.muted}>{task.label}</p>
-          : !eventTasks && <p className={s.muted}>{event.taskCount ? `${event.taskCount} task${event.taskCount > 1 ? 's' : ''}` : 'No task yet'}</p>}
-        {task?.needsAssignment && task.taskId && tasksBase
-          ? <DetailLink to={`${tasksBase}/${task.taskId}`}>Assign Staff</DetailLink>
-          : eventsBase && <DetailLink to={`${eventsBase}/${event.eventId}`}>Open event</DetailLink>}
+          : eventTasks && <p className={s.muted}>{eventTasksLoading ? 'Loading task status…' : 'Task status unavailable'}</p>}
+        {!task && !eventTasks && <p className={s.muted}>{event.taskCount ? `${event.taskCount} task${event.taskCount > 1 ? 's' : ''}` : 'No task yet'}</p>}
+        <div className={s.eventLinks}>
+          {task?.taskId && tasksBase && <DetailLink to={`${tasksBase}/${task.taskId}`}>{task.needsAssignment ? 'Assign Staff' : 'Open task'}</DetailLink>}
+          {eventsBase && <DetailLink to={`${eventsBase}/${event.eventId}`}>Open event</DetailLink>}
+        </div>
       </article>;
     })}
 
@@ -83,7 +87,7 @@ export function CameraMonitoringPanel({ state, workspace = 'admin', eventsBase, 
           {configured && zone.configurationStatus !== 'ACTIVE' && <Chip tone="neutral">{displayStatus(zone.configurationStatus)}</Chip>}
           {card.coverage && <Chip tone={card.coverage.tone} pill>{card.coverage.label}</Chip>}
         </span></div>
-        {!configured ? <p className={s.muted}>AI monitoring is not configured for this zone.</p> : <>
+        {!configured ? <p className={s.muted}>{!operator ? 'AI monitoring is not configured for this zone.' : !runtime ? loading ? 'Loading zone readings…' : 'Zone readings unavailable.' : runtimeError || runtime.isStale ? 'Zone readings unavailable.' : 'AI monitoring is not configured for this zone.'}</p> : <>
           {zoneNote && <p>{zoneNote}</p>}
           {zone.rules.some(rule => rule.mode === 'PEOPLE_COUNT') && <p className={s.muted}>
             Crowd density (estimate): {density === null ? 'Unavailable' : `${densityDisplay.format(density)} people/m²`}

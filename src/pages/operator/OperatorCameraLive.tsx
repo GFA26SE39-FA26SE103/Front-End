@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { getCamera, type CameraRecord } from '../../api/cameras';
 import type { FloorRecord, ZoneRecord } from '../../api/floors';
@@ -97,6 +97,8 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
   const [details, setDetails] = useState<FloorDetails | null>(null);
   const [error, setError] = useState('');
   const [live, setLive] = useState(true);
+  const [videoState, setVideoState] = useState<string>('starting');
+  const onVideoState = useCallback((value: string) => setVideoState(value), []);
   const [replayId, setReplayId] = useState<number | null>(null);
   const [aiRestartKey, setAiRestartKey] = useState(0);
   const [restartingAi, setRestartingAi] = useState(false);
@@ -194,6 +196,9 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
     );
   }
 
+  const videoLabel = !live && !showReplay ? 'Stopped' : videoState === 'live' ? 'Playing'
+    : videoState === 'completed' ? 'Ended' : videoState === 'reconnecting' ? 'Reconnecting'
+    : ['error', 'unauthorized', 'unavailable', 'monitoring-owned'].includes(videoState) ? 'Unavailable' : 'Connecting…';
   const title = camera ? `${camera.code}${zones.length ? ` · ${zones.map((zone) => zone.name).join(', ')}` : ''}` : 'Camera live';
 
   const content = (
@@ -202,9 +207,9 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
         <div className={s.video}>
           {/* Surveillance uses the existing stream; runtime/Event/Task data comes from useCameraMonitoring without an AI preview lease. */}
           {showReplay
-            ? <CameraLivePreview key={replayId} cameraId={cameraId} enabled recorded regions={regions} />
-            : surveillanceOrigin ? <CameraLivePreview cameraId={cameraId} enabled={live && Boolean(camera)} regions={regions} />
-            : <AnnotatedPreview cameraId={cameraId} enabled={live && Boolean(camera)} regions={regions}
+            ? <CameraLivePreview key={replayId} cameraId={cameraId} enabled recorded regions={regions} onStateChange={onVideoState} />
+            : surveillanceOrigin ? <CameraLivePreview cameraId={cameraId} enabled={live && Boolean(camera)} regions={regions} onStateChange={onVideoState} />
+            : <AnnotatedPreview cameraId={cameraId} enabled={live && Boolean(camera)} regions={regions} onStateChange={onVideoState}
                 restartKey={aiRestartKey} monitoringReplayAvailable={canReplay} />}
           {!showReplay && map.status === 'ready' && details && camera && (
             <Minimap floor={floor?.name ?? 'Floor'}>
@@ -229,9 +234,9 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
           )}
         </div>
         <div className={s.controls}>
-          {showReplay ? <Button variant="secondary" onClick={() => setReplayId(null)}>Back to AI view</Button> : (
+          {showReplay ? <Button variant="secondary" onClick={() => setReplayId(null)}>Back to monitoring</Button> : (
             <Button variant={live ? 'secondary' : 'primary'} disabled={!camera} onClick={() => setLive((value) => !value)}>
-              {live ? 'Stop live view' : 'Start live view'}
+              {live ? 'Stop video' : 'Start video'}
             </Button>
           )}
           {canReplay && <>
@@ -253,10 +258,14 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
             <div className={s.cameraHead}>
               <strong>{camera.code}</strong>
               <span className={s.chips}>
-                {watching ? <Chip tone={watching.tone} pill>{watching.label}</Chip> : <Chip tone={healthTone(camera)} pill>{healthLabel(camera)}</Chip>}
+                {workspace === 'admin' && (watching ? <Chip tone={watching.tone} pill>{watching.label}</Chip> : <Chip tone={healthTone(camera)} pill>{healthLabel(camera)}</Chip>)}
               </span>
             </div>
             <dl className={s.facts}>
+              {workspace === 'operator' && <>
+                <dt>Video</dt><dd><Chip tone={videoLabel === 'Playing' ? 'success' : videoLabel === 'Unavailable' ? 'warning' : 'neutral'}>{videoLabel}</Chip></dd>
+                <dt>Monitoring</dt><dd><Chip tone={watching?.tone ?? 'neutral'}>{watching?.label ?? (monitoring.runtime?.state === 'COMPLETED' ? 'Completed' : 'Loading…')}</Chip></dd>
+              </>}
               <dt>Floor</dt><dd>{floor?.name ?? '—'}</dd>
               {camera.healthStatus !== 'ONLINE' && <><dt>Last signal</dt><dd>{formatSeen(camera.lastSeenAt)}</dd></>}
             </dl>
@@ -272,7 +281,8 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
           zonesNote={details?.checkoutCoverageUnavailable ? 'Checkout camera coverage could not be loaded.' : camera && zones.length === 0 ? 'Not mapped to any zone.' : undefined}
         />
 
-        <Overline>CAMERAS ON THIS FLOOR</Overline>
+        <details className={s.otherCameras} open={workspace === 'admin' ? true : undefined}>
+        <summary>Other cameras</summary>
         <nav className={s.switcher} aria-label="Cameras on this floor">
           {(details?.cameras ?? []).map((item) => {
             const current = item.cameraId === cameraId;
@@ -295,11 +305,12 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
             );
           })}
         </nav>
+        </details>
       </aside>
     </>
   );
 
-  const subtitle = camera ? `${camera.name} · live` : 'Loading camera…';
+  const subtitle = camera ? camera.name : 'Loading camera…';
   if (workspace === 'admin') {
     return (
       <AdminLayout title={title} subtitle={subtitle}>

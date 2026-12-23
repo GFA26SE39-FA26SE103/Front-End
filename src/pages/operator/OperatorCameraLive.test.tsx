@@ -207,7 +207,7 @@ describe('OperatorCameraLive', () => {
     expect(screen.queryByTestId('annotated-preview')).not.toBeInTheDocument();
     expect(replayRecordedMonitoring).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: 'Back to AI view' }));
+    await user.click(screen.getByRole('button', { name: 'Back to monitoring' }));
     expect(screen.getByTestId('annotated-preview')).toHaveTextContent('cam-3:on');
     expect(screen.getByTestId('annotated-preview')).toHaveAttribute('data-restart-key', '0');
 
@@ -238,9 +238,11 @@ describe('OperatorCameraLive', () => {
     renderPage();
     await screen.findByRole('heading', { name: /CAM-03/ });
 
-    await user.click(screen.getByRole('button', { name: 'Stop live view' }));
+    await user.click(screen.getByRole('button', { name: 'Stop video' }));
+    expect(screen.getByText('Stopped')).toBeInTheDocument();
+    expect(screen.getByText('Not monitoring')).toBeInTheDocument();
     expect(screen.getByTestId('annotated-preview')).toHaveTextContent('cam-3:off');
-    await user.click(screen.getByRole('button', { name: 'Start live view' }));
+    await user.click(screen.getByRole('button', { name: 'Start video' }));
     expect(screen.getByTestId('annotated-preview')).toHaveTextContent('cam-3:on');
   });
 

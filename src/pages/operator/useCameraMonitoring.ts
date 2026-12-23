@@ -8,7 +8,7 @@ import { listTasks } from '../../api/tasks';
 /** What the Operator needs to know about the Task(s) raised for one Event. */
 export type EventTaskSummary = { label: string; tone: Tone; taskId?: string; needsAssignment?: boolean };
 export type CameraMonitoringState = { runtime: CameraMonitoringRuntime | null; feed: IncidentFeed | null; runtimeError: string; feedError: string; loading: boolean;
-  events?: OperationalEvent[] | null; eventsError?: string; eventTasks?: Record<string, EventTaskSummary>;
+  events?: OperationalEvent[] | null; eventsError?: string; eventTasks?: Record<string, EventTaskSummary>; eventTasksLoading?: boolean; eventTasksError?: string;
   /** Zones whose checkout counters still have no reading after the start-up grace period. */
   stuckZoneIds?: string[] };
 /** A checkout counter without a reading is normal for the first seconds after start; a fault only if it lasts. */
@@ -34,7 +34,7 @@ export function summarizeEventTasks(tasks: EventDetail['tasks'], needsAssignment
   const waiting = open.find(task => needsAssignment.has(task.taskId));
   if (waiting) return { label: 'Needs manual assignment', tone: 'danger', taskId: waiting.taskId, needsAssignment: true };
   const task = open[0];
-  if (!task) return newest.some(item => item.status === 'VERIFIED') ? { label: 'Task verified', tone: 'success' } : { label: 'Task cancelled', tone: 'neutral' };
+  if (!task) return newest.some(item => item.status === 'VERIFIED') ? { label: 'Task verified', tone: 'success', taskId: newest.find(item => item.status === 'VERIFIED')!.taskId } : { label: 'Task cancelled', tone: 'neutral', taskId: newest[0].taskId };
   const who = task.assigneeName;
   switch (task.status) {
     case 'OFFERED': return { label: who ? `Waiting for ${who} to accept` : 'Offering to Staff…', tone: 'warning', taskId: task.taskId };
@@ -50,7 +50,7 @@ export type LiveWorkspace = 'operator' | 'admin';
 export function useCameraMonitoring(cameraId: string, enabled = true, pollInterval = 1000, workspace: LiveWorkspace = 'admin', taskInterval = 5000): CameraMonitoringState {
   const withTasks = workspace === 'operator';
   const [state, setState] = useState<CameraMonitoringState & { cameraId: string }>({ ...empty(), cameraId });
-  const [eventTasks, setEventTasks] = useState<{ key: string; value: Record<string, EventTaskSummary> }>({ key: '', value: {} });
+  const [eventTasks, setEventTasks] = useState<{ key: string; value: Record<string, EventTaskSummary>; error: string }>({ error: '', key: '', value: {} });
   useEffect(() => {
     if (!enabled || !cameraId) return;
     let active = true;
@@ -125,9 +125,9 @@ export function useCameraMonitoring(cameraId: string, enabled = true, pollInterv
       const value: Record<string, EventTaskSummary> = {};
       ids.forEach((id, index) => {
         const detail = details[index];
-        if (detail.status === 'fulfilled') value[id] = summarizeEventTasks((detail.value as EventDetail).tasks, needs);
+        if (waiting.status === 'fulfilled' && detail.status === 'fulfilled') value[id] = summarizeEventTasks((detail.value as EventDetail).tasks, needs);
       });
-      setEventTasks(previous => ({ key: eventKey, value: { ...(previous.key === eventKey ? previous.value : {}), ...value } }));
+      setEventTasks(previous => ({ key: eventKey, error: waiting.status === 'rejected' || details.some(detail => detail.status === 'rejected') ? 'Task status could not be refreshed. Any displayed task status may be out of date.' : '', value: { ...(previous.key === eventKey ? previous.value : {}), ...value } }));
       loading = false;
       timer = setTimeout(() => void load(), queued ? 100 : isRealtimeConnected() ? REALTIME_RECONCILE_MS : Math.max(20, taskInterval));
       queued = false;
@@ -143,5 +143,5 @@ export function useCameraMonitoring(cameraId: string, enabled = true, pollInterv
   }, [enabled, withTasks, eventKey, taskInterval]);
 
   if (!enabled || state.cameraId !== cameraId) return empty();
-  return withTasks ? { ...state, eventTasks: eventTasks.key === eventKey ? eventTasks.value : {} } : state;
+  return withTasks ? { ...state, eventTasks: eventTasks.key === eventKey ? eventTasks.value : {}, eventTasksLoading: !!eventKey && eventTasks.key !== eventKey, eventTasksError: eventTasks.key === eventKey ? eventTasks.error : '' } : state;
 }

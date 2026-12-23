@@ -11,7 +11,7 @@ import {
 import { PreviewRegions, type PreviewRegion } from './PreviewRegions';
 import s from './AnnotatedPreview.module.css';
 
-type ViewState = 'idle' | 'starting' | 'waiting' | 'live' | 'completed' | 'reconnecting' | 'error' | 'unauthorized' | 'unavailable' | 'monitoring-owned';
+export type AnnotatedViewState = 'idle' | 'starting' | 'waiting' | 'live' | 'completed' | 'reconnecting' | 'error' | 'unauthorized' | 'unavailable' | 'monitoring-owned';
 
 export type AnnotatedPreviewProps = {
   cameraId: string;
@@ -21,10 +21,11 @@ export type AnnotatedPreviewProps = {
   regions?: PreviewRegion[];
   restartKey?: number;
   monitoringReplayAvailable?: boolean;
+  onStateChange?: (state: AnnotatedViewState) => void;
 };
 
-export function AnnotatedPreview({ cameraId, enabled, pollInterval = 0, zoneId, regions = [], restartKey = 0, monitoringReplayAvailable = false }: AnnotatedPreviewProps) {
-  const [viewState, setViewState] = useState<ViewState>('idle');
+export function AnnotatedPreview({ cameraId, enabled, pollInterval = 0, zoneId, regions = [], restartKey = 0, monitoringReplayAvailable = false, onStateChange }: AnnotatedPreviewProps) {
+  const [viewState, setViewState] = useState<AnnotatedViewState>('idle');
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [frameSize, setFrameSize] = useState<{ width: number; height: number } | null>(null);
   const imageUrlRef = useRef<string | null>(null);
@@ -251,6 +252,7 @@ export function AnnotatedPreview({ cameraId, enabled, pollInterval = 0, zoneId, 
   }, [cameraId, enabled, pollInterval, zoneId, restartKey]);
 
   const visibleState = enabled ? viewState : 'idle';
+  useEffect(() => { onStateChange?.(visibleState); }, [visibleState, onStateChange]);
   const replayHint = purpose !== 'MONITORING' ? 'Stop then start to replay'
     : monitoringReplayAvailable ? 'Select Replay with AI' : 'Deactivate → Activate to replay monitoring';
   return (
@@ -278,7 +280,7 @@ export function AnnotatedPreview({ cameraId, enabled, pollInterval = 0, zoneId, 
   );
 }
 
-function statusView(state: AiPreviewState): ViewState {
+function statusView(state: AiPreviewState): AnnotatedViewState {
   if (state === 'LIVE') return 'live';
   if (state === 'COMPLETED') return 'completed';
   if (state === 'RECONNECTING') return 'reconnecting';
@@ -287,7 +289,7 @@ function statusView(state: AiPreviewState): ViewState {
   return 'starting';
 }
 
-function stateLabel(state: ViewState, errorCode: string | null): string {
+function stateLabel(state: AnnotatedViewState, errorCode: string | null): string {
   if (state === 'idle') return 'AI preview is stopped';
   if (state === 'waiting') return 'Waiting for first tracked frame…';
   if (state === 'reconnecting') return 'Camera disconnected · reconnecting…';
