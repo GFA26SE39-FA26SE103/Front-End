@@ -270,9 +270,12 @@ export default function Cameras() {
   };
 
   const saved = (record: CameraRecord) => {
+    const moved = cameras.some(item => item.id === record.cameraId && item.floorId !== record.floorId);
+    const targetFloor = floors.find(floor => floor.id === record.floorId);
     setCameras((all) => all.map((item) => item.id === record.cameraId
-      ? updateView(item, record)
+      ? moved && targetFloor ? { ...updateView(item, record), floorId: record.floorId, floor: targetFloor.key, floorLabel: targetFloor.label, zones: [] } : updateView(item, record)
       : item));
+    if (moved) setFloorFilter(record.floorId);
     setEditorOpen(false);
   };
 
@@ -548,7 +551,7 @@ export default function Cameras() {
           </div>
         </Card>
       )}
-      {camera && editorOpen && <CameraEditor camera={camera.record} floorLabel={camera.floorLabel} onClose={() => setEditorOpen(false)} onSaved={saved} />}
+      {camera && editorOpen && <CameraEditor camera={camera.record} floorLabel={camera.floorLabel} floors={floors} onClose={() => setEditorOpen(false)} onSaved={saved} />}
       {camera && lifecycleConfirmOpen && <Dialog title="Deactivate camera?" busy={lifecycleBusy} onClose={() => { setLifecycleConfirmOpen(false); setLifecycleError(''); }}>
         <p className={s.dialogText}>Deactivate <strong>{camera.code}</strong>? This will disable its connection and stop health checks.</p>
         {lifecycleError && <p className={s.errorBanner} role="alert">{lifecycleError}</p>}

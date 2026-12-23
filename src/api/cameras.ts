@@ -122,7 +122,9 @@ export const createCamera = (floorId: string, body: CreateCameraRequest) =>
     body: JSON.stringify(body),
   });
 
-export const updateCamera = (cameraId: string, body: CreateCameraRequest, signal?: AbortSignal) =>
+export type UpdateCameraRequest = CreateCameraRequest & { floorId?: string; clearFloorMappings?: boolean };
+
+export const updateCamera = (cameraId: string, body: UpdateCameraRequest, signal?: AbortSignal) =>
   apiFetch<CameraRecord>(`/api/cameras/${cameraId}`, {
     method: 'PATCH',
     body: JSON.stringify(body),
