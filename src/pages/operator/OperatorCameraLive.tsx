@@ -177,9 +177,9 @@ function CameraLiveView({ cameraId, workspace }: { cameraId: string; workspace: 
   const cameraBase = workspace === 'admin' ? '/admin/live-cameras' : '/operator/cameras';
   const floorLink = `${floorBase}${floor ? `?floor=${floor.floorId}` : ''}`;
   const eventOrigin = workspace === 'operator' && typeof origin === 'string'
-    && /^\/operator\/events\/[^/?#]+(?:\?[^#]*)?$/.test(origin) ? origin : null;
+    && /^\/operator\/(?:events|incidents)\/[^/?#]+(?:\?[^#]*)?$/.test(origin) ? origin : null;
   const returnPath = surveillanceOrigin ?? eventOrigin ?? floorLink;
-  const returnLabel = surveillanceOrigin ? 'Back to surveillance' : eventOrigin ? 'Back to event' : 'Back to floor map';
+  const returnLabel = surveillanceOrigin ? 'Back to surveillance' : eventOrigin ? (eventOrigin.startsWith('/operator/incidents/') ? 'Back to incident' : 'Back to event') : 'Back to floor map';
 
   if (error) {
     const message = (

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +27,7 @@ const fallen: IncidentRow = {
 describe('Operator incident board', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getIncident).mockResolvedValue(open);
     saveSession({ accessToken: 't', expiresAt: new Date(Date.now() + 3600000).toISOString(), user: { userId: 'op', email: 'op@test', fullName: 'Op', roleId: 'r', role: 'OPERATOR', status: 'ACTIVE' } }, false);
     vi.mocked(listIncidents).mockImplementation(async state => state === 'open' ? [open] : [closed]);
   });
@@ -40,7 +41,7 @@ describe('Operator incident board', () => {
     const row = await screen.findByRole('row', { name: /Spill at entrance/ });
     expect(screen.queryByText(/^(Incident history|Updated )/)).not.toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Status' })).toBeVisible();
-    expect(screen.getByRole('columnheader', { name: 'SLA' })).toBeVisible();
+    expect(screen.getByRole('columnheader', { name: 'Priority' })).toBeVisible();
     const cells = within(row).getAllByRole('cell');
     expect(cells[0].textContent).toBe(open.title);
     expect(cells[2]).toHaveTextContent(/^In progress$/i);
@@ -81,16 +82,17 @@ describe('Operator incident board', () => {
     </MemoryRouter>);
     await user.click(await screen.findByRole('link', { name: /View details for Fallen/ }));
     expect(await screen.findByRole('img', { name: 'Fall detection frame' })).toHaveAttribute('src', 'blob:evidence');
-    expect(screen.getByRole('link', { name: 'Aisle Cam' })).toHaveAttribute('href', '/operator/cameras/cam-7');
+    expect(screen.getByRole('link', { name: 'Open monitoring · Aisle Cam' })).toHaveAttribute('href', '/operator/cameras/cam-7');
     expect(screen.getByRole('link', { name: 'Respond to Fallen Person' })).toHaveAttribute('href', '/operator/tasks/task-16');
-    expect(screen.queryByText(/Mandatory|Mitigation|Unassigned/)).not.toBeInTheDocument();
+    expect(screen.getByText('Required tasks verified: 0/1')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Open task' })).toHaveAttribute('href', '/operator/tasks/task-16');
     expect(screen.queryByText('Closed at')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Enlarge Fall detection frame' }));
     expect(within(screen.getByRole('dialog')).getByRole('img')).toHaveAttribute('src', 'blob:evidence');
     expect(getIncidentEvidence).toHaveBeenCalledWith('inc-3', expect.any(AbortSignal));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close dialog' }));
     expect(screen.getByRole('button', { name: 'Dismiss' })).toBeEnabled();
-    expect(screen.getByRole('link', { name: 'Aisle Cam' })).toHaveAttribute('href', '/operator/cameras/cam-7');
+    expect(screen.getByRole('link', { name: 'Open monitoring · Aisle Cam' })).toHaveAttribute('href', '/operator/cameras/cam-7');
     await user.click(screen.getByRole('link', { name: /Back to incidents/ }));
     expect(await screen.findByText('Page 2 of 2')).toBeInTheDocument();
     expect(screen.getByLabelText('Zone')).toHaveDisplayValue('Beverage Aisle');
@@ -99,9 +101,10 @@ describe('Operator incident board', () => {
   it('requires a reason before dismissing an open incident', async () => {
     const user = userEvent.setup();
     vi.mocked(dismissIncident).mockResolvedValue({ incidentId: 'inc-1', status: 'DISMISSED', reason: 'Duplicate', closedAt: 'now', updatedAt: 'now' });
-    render(<MemoryRouter><OperatorIncidents /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={['/operator/incidents/inc-1']}><Routes><Route path="/operator/incidents/:incidentId" element={<OperatorIncidentDetail />} /></Routes></MemoryRouter>);
     await user.click(await screen.findByRole('button', { name: 'Dismiss' }));
     const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText(/Unfinished linked tasks will be cancelled/)).toBeInTheDocument();
     await user.click(dialog.getByRole('button', { name: 'Dismiss incident' }));
     expect(dialog.getByRole('alert')).toHaveTextContent('A reason is required');
     await user.type(dialog.getByLabelText('Reason (required)'), 'Duplicate report');
@@ -110,6 +113,42 @@ describe('Operator incident board', () => {
     expect(await screen.findByText(/dismissed. The reason is recorded/)).toBeInTheDocument();
   });
 
+  it('keeps dismissal off the list', async () => {
+    render(<MemoryRouter><OperatorIncidents /></MemoryRouter>);
+    await screen.findByRole('link', { name: /View details for Spill/ });
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument();
+  });
+  it('explains automatic closure without exposing a Close action', async () => {
+    vi.mocked(getIncident).mockResolvedValue(closed);
+    render(<MemoryRouter initialEntries={['/operator/incidents/inc-2']}><Routes><Route path="/operator/incidents/:incidentId" element={<OperatorIncidentDetail />} /></Routes></MemoryRouter>);
+    expect(await screen.findByText('Closed automatically after all required tasks were verified.')).toBeVisible();
+    expect(screen.queryByText('ALL_MANDATORY_TASKS_VERIFIED')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Close|Dismiss/ })).not.toBeInTheDocument();
+  });
+  it('blocks dismissal if the incident changed since it was reviewed', async () => {
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={['/operator/incidents/inc-1']}><Routes><Route path="/operator/incidents/:incidentId" element={<OperatorIncidentDetail />} /></Routes></MemoryRouter>);
+    await user.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    await user.type(screen.getByLabelText('Reason (required)'), 'False alarm');
+    vi.mocked(getIncident).mockResolvedValue({ ...open, updatedAt: '2026-11-11T04:00:00Z' });
+    await user.click(screen.getByRole('button', { name: 'Dismiss incident' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Incident changed');
+    expect(screen.getByRole('button', { name: 'Dismiss incident' })).toBeDisabled();
+    expect(dismissIncident).not.toHaveBeenCalled();
+  });
+  it('retains incident details but disables dismissal after a background refresh error', async () => {
+    vi.useFakeTimers();
+    try {
+      render(<MemoryRouter initialEntries={['/operator/incidents/inc-1']}><Routes><Route path="/operator/incidents/:incidentId" element={<OperatorIncidentDetail />} /></Routes></MemoryRouter>);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      vi.mocked(getIncident).mockRejectedValue(new Error('Offline'));
+      await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+      expect(screen.getByRole('alert')).toHaveTextContent('Showing the last successful result');
+      expect(screen.getByRole('heading', { name: open.title })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Dismiss' })).toBeDisabled();
+      expect(screen.getByRole('link', { name: 'Open task' })).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
+  });
   it('reserves detection metadata and evidence for details', async () => {
     vi.mocked(listIncidents).mockResolvedValue([fallen]);
     render(<MemoryRouter><OperatorIncidents /></MemoryRouter>);

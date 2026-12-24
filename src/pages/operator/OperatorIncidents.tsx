@@ -25,60 +25,65 @@ export default function OperatorIncidents() {
   const [params] = useSearchParams();
   const filter = params.get('state');
   const state: IncidentState = filter === 'ended' || filter === 'all' ? filter : 'open';
-  const [target, setTarget] = useState<IncidentRow>();
-  const [notice, setNotice] = useState('');
   const load = useCallback((signal: AbortSignal) => listIncidents(state, signal), [state]);
-  const { data: incidents, error, refresh } = useTaskPolling(load, !!target, 'incidents');
+  const { data: incidents, error, refresh } = useTaskPolling(load, false, 'incidents');
   const board = useBoard(incidents, 'Incident', true);
-  const canDismiss = loadSession()?.user.role === 'OPERATOR';
   return <OperatorLayout title="Incidents">
     <div ref={scroll} className={list.page}>
-      {notice && <p className={s.success} role="status">{notice}</p>}
       {board.filters(<label>Status<select name="state" defaultValue={state}>
         <option value="open">Open incidents</option><option value="ended">Closed or dismissed</option><option value="all">All incidents</option>
       </select></label>)}
       <Card>
         {incidents && <div className={list.heading}><h3>{board.count} matching incidents</h3></div>}
-        {error && <p className={s.error} role="alert">{error} <Button variant="secondary" onClick={refresh}>Retry incidents</Button></p>}
+        {error && <p className={s.error} role="alert">{error}{incidents ? ' Showing the last successful result; it may be out of date.' : ''} <Button variant="secondary" onClick={refresh}>Retry incidents</Button></p>}
         {!incidents && !error && <p className={s.message} role="status">Loading incidents…</p>}
         {incidents && !board.count && <p className={s.message}>No incidents match this filter.</p>}
         {!!board.count && <div className={list.tableWrap}><table className={list.table}>
-          <thead><tr><th>Incident</th><th>Zone</th><th>Status</th><th>SLA</th><th>Closed / due</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Incident</th><th>Zone</th><th>Status</th><th>Priority</th><th>Resolve by / Ended at</th><th>Actions</th></tr></thead>
           <tbody>{board.items.map(row => <tr key={row.incidentId}>
             <td><strong>{row.title}</strong></td>
             <td>{row.zoneName}</td>
             <td><Chip tone={statusTone(row)}>{displayStatus(row.status)}</Chip></td>
             <td>{row.slaPriorityCode ? <Chip tone="neutral">{row.slaPriorityCode}</Chip> : '—'}</td>
-            <td>{row.isOpen && row.resolutionDeadlineAt ? <>Resolve by {date(row.resolutionDeadlineAt)}</> : date(row.closedAt)}</td>
-            <td><div className={s.rowActions}><DetailLink to={`/operator/incidents/${encodeURIComponent(row.incidentId)}`} aria-label={`View details for ${row.title}`}>View details</DetailLink>{row.isOpen && canDismiss && <Button variant="dangerGhost" onClick={() => setTarget(row)}>Dismiss</Button>}</div></td>
+            <td>{row.isOpen && row.resolutionDeadlineAt ? <>Resolve by {date(row.resolutionDeadlineAt)}</> : row.closedAt ? <>{row.status === 'DISMISSED' ? 'Dismissed at' : 'Closed at'} {date(row.closedAt)}</> : '—'}</td>
+            <td><div className={s.rowActions}><DetailLink to={`/operator/incidents/${encodeURIComponent(row.incidentId)}`} aria-label={`View details for ${row.title}`}>View details</DetailLink></div></td>
           </tr>)}</tbody>
         </table></div>}
         {incidents && board.pager}
       </Card>
-      {target && <DismissDialog incident={target} onClose={() => setTarget(undefined)} onDone={() => {
-        setNotice(`Incident "${target.title}" dismissed. The reason is recorded in the audit log.`); setTarget(undefined); refresh();
-      }} />}
+
     </div>
   </OperatorLayout>;
 }
 
-function DismissDialog({ incident, onClose, onDone }: { incident: IncidentRow; onClose: () => void; onDone: () => void }) {
+function DismissDialog({ incident, onClose, onDone, onStale }: { incident: IncidentRow; onClose: () => void; onDone: () => void; onStale: () => void }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [blocked, setBlocked] = useState(false);
   async function submit() {
+    if (busy || blocked) return;
     if (!reason.trim()) return setError('A reason is required to dismiss an incident.');
     setBusy(true); setError('');
-    try { await dismissIncident(incident.incidentId, reason.trim()); onDone(); }
+    try {
+      const latest = await getIncident(incident.incidentId);
+      if (!latest.isOpen || latest.updatedAt !== incident.updatedAt) {
+        setBlocked(true); setBusy(false); onStale();
+        setError('Incident changed. Close this dialog and review the latest details before dismissing.');
+        return;
+      }
+      await dismissIncident(incident.incidentId, reason.trim()); onDone();
+    }
     catch (cause) { setError(problem(cause)); setBusy(false); }
   }
   return <Dialog title="Dismiss incident" busy={busy} onClose={onClose}>
     <div className={s.form}>
       <p className={s.muted}>{incident.title} · {incident.zoneName}</p>
+      <p className={s.info}>Dismiss only if this incident is invalid, duplicated or a false alarm. Unfinished linked tasks will be cancelled and pending offers withdrawn. Verified tasks and audit history are kept.</p>
       <label>Reason (required)<textarea rows={3} maxLength={2000} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} /></label>
       {error && <p className={s.error} role="alert">{error}</p>}
       <div className={s.actions}><Button variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
-        <Button variant="dangerGhost" disabled={busy} onClick={() => void submit()}>{busy ? 'Dismissing…' : 'Dismiss incident'}</Button></div>
+        <Button variant="dangerGhost" disabled={busy || blocked} onClick={() => void submit()}>{busy ? 'Dismissing…' : 'Dismiss incident'}</Button></div>
     </div>
   </Dialog>;
 }
@@ -98,15 +103,16 @@ function IncidentPage({ id }: { id: string }) {
     <div ref={scroll} className={list.page}>
       <div className={list.heading}>
         <DetailBack fallback="/operator/incidents" />
-        {data?.isOpen && !dismissed && !error && loadSession()?.user.role === 'OPERATOR' &&
-          <Button variant="dangerGhost" onClick={() => setConfirm(true)}>Dismiss</Button>}
+        {data?.isOpen && !dismissed && loadSession()?.user.role === 'OPERATOR' &&
+          <Button variant="dangerGhost" disabled={!!error} onClick={() => setConfirm(true)}>Dismiss</Button>}
       </div>
-      {error ? <p role="alert" className={s.error}>{error} <Button variant="secondary" onClick={refresh}>Retry detail</Button></p>
-        : data ? <div className={`${detail.panel} ${s.incidentPanel}`}><div className={detail.grid} role="region" aria-label="Incident details">
-          <IncidentSections incident={data} workspace="operator" />
-        </div></div> : <p role="status">Loading incident…</p>}
+      {error && <p role="alert" className={s.error}>{error}{data ? ' Showing the last successful result; dismissal is disabled until refreshed.' : ''} <Button variant="secondary" onClick={refresh}>Retry detail</Button></p>}
+      {data && <div className={`${detail.panel} ${s.incidentPanel}`}><div className={`${detail.grid} ${s.incidentDetail}`} role="region" aria-label="Incident details">
+        <IncidentSections incident={data} workspace="operator" />
+      </div></div>}
+      {!data && !error && <p role="status">Loading incident…</p>}
       {dismissed && <p role="status" className={s.success}>Incident dismissed. The reason is recorded in the audit log.</p>}
-      {confirm && data && <DismissDialog incident={data} onClose={() => setConfirm(false)} onDone={() => {
+      {confirm && data && <DismissDialog incident={data} onStale={refresh} onClose={() => setConfirm(false)} onDone={() => {
         setConfirm(false); setDismissed(true); refresh();
       }} />}
     </div>

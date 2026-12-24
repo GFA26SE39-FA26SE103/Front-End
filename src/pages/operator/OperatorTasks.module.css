@@ -64,3 +64,5 @@
 .stack summary { cursor: pointer; font-size: 13px; font-weight: 600; }
 .tools { justify-content: flex-start; }
 .tools button[aria-pressed="true"] { border-color: var(--color-primary); color: var(--color-primary); }
+
+.incidentDetail { grid-template-columns: minmax(0, 1fr); }
