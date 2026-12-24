@@ -39,11 +39,11 @@ function StaffingForm({ id, zone, coverage, hour, close }: {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const option = options?.[selected];
-  const capacity = option?.capacity;
   const slotTargets = targets.filter(r => r.workDate === date && r.shiftId === shiftId);
   const target = slotTargets.find(r => r.zoneId === option?.zoneId && r.specialtyId === option.specialtyId);
   const conflict = target ? target.recommendationId !== id : slotTargets.some(r => r.recommendationId === id);
   const locked = target && fulfilled(target);
+  const openSchedule = locked || conflict;
   const count = input ?? String(target?.requiredStaff ?? 1);
 
   useEffect(() => {
@@ -54,9 +54,8 @@ function StaffingForm({ id, zone, coverage, hour, close }: {
       getSchedule(week, addDays(week, 6), signal)])
       .then(([choices, rows, schedule]) => {
         if (signal.aborted) return;
-        const possible = choices.filter(o => o.zoneId === zone || (coverage && o.checkout))
-          .sort((a, b) => Number(b.zoneId === zone) - Number(a.zoneId === zone)
-            || Number(a.capacity === 1) - Number(b.capacity === 1));
+        const possible = choices.filter(o => o.capacity == null && (o.zoneId === zone || (coverage && o.checkout)))
+          .sort((a, b) => Number(b.zoneId === zone) - Number(a.zoneId === zone));
         const active = rows.filter(row => row.status === 'ACTIVE');
         const preferred = hour == null ? undefined : active.find(row => {
           const minutes = (time: string) => +time.slice(0, 2) * 60 + +time.slice(3, 5);
@@ -74,11 +73,11 @@ function StaffingForm({ id, zone, coverage, hour, close }: {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!option || !shiftId || busy || conflict) return;
+    if (!option || !shiftId || busy) return;
     setBusy(true);
     setError('');
     try {
-      if (locked) { navigate('/manager/schedule?date=' + date); return; }
+      if (openSchedule) { navigate('/manager/schedule?date=' + date); return; }
       if (target) await updateTarget(target, Number(count));
       else await apiFetch('/api/manager/recommendations/' + encodeURIComponent(id) + '/staffing', {
         method: 'POST', body: JSON.stringify({ workDate: date, shiftId, zoneId: option.zoneId,
@@ -101,24 +100,16 @@ function StaffingForm({ id, zone, coverage, hour, close }: {
         {shifts?.map(row => <option key={row.shiftId} value={row.shiftId}>{row.name} · {row.startTime.slice(0,5)}–{row.endTime.slice(0,5)}</option>)}
       </select></label>
       <label className={s.field}>Zone · Specialty<select disabled={busy} value={selected} onChange={e => { select(Number(e.target.value)); setInput(undefined); setError(''); }}>
-        {options?.map((o, i) => <option key={o.zoneId + o.specialtyId} value={i}>{o.zoneName} · {o.specialty}{o.checkout && o.capacity == null ? ' (Queue support)' : ''}</option>)}
+        {options?.map((o, i) => <option key={o.zoneId + o.specialtyId} value={i}>{o.zoneName} · {o.specialty}{o.checkout ? ' (Queue support)' : ''}</option>)}
       </select></label>
-      {coverage && option?.checkout && !options?.some(o => o.zoneId === option.zoneId && o.capacity != null)
-        && <p role="status">Enable a counter here to schedule cashiers.</p>}
-      <label className={s.field}>Total staff for this shift{option ? ' · ' + option.specialty : ''}
-        <input type="number" required disabled={busy || locked} min={1} aria-describedby={option?.checkout ? "staffing-capacity" : undefined} max={capacity ?? undefined} value={count} onChange={e => setInput(e.target.value)} /></label>
-      {option?.checkout && <p id="staffing-capacity" className={s.muted}>
-        {capacity != null
-          ? capacity + (capacity === 1 ? ' configured counter · Up to 1 cashier in total' : ' configured counters · Up to ' + capacity + ' cashiers in total')
-          : 'Floor staff help manage the queue. They do not count toward the cashier target.'}
-      </p>}
-      {conflict ? <p role="alert" className={s.error}>Another target already covers this shift. Edit it in Schedule.</p>
-        : locked ? <Chip tone="success">Fulfilled</Chip>
-        : target && understaffed(target) ? <Chip tone="warning">Understaffed</Chip>
-        : target && <p className={s.muted}>Approved total · {target.requiredStaff}. Existing assignments stay unchanged.</p>}
+      <label className={s.field}><span className={styles.total}>Total staff for this shift{option ? ' · ' + option.specialty : ''}
+        {locked ? <Chip tone="success">Fulfilled</Chip>
+          : target && understaffed(target) && <Chip tone="warning">Understaffed</Chip>}</span>
+        <input type="number" required disabled={busy || openSchedule} min={1} value={count} onChange={e => setInput(e.target.value)} /></label>
+      {conflict && !locked && <p role="status">Already planned for this shift.</p>}
       {options?.length === 0 && <p role="alert">No eligible zone or specialty.</p>}
       {error && <p role="alert" className={s.error}>{error}</p>}
-      <Button type="submit" disabled={busy || !option || !shiftId || !date || conflict}>{locked ? 'Open schedule' : target ? 'Update & open schedule' : 'Approve & open schedule'}</Button>
+      <Button type="submit" disabled={busy || !option || !shiftId || !date}>{openSchedule ? 'Open schedule' : target ? 'Update & open schedule' : 'Approve & open schedule'}</Button>
     </form>
   </Dialog>;
 }

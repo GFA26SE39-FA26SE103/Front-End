@@ -36,6 +36,12 @@ export type HistoricalAnalysisSummary = { from: string; to: string; timeZone: st
   events: { total: number; eligible: number }; incidents: { total: number; eligible: number };
   excludedRecorded: number; excludedUnknown: number; recurringPatterns: number; actionableGroups?: number; groups: HistoricalAnalysisGroup[] };
 
+export type StaffingImpact = {
+  workDate: string; role: string; target: number; status: string; baseline?: string | null;
+  hour?: number | null; beforeStaff?: number | null; afterStaff?: number | null;
+  before?: number | null; after?: number | null; reason?: string | null;
+};
+
 export type Recommendation = {
   recommendationId: string;
   zoneId: string | null;
@@ -50,10 +56,10 @@ export type Recommendation = {
   reviewedAt: string | null;
   historicalEvidence?: HistoricalRecommendationEvidence | null;
   historicalModel?: string | null;
-  impacts?: { workDate: string; role: string; target: number; status: string; baseline?: string | null;
-    hour?: number | null; beforeStaff?: number | null; afterStaff?: number | null; before?: number | null;
-    after?: number | null; reason?: string | null }[] | null;
-  staffing?: { enabledCountersNow: number; sampleSize: number; meanScheduledStaff: number; samplesWithoutSchedule: number;
+  activePlan?: { recommendationId: string; workDate: string; role: string; target: number;
+    status: 'PENDING' | 'SCHEDULED' | 'MONITORING' } | null;
+  impacts?: StaffingImpact[] | null;
+  staffing?: { priorImpact?: StaffingImpact | null; enabledCountersNow: number; sampleSize: number; meanScheduledStaff: number; samplesWithoutSchedule: number;
     meanCheckedInStaff?: number | null; verifiedSamples?: number;
     traffic?: { samples: number; meanPeople: number; meanQueue: number | null; adjacentZone: string | null; adjacentQueue: number | null; matchedSamples: number; matchedSourceQueue: number | null } | null;
   } | null;

@@ -79,6 +79,16 @@ function Layout({ workspace, detail, children, updatedAt }: { workspace: Recomme
   </Shell>;
 }
 
+function PlanStatus({ plan }: { plan: NonNullable<Recommendation['activePlan']> }) {
+  return <Chip tone={plan.status === 'PENDING' ? 'warning' : 'success'}>
+    {{ PENDING: 'Awaiting coverage', SCHEDULED: 'Scheduled', MONITORING: 'Monitoring' }[plan.status]}
+  </Chip>;
+}
+
+function PlanLink({ plan }: { plan: NonNullable<Recommendation['activePlan']> }) {
+  return <Link className={nav.action} to={'/manager/schedule?date=' + plan.workDate}>Open schedule</Link>;
+}
+
 function Status({ status }: { status: RecommendationStatus }) {
   return <Chip tone={status === 'ACCEPTED' ? 'success' : status === 'AVAILABLE' ? 'primary' : status === 'DEFERRED' ? 'warning' : 'neutral'}>
     {statusLabels[status] ?? displayStatus(status)}
@@ -223,7 +233,9 @@ function ManagerRecommendations() {
   const location = useLocation();
   const navigate = useNavigate();
   const [restored] = useState(() => readAnalysis(location.state?.analysisKey));
-  const returnState = { analysisKey: location.state?.analysisKey, analysisSearch: location.search };
+  // The router may still be committing replace() when the user opens the first result.
+  const [resultKey, setResultKey] = useState<string | undefined>(location.state?.analysisKey);
+  const returnState = { analysisKey: resultKey, analysisSearch: location.search };
   const [params] = useSearchParams();
   const [today] = useState(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
   const weekAgo = new Date(Date.parse(`${today}T00:00:00Z`) - 6 * 86400000).toISOString().slice(0, 10);
@@ -259,6 +271,7 @@ function ManagerRecommendations() {
           const analysisKey = crypto.randomUUID();
           if (analyses.size >= 5) analyses.delete(analyses.keys().next().value!);
           analyses.set(analysisKey, { owner, draft, period, result });
+          setResultKey(analysisKey);
           void navigate(location.pathname + location.search, { replace: true, state: { analysisKey } });
         }
         setGenerated(result); refresh();
@@ -297,11 +310,15 @@ function ManagerRecommendations() {
     {!!generated?.recommendations.length && <section className={s.results} aria-label="Generated recommendations">
       <h2>Suggestions</h2>
       {generated.recommendations.map(item => <Card className={s.suggestionCard} key={item.recommendationId}>
-        <div className={s.toolbar}><h3>{problemTitle(item)}</h3><div className={s.badges}><Priority evidence={item.historicalEvidence} /><Status status={value?.items.find(row => row.recommendationId === item.recommendationId)?.status ?? item.status} /></div></div>
+        <div className={s.toolbar}><h3>{problemTitle(item)}</h3><div className={s.badges}><Priority evidence={item.historicalEvidence} />{item.activePlan ? <PlanStatus plan={item.activePlan} />
+          : outcome(item) ?? <Status status={value?.items.find(row => row.recommendationId === item.recommendationId)?.status ?? item.status} />}</div></div>
         {item.historicalEvidence && <p className={s.basis}>{factLine(item.historicalEvidence)}</p>}
-        <p className={s.suggestionText}>{concise(item.description)}</p>
+        {item.activePlan ? <p className={s.suggestionText}>
+          {new Date(item.activePlan.workDate + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })} · {item.activePlan.role} × {item.activePlan.target}
+        </p> : <><QueueSupport item={item} /><p className={s.suggestionText}>{concise(item.description)}</p></>}
         <div className={s.cardActions}>
-        <Link className={nav.action} state={returnState} to={`/manager/recommendations/${encodeURIComponent(item.recommendationId)}`}>Review recommendation</Link>
+        {item.activePlan && <PlanLink plan={item.activePlan} />}
+        <Link className={nav.action} state={returnState} to={`/manager/recommendations/${encodeURIComponent(item.recommendationId)}`}>{item.status === 'ACCEPTED' ? 'View recommendation' : 'Review recommendation'}</Link>
         </div>
       </Card>)}
     </section>}
@@ -346,12 +363,12 @@ function Detail({ workspace, id }: { workspace: RecommendationWorkspace; id: str
   const load = useCallback((signal: AbortSignal) => getRecommendation(workspace, id, signal), [workspace, id]);
   const { value, error, refresh, replace } = useResource(load);
   const stale = useConfigFreshness('recommendation:' + workspace + ':' + id,
-    value ? [value.recommendationId, value.status, value.reviewedAt] : undefined,
+    value ? [value.recommendationId, value.status, value.reviewedAt, value.historicalEvidence] : undefined,
     async signal => {
       const saved = await load(signal);
-      if (!signal.aborted && value?.status === 'ACCEPTED' && saved.status === value.status
-        && JSON.stringify(saved.impacts) !== JSON.stringify(value.impacts)) replace(saved);
-      return [saved.recommendationId, saved.status, saved.reviewedAt];
+      if (!signal.aborted && value && saved.status === value.status
+        && JSON.stringify([saved.impacts, saved.activePlan]) !== JSON.stringify([value.impacts, value.activePlan])) replace(saved);
+      return [saved.recommendationId, saved.status, saved.reviewedAt, saved.historicalEvidence];
     },
     false, 'recommendations');
   return <Layout workspace={workspace} detail>
@@ -370,26 +387,52 @@ function Detail({ workspace, id }: { workspace: RecommendationWorkspace; id: str
   </Layout>;
 }
 
-function StaffingResults({ item }: { item: Recommendation }) {
-  const labels: Record<string, string> = {
-    PENDING: 'Awaiting coverage', SCHEDULED: 'Scheduled', MONITORING: 'Monitoring',
-    IMPROVED: 'Improved', STABLE: 'Little change', WORSENED: 'Worsened', INSUFFICIENT: 'Insufficient data',
-  };
+function QueueSupport({ item }: { item: Recommendation }) {
+  const evidence = item.historicalEvidence;
+  if (item.recommendationType !== 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE' || evidence?.dataScope !== 'LIVE'
+    || evidence.assessment?.canPlanStaffing === false || item.activePlan || item.impacts?.length || item.status === 'DISMISSED'
+    || /(?:add|assign|schedule) (?:extra )?floor staff/i.test(item.description)) return null;
+  const start = evidence.assessment?.repeatHour ?? evidence.localHour;
+  if (start == null) return null;
+  return <strong className={s.queuePlan}>Add Floor Staff to the shift covering {hour(start)}–{hour(start + 1)} for queue support</strong>;
+}
+
+const impactLabels: Record<string, string> = {
+  PENDING: 'Awaiting coverage', SCHEDULED: 'Scheduled', MONITORING: 'Monitoring',
+  IMPROVED: 'Improved', STABLE: 'Little change', WORSENED: 'Worsened', INSUFFICIENT: 'Insufficient data',
+};
+
+function outcome(item: Recommendation) {
+  if (item.activePlan || item.status !== 'ACCEPTED') return null;
+  const status = item.impacts?.[0]?.status;
+  if (!status || !['IMPROVED', 'STABLE', 'WORSENED', 'INSUFFICIENT'].includes(status)) return null;
+  return <Chip tone={status === 'IMPROVED' ? 'success' : status === 'WORSENED' ? 'warning' : 'neutral'}>{impactLabels[status]}</Chip>;
+}
+
+function StaffingResults({ item, previous = false }: { item: Recommendation; previous?: boolean }) {
+  const prior = item.staffing?.priorImpact;
+  const rows = previous ? (prior ? [prior] : []) : item.impacts;
+  if (!rows?.length) return null;
+  const heading = previous ? 'Previous intervention' : 'Before & after';
   const date = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDateString('en-GB',
     { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const metric = item.recommendationType === 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE' ? 'Average queue' : 'Average occupancy';
-  return <>{item.impacts?.map(row => {
+  return <>{rows.map(row => {
+    const change = row.before != null && row.before > 0 && row.after != null
+      ? ((row.after - row.before) / row.before).toLocaleString('en-US', {
+        style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero',
+      }) : null;
     const hour = row.hour == null ? '' : ' · ' + String(row.hour).padStart(2, '0') + ':00–' + String(row.hour + 1).padStart(2, '0') + ':00';
     return <section key={row.workDate + row.role + hour} className={s.staffEvidence}>
-      <div className={s.toolbar}><h3>Before &amp; after{hour}</h3>
-        <strong className={row.status === 'IMPROVED' ? s.improved : row.status === 'WORSENED' ? s.error : undefined}>{labels[row.status]}</strong>
+      <div className={s.actions}><h3>{heading}{hour}</h3>
+        {(previous || rows.length > 1 || !outcome(item)) && <strong className={row.status === 'IMPROVED' ? s.improved : row.status === 'WORSENED' ? s.error : undefined}>{impactLabels[row.status]}</strong>}
       </div>
       {row.before != null && row.after != null && row.baseline ? <div className={s.tableWrap}>
-        <table className={s.table + ' ' + s.impact}>
+        <table aria-label={heading} className={s.table + ' ' + s.impact}>
           <thead><tr><th>Period</th><th>Before · {date(row.baseline)}</th><th>After · {date(row.workDate)}</th></tr></thead>
           <tbody>
             <tr><th scope="row">{row.role} checked in</th><td>{row.beforeStaff}</td><td>{row.afterStaff}</td></tr>
-            <tr><th scope="row">{metric} (people)</th><td>{row.before}</td><td><strong>{row.after}</strong></td></tr>
+            <tr><th scope="row">{metric} (people)</th><td>{row.before}</td><td><strong>{row.after}</strong>{change && ' (' + change + ')'}</td></tr>
           </tbody>
         </table>
       </div> : <p>{date(row.workDate)} · {row.role} × {row.target}{row.reason && ' · ' + row.reason}</p>}
@@ -407,9 +450,9 @@ function StaffingEvidence({ item, checkout }: { item: Recommendation; checkout: 
   return <section className={s.staffEvidence}>
     <h4>Zone staffing · All roles</h4>
     <dl>
-      <div><dt>Average scheduled</dt><dd>{scheduled ? staff.meanScheduledStaff : 'No schedule found'}</dd></div>
-      <div><dt>Average checked in</dt><dd>{staff.meanCheckedInStaff ?? 'Unknown'}</dd></div>
-      {verified < staff.sampleSize && <div><dt>Attendance data</dt><dd>{verified}/{staff.sampleSize} events</dd></div>}
+      <div><dt>Average scheduled</dt><dd>{scheduled ? staff.meanScheduledStaff + ' staff' : 'No schedule found'}</dd></div>
+      <div><dt>Average checked in</dt><dd>{staff.meanCheckedInStaff == null ? 'Unknown' : staff.meanCheckedInStaff + ' staff'}</dd></div>
+      {staff.sampleSize > 0 && <div><dt>Attendance verified</dt><dd>{verified} of {staff.sampleSize} {staff.sampleSize === 1 ? 'event' : 'events'}</dd></div>}
       {checkout && <div><dt>Cashier positions at analysis</dt><dd>{staff.enabledCountersNow}</dd></div>}
     </dl>
     {traffic && (traffic.adjacentZone ? <>
@@ -431,21 +474,35 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
   const historical = value.eventId === null && ['REVIEW_HISTORICAL_CHECKOUT_COVERAGE', 'INSPECT_HISTORICAL_CONGESTION', 'REVIEW_HISTORICAL_INCIDENT_PREVENTION'].includes(value.recommendationType);
   const pendingReview = !historical && (value.status === 'AVAILABLE' || value.status === 'DEFERRED');
   const canPlan = value.historicalEvidence?.assessment?.canPlanStaffing !== false;
+  const accepted = workspace === 'manager' && value.status === 'ACCEPTED';
+  const plan = workspace === 'manager' ? value.activePlan : null;
   const goesToSchedule = canPlan && value.recommendationType === 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE';
   return <>
     <Card className={s.recommendationHero}>
       <div className={s.heroHeading}><div className={s.heroTitle}><span className={s.heroIcon}><Icon name="nav-recommendation-active" size={24} /></span>
         <div><p className={s.eyebrow}>Improvement suggestion</p><h2>{problemTitle(value)}</h2></div>
-      </div><Status status={value.status} /></div>
+      </div>
+        <div className={s.actions}>
+          {plan ? <><PlanStatus plan={plan} /><PlanLink plan={plan} /></> : outcome(value) ?? <Status status={value.status} />}
+          {!plan && accepted && !value.impacts?.length && (canPlan && value.zoneId && value.historicalEvidence?.dataScope === 'LIVE'
+            && (goesToSchedule || value.recommendationType === 'INSPECT_HISTORICAL_CONGESTION')
+            ? <PlanStaffing id={value.recommendationId} zone={value.zoneId} coverage={goesToSchedule} hour={value.historicalEvidence.assessment?.repeatHour ?? value.historicalEvidence.localHour} />
+            : goesToSchedule
+              ? <Link to="/manager/schedule" className={s.scheduleLink}>Open Schedule <span aria-hidden="true">→</span></Link>
+              : <p className={s.reviewCopy} role="status">Arrange the next steps with your team.</p>)}
+        </div>
+      </div>
       {value.historicalEvidence && <div className={s.heroContext}>
         <Priority evidence={value.historicalEvidence} />
         {value.historicalEvidence.dataScope !== 'LIVE' && <span>{scopeLabel(value.historicalEvidence.dataScope)}</span>}
         {value.historicalEvidence.localHour !== null && <span>{hour(value.historicalEvidence.localHour)}–{hour(value.historicalEvidence.localHour + 1)}</span>}</div>}
     </Card>
-    <div className={s.reviewLayout}>
+    <div className={accepted || plan ? s.reviewBody : s.reviewLayout}>
       <div className={s.reviewBody}>
         <Card className={s.reviewCard}>
           <div className={s.sectionHeading}><span className={s.sectionIcon}><Icon name="nav-recommendation" size={20} /></span><h3>{value.historicalEvidence ? value.title : 'Suggested next step'}</h3></div>
+          <StaffingResults item={value} previous />
+          <QueueSupport item={value} />
           <p className={s.actionDescription}>{value.description}</p>
           <StaffingResults item={value} />
           <StaffingEvidence item={value} checkout={value.recommendationType === 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE'} />
@@ -492,20 +549,10 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
           {value.decisionReason && <section className={s.decisionNote}><h3>Decision note</h3><p>{value.decisionReason}</p></section>}
         </Card>
       </div>
-      <aside className={s.reviewSidebar} aria-label="Manager review">
+      {!accepted && !plan && <aside className={s.reviewSidebar} aria-label="Manager review">
         {workspace === 'manager' && onSaved && (value.status === 'AVAILABLE' || value.status === 'DEFERRED') && <DecisionForm item={value} onSaved={onSaved} />}
-        {workspace === 'manager' && value.status === 'ACCEPTED' && <Card className={s.reviewCard}>
-          <div className={s.sectionHeading}><span className={`${s.sectionIcon} ${s.acceptedIcon}`}>✓</span><h3>Decision recorded</h3></div>
-          {canPlan && value.zoneId && value.historicalEvidence?.dataScope === 'LIVE'
-            && (goesToSchedule || value.recommendationType === 'INSPECT_HISTORICAL_CONGESTION')
-            ? <PlanStaffing id={value.recommendationId} zone={value.zoneId} coverage={goesToSchedule} hour={value.historicalEvidence.assessment?.repeatHour ?? value.historicalEvidence.localHour} />
-            : <>{goesToSchedule
-            ? <><p className={s.reviewCopy} role="status">Review staffing in Schedule.</p><Link to="/manager/schedule" className={s.scheduleLink}>Open Schedule <span aria-hidden="true">→</span></Link></>
-            : <p className={s.reviewCopy} role="status">Arrange the next steps with your team.</p>}
-          <p className={s.muted}>Follow-up is manual.</p></>}
-        </Card>}
         {workspace === 'manager' && value.status === 'DISMISSED' && <Card><p role="status">Your decision has been recorded. This suggestion was not accepted.</p></Card>}
-      </aside>
+      </aside>}
     </div>
   </>;
 }

@@ -44,6 +44,58 @@ function view(initial: string) {
 }
 
 describe('D14 recommendation screens', () => {
+  it('shows the earlier outcome and proposed queue support before acceptance', async () => {
+    signIn('MANAGER');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ...row, eventId: null,
+      recommendationType: 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE',
+      historicalEvidence: { from: '2026-12-14', to: '2026-12-23', zoneName: 'Checkout 1', eventCount: 11,
+        source: 'EVENTS', dataScope: 'LIVE', localHour: 18 },
+      staffing: { enabledCountersNow: 1, sampleSize: 11, samplesWithoutSchedule: 0, meanScheduledStaff: 1,
+        priorImpact: { status: 'IMPROVED', baseline: '2026-12-14', workDate: '2026-12-21', hour: 18,
+          role: 'Floor Staff', target: 1, beforeStaff: 0, afterStaff: 1, before: 8, after: 3 } } }));
+    view('/manager/recommendations/' + id);
+    const previous = await screen.findByRole('table', { name: 'Previous intervention' });
+    expect(previous).toHaveTextContent('3 (-62.5%)');
+    expect(previous).toHaveTextContent('14 Dec 2026');
+    expect(screen.getByText(/Add Floor Staff to the shift covering 18:00/)).toBeVisible();
+    expect(screen.queryByText('Plan staffing')).not.toBeInTheDocument();
+  });
+
+  it('links directly to existing coverage and explains partial attendance', async () => {
+    signIn('MANAGER');
+    const saved = { ...row, status: 'ACCEPTED', eventId: null,
+      recommendationType: 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE',
+      historicalEvidence: { ...analysisSummary, zoneName: 'Checkout 1', eventCount: 11, source: 'EVENTS', localHour: 18 },
+      activePlan: { recommendationId: id, status: 'SCHEDULED', workDate: '2026-12-28', role: 'Floor Staff', target: 1 },
+      staffing: { enabledCountersNow: 1, sampleSize: 11, verifiedSamples: 9, meanCheckedInStaff: 1,
+        samplesWithoutSchedule: 0, meanScheduledStaff: 1 } };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith('/analyze')) return json({ recommendations: [saved], summary: analysisSummary });
+      if (path.endsWith('/' + id)) return json(saved);
+      if (path.endsWith('/recommendations')) return json({ items: [saved], page: 1, hasMore: false });
+      return json([]);
+    });
+    view('/manager/recommendations');
+    await userEvent.click(await screen.findByText('Analyze activity'));
+    expect(await screen.findByText('Open schedule')).toHaveAttribute('href', '/manager/schedule?date=2026-12-28');
+    await userEvent.click(screen.getByText('View recommendation'));
+    expect((await screen.findByText('Attendance verified')).parentElement).toHaveTextContent('9 of 11 events');
+    expect(screen.queryByText('Plan staffing')).not.toBeInTheDocument();
+    expect(screen.getByText('Scheduled')).toBeVisible();
+  });
+
+  it.each([['STABLE', 'Little change'], ['WORSENED', 'Worsened'], ['INSUFFICIENT', 'Insufficient data']])(
+    'closes staffing for %s', async (status, label) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ...row, status: 'ACCEPTED', eventId: null,
+        recommendationType: 'INSPECT_HISTORICAL_CONGESTION',
+        historicalEvidence: { from: '2026-11-01', to: '2026-11-07', zoneName: 'Bakery', eventCount: 7, source: 'EVENTS', dataScope: 'LIVE' },
+        impacts: [{ status, workDate: '2026-11-09', role: 'Floor Staff', target: 1 }] }));
+      view('/manager/recommendations/' + id);
+      expect(await screen.findByText(label)).toBeVisible();
+      expect(screen.queryByText(/Plan staffing|Open schedule|Accepted/i)).not.toBeInTheDocument();
+    });
+
   it('shows measured queue and attendance changes for an accepted staffing target', async () => {
     signIn('MANAGER');
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ...row, status: 'ACCEPTED', eventId: null,
@@ -53,6 +105,9 @@ describe('D14 recommendation screens', () => {
         role: 'Floor Staff', target: 1, beforeStaff: 0, afterStaff: 1, before: 8, after: 3 }] }));
     view('/manager/recommendations/' + id);
     expect(await screen.findByText('Improved')).toBeVisible();
+    expect(screen.queryByText('Plan staffing')).not.toBeInTheDocument();
+    expect(screen.queryByText('Accepted')).not.toBeInTheDocument();
+    expect(screen.queryByText('Decision recorded')).not.toBeInTheDocument();
     expect(screen.getByText('Average queue (people)').parentElement).toHaveTextContent('83');
     expect(screen.getByText('Floor Staff checked in').parentElement).toHaveTextContent('01');
   });
