@@ -126,8 +126,13 @@ describe('API-backed monitoring configuration', () => {
     expect(screen.getByLabelText('Spill / broken equipment clear duration')).toHaveValue(60);
     expect(screen.getByText('Incident cooldown (seconds)')).toBeInTheDocument();
     expect(screen.queryByText('Event cooldown (seconds)')).not.toBeInTheDocument();
-    expect(screen.getByText('Cooldown starts when the latest Incident of this type in this zone is closed or dismissed, not when detection clears.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Capture baseline' }));
+    expect(screen.getByText(/Cooldown starts after the Incident is closed or dismissed/)).toBeInTheDocument();
+    const advanced = screen.getByText('Advanced detection settings').closest('details')!;
+    expect(advanced).not.toHaveAttribute('open');
+    expect(screen.queryByText(/Reference version:/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Capture baseline' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Update reference on activation' }));
+    expect(screen.getByText('Reference update selected. Save, review and activate to apply.')).toBeInTheDocument();
     expect(writes).toHaveLength(0);
     expect(screen.getByText(/clean floor/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));

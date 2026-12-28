@@ -578,6 +578,8 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
             ? zone.zoneType === 'CHECKOUT' && !!t?.supported
             : mode !== 'CROWD_DENSITY' && !!t?.measurementOptions?.some(option => option.mode === mode && option.supported);
           const parameters = incident || mode === 'CHECKOUT_CAPACITY' ? checkoutParameters(r) : {};
+          const savedRule = config?.rules.find(saved => ruleKey(saved) === ruleKey(r));
+          const referenceChanged = Number(parameters.referenceVersion ?? 0) !== Number(savedRule ? checkoutParameters(savedRule).referenceVersion ?? 0 : 0);
           return <section key={ruleKey(r)} className={s.rule}>
             <div className={s.head}><h3>{label}</h3><Button variant="secondary" className={s.deleteButton} disabled={locked} onClick={() => setRuleToRemove(r)}>Remove {label}</Button></div>
             {mode === 'CROWD_DENSITY' && <strong>Density-based trigger</strong>}
@@ -620,28 +622,36 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
                 Enabled
               </label>
             </fieldset>
-            {incident && <fieldset disabled={locked} className={s.fields}>
-              <p className={s.help}>Cooldown starts when the latest Incident of this type in this zone is closed or dismissed, not when detection clears.</p>
-              <p className={s.help}>Automatically creates an Incident and mapped tasks. Type availability for staff reports is separate from this rule’s Enabled setting.</p>
-              <label className={s.field}>Minimum confidence (optional; defaults to configuration)
+            {incident && <>
+              <p className={s.help}>Automatically creates an Incident and mapped tasks. Cooldown starts after the Incident is closed or dismissed.</p>
+              {t?.code === 'SPILL_BROKEN_EQUIPMENT' && <fieldset disabled={locked} className={s.reference}>
+                <legend>Clean-floor reference</legend>
+                <p className={s.help}>Use a clean floor in the camera ROI. The reference is updated after you save, review and activate this configuration.</p>
+                <Button variant="secondary" disabled={!Number.isInteger(Number(parameters.referenceVersion ?? 0)) || Number(parameters.referenceVersion ?? 0) < 0 || Number(parameters.referenceVersion ?? 0) >= 2147483647}
+                  onClick={() => changeRule(ruleKey(r), { parametersJson: JSON.stringify({ ...parameters, referenceVersion: Number(parameters.referenceVersion ?? 0) + 1 }) })}>Update reference on activation</Button>
+                {referenceChanged && <p role="status" className={s.help}>Reference update selected. Save, review and activate to apply.</p>}
+              </fieldset>}
+              <details className={s.advanced} onInvalid={e => { e.currentTarget.open = true; }}>
+                <summary>Advanced detection settings</summary>
+                <fieldset disabled={locked} className={s.fields}>
+              <label className={s.field}>Detection confidence override
                 <input aria-label={label + ' minimum confidence'} type="number" min="0" max="1" step=".0001" placeholder={confidence}
                   value={String(parameters.minConfidence ?? '')} onChange={e => { const next = { ...parameters }; if (e.target.value === '') delete next.minConfidence; else next.minConfidence = e.target.value; changeRule(ruleKey(r), { parametersJson: JSON.stringify(next) }); }} />
+                <span className={s.fieldHelp}>Optional, 0–1. Leave blank to use the configuration value.</span>
               </label>
-              {t?.code === 'PATHWAY_OBSTRUCTION' && <label className={s.field}>Minimum blocked ratio
+              {t?.code === 'PATHWAY_OBSTRUCTION' && <label className={s.field}>Minimum obstruction coverage
                 <input aria-label={label + ' minimum blocked ratio'} type="number" min="0" max="1" step=".0001" value={String(parameters.minBlockRatio ?? .3)}
                   onChange={e => changeRule(ruleKey(r), { parametersJson: JSON.stringify({ ...parameters, minBlockRatio: e.target.value }) })} />
+                <span className={s.fieldHelp}>Fraction of the camera ROI that must be blocked (0–1; 0.3 = 30%).</span>
               </label>}
-              {t?.code === 'SPILL_BROKEN_EQUIPMENT' && <div>
-                <label className={s.field}>Difference threshold
+              {t?.code === 'SPILL_BROKEN_EQUIPMENT' && <label className={s.field}>Floor-change threshold
                   <input aria-label={label + ' difference threshold'} type="number" min="5" max="100" step="1" value={String(parameters.diffThreshold ?? 22)}
                     onChange={e => changeRule(ruleKey(r), { parametersJson: JSON.stringify({ ...parameters, diffThreshold: e.target.value }) })} />
-                </label>
-                <p className={s.help}>Capture baseline requires a clean floor in the existing camera ROI. This only increments the draft reference version; save, review and reactivate to request capture. It is not a live camera command.</p>
-                <p>Reference version: {String(parameters.referenceVersion ?? 0)}</p>
-                <Button variant="secondary" disabled={!Number.isInteger(Number(parameters.referenceVersion ?? 0)) || Number(parameters.referenceVersion ?? 0) < 0 || Number(parameters.referenceVersion ?? 0) >= 2147483647}
-                  onClick={() => changeRule(ruleKey(r), { parametersJson: JSON.stringify({ ...parameters, referenceVersion: Number(parameters.referenceVersion ?? 0) + 1 }) })}>Capture baseline</Button>
-              </div>}
-            </fieldset>}
+                  <span className={s.fieldHelp}>5–100. Lower values detect smaller changes from the clean-floor reference.</span>
+                </label>}
+                </fieldset>
+              </details>
+            </>}
             {mode === 'CHECKOUT_CAPACITY' && <fieldset disabled={locked} className={s.fields}>
               <label className={s.field}>Minimum queue (people)
                 <input type="number" min="1" max="2147483647" step="1"

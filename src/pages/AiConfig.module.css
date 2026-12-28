@@ -43,6 +43,13 @@
 .fieldHelp { color: var(--color-text-muted); font-size: 12px; line-height: 1.5; }
 .fields { border: 0; margin: 18px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 18px; }
 .fields:disabled { opacity: .65; }
+.reference { border: 0; padding: 0; margin: 18px 0; min-width: 0; }
+.reference legend { font-size: 13px; font-weight: 600; }
+.reference button { max-width: 100%; white-space: normal; }
+.advanced { border-top: 1px solid var(--color-border); margin-top: 18px; padding-top: 14px; }
+.advanced summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.advanced summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; }
+.advanced .fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
 .check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
 .sectionHeading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 26px; gap: 12px; }
 .sectionHeading h3 { font-size: 15px; margin: 0; }
