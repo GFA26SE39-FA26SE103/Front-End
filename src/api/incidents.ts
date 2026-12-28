@@ -25,12 +25,12 @@ export type IncidentRow = {
   zoneId: string; zoneName: string; status: string; statusReason: string | null; createdAt: string; updatedAt: string; closedAt: string | null;
   mitigatedAt: string | null; resolutionDeadlineAt: string | null; slaPriorityCode: string | null; isOpen: boolean;
   mandatoryTasks: number; verifiedMandatoryTasks: number; tasks: IncidentTask[]; staffReportId?: string | null;
-  /** Camera source of an AI-originated FALLEN_PERSON Incident (sourceType AI_DETECTION). */
+  /** Camera source of an AI-originated Incident (sourceType AI_DETECTION). */
   detection?: IncidentDetection | null;
 };
 export type IncidentDetection = {
   cameraId: string; cameraName: string; detectedAt: string; lastObservedAt: string; endedAt: string | null;
-  confidence: number; method: 'POSE' | 'BOX'; hasEvidence: boolean;
+  confidence: number; method: string; hasEvidence: boolean;
 };
 export const AI_DETECTION = 'AI_DETECTION';
 export type IncidentState = 'open' | 'ended' | 'all';

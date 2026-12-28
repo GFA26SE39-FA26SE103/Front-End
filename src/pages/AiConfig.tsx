@@ -12,13 +12,23 @@ import { Dialog } from '../components/Dialog';
 import { Button, Chip, Toggle, type Tone } from '../components/ui';
 import { ApiError } from '../api/client';
 import { listFloors, listSupermarkets, listZones, type ZoneRecord } from '../api/floors';
-import { deleteMonitoring, getMonitoring, listMonitoringEventTypes, reviewMonitoring, saveMonitoring, setMonitoringActive, type MonitoringEventType, type MonitoringConfiguration, type MonitoringReview, type MonitoringRule } from '../api/monitoring';
+import { deleteMonitoring, getMonitoring, listIncidentTypes, listMonitoringEventTypes, reviewMonitoring, saveMonitoring, setMonitoringActive, type MonitoringEventType, type MonitoringConfiguration, type MonitoringReview, type MonitoringRule } from '../api/monitoring';
 import { ResponsePolicyEditor } from './admin/ResponsePolicies';
 import s from './AiConfig.module.css';
 import { measurementMode, modeLabel } from './monitoringRuleMode';
 
+type RuleType = MonitoringEventType & Pick<MonitoringRule, 'outcomeType' | 'incidentTypeId'>;
+const incidentCodes = new Set(['SPILL_BROKEN_EQUIPMENT', 'PATHWAY_OBSTRUCTION']);
+const incidentSustainBounds: Record<string, readonly [number, number]> = {
+  SPILL_BROKEN_EQUIPMENT: [3, 600], PATHWAY_OBSTRUCTION: [5, 1800],
+};
+const isIncident = (r: Pick<MonitoringRule, 'outcomeType'>) => r.outcomeType === 'INCIDENT';
+const ruleKey = (r: Pick<MonitoringRule, 'outcomeType' | 'incidentTypeId' | 'eventTypeId'>) => isIncident(r) ? `incident:${r.incidentTypeId}` : r.eventTypeId ?? '';
+const findType = (r: Pick<MonitoringRule, 'outcomeType' | 'incidentTypeId' | 'eventTypeId'>, types: RuleType[]) => types.find(t => t.eventTypeId === ruleKey(r));
+
 type MeasurementOption = NonNullable<MonitoringEventType['measurementOptions']>[number];
-type RuleInput = Omit<MonitoringRule, 'warningThreshold' | 'criticalThreshold' | 'sustainSec' | 'cooldownSec' | 'clearDurationSec' | 'warningExitThreshold' | 'criticalExitThreshold'> & {
+type RuleInput = Omit<MonitoringRule, 'warningThreshold' | 'criticalThreshold' | 'sustainSec' | 'cooldownSec' | 'clearDurationSec' | 'warningExitThreshold' | 'criticalExitThreshold' | 'thresholdUnit'> & {
+  thresholdUnit: string;
   warningThreshold: string; criticalThreshold: string; sustainSec: string; cooldownSec: string;
   clearDurationSec: string;
   warningExitThreshold: string; criticalExitThreshold: string;
@@ -27,14 +37,14 @@ type FloorGroup = { floorId: string; floorNumber: number; name: string; zones: Z
 // undefined = still loading, null = no configuration saved for the zone, 'error' = could not be loaded.
 type ConfigSummary = MonitoringConfiguration | null | 'error' | undefined;
 
-const inputRule = (r: MonitoringRule): RuleInput => ({ ...r, warningThreshold: String(r.warningThreshold), criticalThreshold: String(r.criticalThreshold), sustainSec: String(r.sustainSec), cooldownSec: String(r.cooldownSec),
+const inputRule = (r: MonitoringRule): RuleInput => ({ ...r, thresholdUnit: r.thresholdUnit ?? '', warningThreshold: r.warningThreshold == null ? '' : String(r.warningThreshold), criticalThreshold: r.criticalThreshold == null ? '' : String(r.criticalThreshold), sustainSec: String(r.sustainSec), cooldownSec: String(r.cooldownSec),
   clearDurationSec: r.clearDurationSec == null ? '' : String(r.clearDurationSec),
   warningExitThreshold: r.warningExitThreshold == null ? '' : String(r.warningExitThreshold),
   criticalExitThreshold: r.criticalExitThreshold == null ? '' : String(r.criticalExitThreshold) });
 /** Shows "≥ enter" and, when a dead band is configured, "held until < exit". */
-const band = (enter: number, exit: number | null | undefined, unit: string) => `≥ ${enter}${exit != null && exit !== enter ? ` · held until < ${exit}` : ''} ${unit}`;
+const band = (enter: number | null, exit: number | null | undefined, unit: string) => `≥ ${enter}${exit != null && exit !== enter ? ` · held until < ${exit}` : ''} ${unit}`;
 const message = (e: unknown) => e instanceof ApiError && e.code === 'CONFIGURATION_CHANGED' ? 'Configuration changed. Refresh the page and try again.' : e instanceof Error ? e.message : 'The request could not be completed.';
-const RULE_REQUIRED = 'Add at least one operational event rule before saving. Choose a rule from the list.';
+const RULE_REQUIRED = 'Add at least one monitoring rule before saving. Choose an operational event or incident rule from the list.';
 function decimal(raw: string, label: string) {
   if (!/^\d+(\.\d{1,4})?$/.test(raw.trim()) || !Number.isFinite(Number(raw))) throw new Error(label + ' must be a non-negative number with at most 4 decimal places.');
   return Number(raw);
@@ -46,6 +56,7 @@ const thresholdFields = [
 type ThresholdField = typeof thresholdFields[number]['entry' | 'exit'];
 
 function validateThresholds(rule: RuleInput) {
+  if (isIncident(rule)) return { warning: null, critical: null, warningExit: null, criticalExit: null, errors: {} as Partial<Record<ThresholdField, string>> };
   const errors: Partial<Record<ThresholdField, string>> = {};
   const parse = (field: ThresholdField) => {
     const input = rule[field].trim();
@@ -92,12 +103,12 @@ async function loadConfig(zoneId: string, signal?: AbortSignal) {
   catch (e) { if (e instanceof ApiError && e.status === 404) return null; throw e; }
 }
 const statusTone = (status: string | undefined): Tone => status === 'ACTIVE' ? 'success' : status === 'DRAFT' ? 'warning' : 'neutral';
-const ruleName = (rule: Pick<MonitoringRule, 'eventName' | 'eventTypeId'>, types: MonitoringEventType[]) => rule.eventName ?? types.find(t => t.eventTypeId === rule.eventTypeId)?.name ?? 'Unknown operational event type';
-const ruleMode = (rule: Pick<MonitoringRule, 'eventTypeId' | 'eventCode' | 'thresholdUnit' | 'parametersJson'>, types: MonitoringEventType[]) => measurementMode({ ...rule, eventCode: rule.eventCode ?? types.find(t => t.eventTypeId === rule.eventTypeId)?.code });
+const ruleName = (rule: Pick<MonitoringRule, 'eventName' | 'eventTypeId' | 'outcomeType' | 'incidentTypeId'>, types: RuleType[]) => rule.eventName ?? findType(rule, types)?.name ?? 'Unknown rule type';
+const ruleMode = (rule: Pick<MonitoringRule, 'eventTypeId' | 'eventCode' | 'thresholdUnit' | 'parametersJson' | 'outcomeType' | 'incidentTypeId'>, types: RuleType[]) => measurementMode({ ...rule, eventCode: rule.eventCode ?? findType(rule, types)?.code });
 const formatTime = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? value : date.toLocaleString(); };
 
 const units: Record<string, string> = { PEOPLE: 'people', MINUTES: 'minutes', PEOPLE_PER_M2: 'people/m²', PEOPLE_PER_STAFFED_COUNTER: 'people/staffed counter' };
-const unitName = (unit: string) => units[unit] ?? unit;
+const unitName = (unit: string | null) => unit ? units[unit] ?? unit : '';
 // Long Queue, waiting time and capacity are checkout-only and read the counters' Lane/Staff/Service ROIs.
 const isCheckoutMode = (mode: string | null | undefined) => mode === 'QUEUE_LENGTH' || mode === 'WAITING_TIME' || mode === 'CHECKOUT_CAPACITY';
 
@@ -153,7 +164,7 @@ export default function AiConfig() {
   const [editZoneId, setEditZoneId] = useState<string | null>(null);
   const [floorId, setFloorId] = useState('');
   const [floors, setFloors] = useState<FloorGroup[]>([]);
-  const [types, setTypes] = useState<MonitoringEventType[]>([]);
+  const [types, setTypes] = useState<RuleType[]>([]);
   const [mappedZones, setMappedZones] = useState(new Set<string>());
   const [summaries, setSummaries] = useState<Record<string, ConfigSummary>>({});
   const [loading, setLoading] = useState(true);
@@ -167,11 +178,11 @@ export default function AiConfig() {
     async function load() {
       setLoading(true); setError('');
       try {
-        const [stores, allTypes, overview] = await Promise.all([
+        const [stores, allTypes, overview, incidentTypes] = await Promise.all([
           listSupermarkets(controller.signal), listMonitoringEventTypes(controller.signal),
-          getSetupOverview(controller.signal).catch(() => null),
+          getSetupOverview(controller.signal).catch(() => null), listIncidentTypes(controller.signal),
         ]);
-        const catalog = allTypes;
+        const catalog: RuleType[] = [...allTypes, ...incidentTypes.map(t => ({ ...t, eventTypeId: `incident:${t.incidentTypeId}`, outcomeType: 'INCIDENT' as const }))];
         const floorRecords = stores[0] ? (await listFloors(stores[0].supermarketId, controller.signal)).sort((a, b) => a.floorNumber - b.floorNumber) : [];
         const groups = await Promise.all(floorRecords.map(async f => ({ floorId: f.floorId, floorNumber: f.floorNumber, name: f.name || 'Floor ' + f.floorNumber, zones: await listZones(f.floorId, controller.signal) })));
         const entries = await Promise.all(groups.flatMap(g => g.zones).map(async z => {
@@ -211,7 +222,7 @@ export default function AiConfig() {
 }
 
 function Overview({ floors, summaries, types, missingZone, floorId, onFloorChange, onOpen }: {
-  floors: FloorGroup[]; summaries: Record<string, ConfigSummary>; types: MonitoringEventType[]; missingZone: boolean;
+  floors: FloorGroup[]; summaries: Record<string, ConfigSummary>; types: RuleType[]; missingZone: boolean;
   floorId: string; onFloorChange: (id: string) => void; mappedZones: Set<string>; onOpen: (zoneId: string) => void;
 }) {
   const [search, setSearch] = useState('');
@@ -241,7 +252,7 @@ function Overview({ floors, summaries, types, missingZone, floorId, onFloorChang
         return <button key={z.zoneId} type="button" className={s.zoneCard} aria-label={'View rules for ' + z.name} onClick={() => onOpen(z.zoneId)}>
           <div className={s.head}><span className={s.zoneCode}><i style={{ background: z.colorHex ?? 'var(--color-primary)' }} /></span><Chip tone={summary === 'error' ? 'danger' : statusTone(saved?.status)}>{summary === 'error' ? 'Load failed' : saved ? displayStatus(saved.status) : 'Not configured'}</Chip></div>
           <h3>{z.name}</h3>
-          {summary === 'error' ? <p className={s.error}>Could not load this configuration. Open its detail to retry.</p> : saved ? <><div className={s.ruleTags}>{saved.rules.map(r => <span key={r.eventTypeId}>{ruleName(r, types)}{!r.enabled ? ' · Disabled' : ''}</span>)}</div>{!saved.rules.length && <p className={s.help}>No operational event rules saved. Edit to add one.</p>}</> : null}
+          {summary === 'error' ? <p className={s.error}>Could not load this configuration. Open its detail to retry.</p> : saved ? <><div className={s.ruleTags}>{saved.rules.map(r => <span key={ruleKey(r)}>{ruleName(r, types)}{!r.enabled ? ' · Disabled' : ''}</span>)}</div>{!saved.rules.length && <p className={s.help}>No monitoring rules saved. Edit to add one.</p>}</> : null}
           <span className={s.cardLink}>View rules →</span>
         </button>;
       })}</div>
@@ -250,7 +261,7 @@ function Overview({ floors, summaries, types, missingZone, floorId, onFloorChang
 }
 
 function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged }: {
-  zone: ZoneRecord; floorName: string; types: MonitoringEventType[]; editing: boolean;
+  zone: ZoneRecord; floorName: string; types: RuleType[]; editing: boolean;
   onOpen: (edit: boolean) => void; onBack: () => void; onChanged: (config: MonitoringConfiguration | null) => void;
 }) {
   const zoneId = zone.zoneId;
@@ -305,10 +316,13 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
   const showForm = editing && !active && !loadFailed;
   const locked = loading || busy || active;
   const needsPeopleCount = (rule: MonitoringRule) => rule.enabled && ruleMode(rule, types) === 'CROWD_DENSITY';
+  const incidentBlocked = config?.rules.some(r => { const t = findType(r, types); return isIncident(r) && r.enabled && (!t || t.status !== 'ACTIVE' || !t.supported || !incidentCodes.has(t.code)); }) ?? false;
   const densityBlocked = config?.rules.some(needsPeopleCount) ?? false;
   const needsThresholdUpdate = config?.rules.some(rule => rule.enabled && Object.keys(validateThresholds(inputRule(rule)).errors).length > 0) ?? false;
-  const available = types.filter(t => !rules.some(r => r.eventTypeId === t.eventTypeId));
-  const ruleChoices = available.flatMap<{ value: string; label: string; type: MonitoringEventType; measurement?: MeasurementOption; unavailableReason?: string }>(type => {
+  const available = types.filter(t => !rules.some(r => ruleKey(r) === t.eventTypeId));
+  const ruleChoices = available.flatMap<{ value: string; label: string; type: RuleType; measurement?: MeasurementOption; unavailableReason?: string }>(type => {
+    if (isIncident(type)) return type.status === 'ACTIVE' && type.supported && incidentCodes.has(type.code)
+      ? [{ value: type.eventTypeId, label: `${type.name} · Incident`, type }] : [];
     if (isCheckoutMode(type.measurementType)) {
       if (zone.zoneType !== 'CHECKOUT') return [];
       const unavailableReason = type.status !== 'ACTIVE' || !type.supported
@@ -324,12 +338,12 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
     const supported = type.supported && type.measurementType === 'QUEUE_LENGTH';
     return supported ? [{ value: type.eventTypeId, label: type.name, type }] : [];
   });
-  const policyRule = !showForm && !loading && !loadFailed && config?.rules.find(rule => rule.ruleId === policyRuleId);
+  const policyRule = !showForm && !loading && !loadFailed && config?.rules.find(rule => !isIncident(rule) && rule.ruleId === policyRuleId);
   const touch = () => { setDirty(true); setReview(null); setNotice(''); setError(''); };
-  const changeRule = (id: string, patch: Partial<RuleInput>) => { setRules(all => all.map(r => r.eventTypeId === id ? { ...r, ...patch } : r)); touch(); };
+  const changeRule = (id: string, patch: Partial<RuleInput>) => { setRules(all => all.map(r => ruleKey(r) === id ? { ...r, ...patch } : r)); touch(); };
   const confirmRemoveRule = () => {
     if (!ruleToRemove || rules.length <= 1) return;
-    setRules(all => all.filter(rule => rule.eventTypeId !== ruleToRemove.eventTypeId));
+    setRules(all => all.filter(rule => ruleKey(rule) !== ruleKey(ruleToRemove)));
     setRuleToRemove(null);
     touch();
     requestAnimationFrame(() => typeSelect.current?.focus());
@@ -362,7 +376,36 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
       if (conf > 1) throw new Error('Detection confidence must be between 0 and 1.');
       if (!name.trim()) throw new Error('Configuration name is required.');
       const parsed = rules.map(r => {
-        const label = types.find(t => t.eventTypeId === r.eventTypeId)?.name ?? 'Rule';
+        const label = ruleName(r, types);
+        if (isIncident(r)) {
+          const t = findType(r, types);
+          if (r.enabled && (!t || t.status !== 'ACTIVE' || !t.supported || !incidentCodes.has(t.code))) throw new Error(label + ': disable this inactive or unsupported incident rule before saving.');
+          const parameters = checkoutParameters(r);
+          if (parameters.minConfidence != null) {
+            const confidence = Number(parameters.minConfidence);
+            if (parameters.minConfidence === '' || !Number.isFinite(confidence) || confidence < 0 || confidence > 1) throw new Error(label + ': minimum confidence must be between 0 and 1.');
+            parameters.minConfidence = confidence;
+          }
+          const code = t?.code ?? r.eventCode;
+          if (code === 'PATHWAY_OBSTRUCTION') {
+            const ratio = parameters.minBlockRatio ?? .3;
+            if (ratio === '' || !Number.isFinite(Number(ratio)) || Number(ratio) < 0 || Number(ratio) > 1) throw new Error(label + ': minimum blocked ratio must be between 0 and 1.');
+            parameters.minBlockRatio = Number(ratio);
+          }
+          if (code === 'SPILL_BROKEN_EQUIPMENT') {
+            const diff = Number(parameters.diffThreshold ?? 22);
+            const version = Number(parameters.referenceVersion ?? 0);
+            if (!Number.isInteger(diff) || diff < 5 || diff > 100) throw new Error(label + ': difference threshold must be a whole number between 5 and 100.');
+            if (!Number.isInteger(version) || version < 0 || version > 2147483647) throw new Error(label + ': invalid baseline reference version.');
+            parameters.diffThreshold = diff; parameters.referenceVersion = version;
+          }
+          const clear = r.clearDurationSec === '' ? undefined : seconds(r.clearDurationSec, label + ' clear duration');
+          if (clear !== undefined && (clear < 1 || clear > 600)) throw new Error(label + ': clear duration must be between 1 and 600 seconds.');
+          const sustain = seconds(r.sustainSec, label + ' sustain time');
+          const bounds = incidentSustainBounds[code ?? ''];
+          if (bounds && (sustain < bounds[0] || sustain > bounds[1])) throw new Error(label + ': sustain time must be between ' + bounds[0] + ' and ' + bounds[1] + ' seconds.');
+          return { outcomeType: 'INCIDENT' as const, incidentTypeId: r.incidentTypeId, warningThreshold: null, criticalThreshold: null, thresholdUnit: null, warningExitThreshold: null, criticalExitThreshold: null, sustainSec: sustain, cooldownSec: seconds(r.cooldownSec, label + ' cooldown'), ...(clear !== undefined ? { clearDurationSec: clear } : {}), enabled: r.enabled, parametersJson: JSON.stringify(parameters) };
+        }
         if (r.enabled && ruleMode(r, types) === 'CROWD_DENSITY') {
           throw new Error('Replace density-based rules with people-count rules before saving.');
         }
@@ -394,7 +437,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
   }
   async function changeActive(value: boolean) {
     const version = value ? review?.configuration.updatedAt : config?.updatedAt;
-    if (!version || (value && (!review?.canActivate || dirty || densityBlocked || needsThresholdUpdate))) return;
+    if (!version || (value && (!review?.canActivate || dirty || densityBlocked || incidentBlocked || needsThresholdUpdate))) return;
     await operation(async () => {
       const saved = await setMonitoringActive(zoneId, value, version);
       if (mounted.current) { apply(saved); setReview(null); setNotice(value ? 'Configuration activated. Monitoring worker requested; check live monitoring status to confirm it is running.' : 'Monitoring deactivated. Edit and save a new Draft before reactivation.'); }
@@ -427,13 +470,14 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
     if (!choice || choice.unavailableReason) return;
     const { type: selectedType, measurement } = choice;
     const rule = inputRule({
-      eventTypeId: selectedType.eventTypeId, eventCode: selectedType.code,
-      warningThreshold: measurement?.defaultWarning ?? selectedType.defaultWarningThreshold ?? 0,
-      criticalThreshold: measurement?.defaultCritical ?? selectedType.defaultCriticalThreshold ?? 1,
-      thresholdUnit: measurement?.unit ?? selectedType.thresholdUnit ?? '',
+      eventTypeId: isIncident(selectedType) ? undefined : selectedType.eventTypeId, eventCode: selectedType.code,
+      ...(isIncident(selectedType) ? { outcomeType: 'INCIDENT' as const, incidentTypeId: selectedType.incidentTypeId } : {}),
+      warningThreshold: isIncident(selectedType) ? null : measurement?.defaultWarning ?? selectedType.defaultWarningThreshold ?? 0,
+      criticalThreshold: isIncident(selectedType) ? null : measurement?.defaultCritical ?? selectedType.defaultCriticalThreshold ?? 1,
+      thresholdUnit: isIncident(selectedType) ? null : measurement?.unit ?? selectedType.thresholdUnit ?? '',
       sustainSec: 30, cooldownSec: 300, enabled: true,
-      clearDurationSec: selectedType.code === 'CONGESTION' || isCheckoutMode(selectedType.measurementType) ? 60 : undefined,
-      parametersJson: null,
+      clearDurationSec: isIncident(selectedType) || selectedType.code === 'CONGESTION' || isCheckoutMode(selectedType.measurementType) ? 60 : undefined,
+      parametersJson: isIncident(selectedType) ? JSON.stringify(selectedType.code === 'PATHWAY_OBSTRUCTION' ? { minBlockRatio: .3 } : { diffThreshold: 22, referenceVersion: 0 }) : null,
     });
     if (selectedType.measurementType === 'CHECKOUT_CAPACITY') {
       rule.warningThreshold = '';
@@ -469,24 +513,25 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
             <div><dt>Detection confidence</dt><dd>{config.confidenceThreshold}</dd></div>
             <div><dt>Last saved</dt><dd>{formatTime(config.updatedAt)}</dd></div>
           </dl>
+          {incidentBlocked && <p className={s.missingBox}>Disable inactive or unsupported incident rules before activation. Type availability for staff reports is separate from this rule’s Enabled setting.</p>}
           {densityBlocked && <p className={s.missingBox}>{active ? 'This density trigger is still active. Deactivate and replace it with a people-count rule.' : 'Replace the density trigger with a people-count rule before activation.'}</p>}
           {!active && needsThresholdUpdate && <p className={s.missingBox}>Edit and save valid Warning and Critical thresholds before activation.</p>}
-          <h3 className={s.section}>Operational event rules</h3>
-          {config.rules.length ? <div className={s.ruleTable} role="table" aria-label="Operational event rules">
-            <div role="row" className={s.ruleHeadRow}><span role="columnheader">Operational event type</span><span role="columnheader">Warning</span><span role="columnheader">Critical</span><span role="columnheader">Sustain</span><span role="columnheader">Cooldown</span><span role="columnheader">Rule setting</span><span role="columnheader">Actions</span></div>
-            {config.rules.map(r => <Fragment key={r.eventTypeId}><div role="row" className={r.ruleId && policyRuleId === r.ruleId ? s.selectedRule : undefined}>
-              <span role="cell"><strong>{ruleName(r, types)}</strong><small>{modeLabel(ruleMode(r, types))}</small></span>
-              <span role="cell">{band(r.warningThreshold, r.warningExitThreshold, unitName(r.thresholdUnit))}</span>
-              <span role="cell">{band(r.criticalThreshold, r.criticalExitThreshold, unitName(r.thresholdUnit))}</span>
+          <h3 className={s.section}>Monitoring rules</h3>
+          {config.rules.length ? <div className={s.ruleTable} role="table" aria-label="Monitoring rules">
+            <div role="row" className={s.ruleHeadRow}><span role="columnheader">Rule type</span><span role="columnheader">Warning</span><span role="columnheader">Critical</span><span role="columnheader">Sustain</span><span role="columnheader">Cooldown</span><span role="columnheader">Rule setting</span><span role="columnheader">Actions</span></div>
+            {config.rules.map(r => <Fragment key={ruleKey(r)}><div role="row" className={r.ruleId && policyRuleId === r.ruleId ? s.selectedRule : undefined}>
+              <span role="cell"><strong>{ruleName(r, types)}</strong><small>{isIncident(r) ? 'Incident hazard' : modeLabel(ruleMode(r, types))}</small></span>
+              <span role="cell">{isIncident(r) ? 'Not applicable' : band(r.warningThreshold, r.warningExitThreshold, unitName(r.thresholdUnit))}</span>
+              <span role="cell">{isIncident(r) ? 'Not applicable' : band(r.criticalThreshold, r.criticalExitThreshold, unitName(r.thresholdUnit))}</span>
               <span role="cell">{r.sustainSec}s</span>
               <span role="cell">{r.cooldownSec}s</span>
               <span role="cell"><Chip tone={needsPeopleCount(r) ? 'warning' : r.enabled && active ? 'success' : 'neutral'}>{needsPeopleCount(r) ? 'Density-based trigger' : r.enabled ? active ? 'Enabled' : 'Enabled when active' : 'Disabled'}</Chip></span>
-              <div role="cell">{r.ruleId && <>
+              <div role="cell">{r.ruleId && !isIncident(r) && <>
                 <Button variant="secondary" disabled={busy} aria-haspopup="dialog"
                   aria-label={`Manage response policy for ${ruleName(r, types)}`} onClick={() => setPolicyRuleId(r.ruleId!)}>Edit responses</Button>
               </>}</div>
-            </div><div className={s.responseSummary} role="row"><div role="cell" aria-colspan={7}>{!r.enabled ? <small>Rule disabled · configured responses</small> : !active ? <small>Responses apply when the configuration is active</small> : null}{r.ruleId ? <RuleResponses ruleId={r.ruleId} revision={responseRevision} tasks={responseTasks} /> : 'Save draft to configure responses.'}</div></div></Fragment>)}
-          </div> : <p className={s.missingBox}>This configuration has no operational event rules. Edit it and add at least one rule.</p>}
+            </div><div className={s.responseSummary} role="row"><div role="cell" aria-colspan={7}>{!r.enabled ? <small>Rule disabled · configured responses</small> : !active ? <small>Responses apply when the configuration is active</small> : null}{isIncident(r) ? 'Automatically creates an Incident and mapped tasks when detected. No Warning/Critical response policy.' : r.ruleId ? <RuleResponses ruleId={r.ruleId} revision={responseRevision} tasks={responseTasks} /> : 'Save draft to configure responses.'}</div></div></Fragment>)}
+          </div> : <p className={s.missingBox}>This configuration has no monitoring rules. Edit it and add at least one rule.</p>}
           <div className={s.actions}>
             <Button disabled={busy || active} onClick={() => { fillForm(config); setReview(null); setPolicyRuleId(null); setError(''); setNotice(''); onOpen(true); }}>Edit configuration</Button>
             <Button variant="secondary" className={s.deleteButton} disabled={busy || active} onClick={() => { setError(''); setNotice(''); setDeleting(config); }}>Delete configuration</Button>
@@ -508,7 +553,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
           <label className={s.field}>Minimum detection confidence<input aria-label="Detection confidence" type="number" min="0" max="1" step=".0001" value={confidence} onChange={e => { setConfidence(e.target.value); touch(); }} /></label>
         </fieldset>
 
-        <h3 className={s.section}>Operational event rules <span className={s.required}>Required</span></h3>
+        <h3 className={s.section}>Monitoring rules <span className={s.required}>Required</span></h3>
         <div className={`${s.addRule} ${rulesMissing ? s.addRuleMissing : ''}`}>
           <label className={s.field}><select ref={typeSelect} aria-label="Add a rule" aria-invalid={rulesMissing || undefined} disabled={locked || !ruleChoices.length} value="" onChange={e => addRule(e.target.value)}>
             <option value="" disabled>{ruleChoices.length ? 'Choose a rule to add…' : 'No more rules available'}</option>
@@ -520,25 +565,27 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
             <p key={choice.value} className={s.help}>{choice.label}: {choice.unavailableReason}</p>
           ))}
         </div>
-        {!rules.length && <p className={rulesMissing ? s.error : s.help}>No operational event rules yet. A configuration needs at least one rule before it can be saved.</p>}
+        {!rules.length && <p className={rulesMissing ? s.error : s.help}>No monitoring rules yet. A configuration needs at least one rule before it can be saved.</p>}
         {rules.map(r => {
-          const t = types.find(t => t.eventTypeId === r.eventTypeId);
-          const label = t?.name ?? r.eventName ?? 'Unknown operational event type';
+          const t = findType(r, types);
+          const incident = isIncident(r);
+          const sustainBounds = incident ? incidentSustainBounds[t?.code ?? r.eventCode ?? ''] : undefined;
+          const label = t?.name ?? r.eventName ?? 'Unknown rule type';
           const mode = ruleMode(r, types);
           const { errors } = validateThresholds(r);
           const checkoutMode = isCheckoutMode(mode);
-          const supported = checkoutMode
+          const supported = incident ? !!t?.supported && incidentCodes.has(t.code) : checkoutMode
             ? zone.zoneType === 'CHECKOUT' && !!t?.supported
             : mode !== 'CROWD_DENSITY' && !!t?.measurementOptions?.some(option => option.mode === mode && option.supported);
-          const parameters = mode === 'CHECKOUT_CAPACITY' ? checkoutParameters(r) : {};
-          return <section key={r.eventTypeId} className={s.rule}>
+          const parameters = incident || mode === 'CHECKOUT_CAPACITY' ? checkoutParameters(r) : {};
+          return <section key={ruleKey(r)} className={s.rule}>
             <div className={s.head}><h3>{label}</h3><Button variant="secondary" className={s.deleteButton} disabled={locked} onClick={() => setRuleToRemove(r)}>Remove {label}</Button></div>
             {mode === 'CROWD_DENSITY' && <strong>Density-based trigger</strong>}
             {mode === 'CROWD_DENSITY' && <p className={s.missingBox}>Remove this rule and add Congestion using people count.</p>}
             {!supported && mode !== 'CROWD_DENSITY' && <p className={s.help}>This measurement mode is unavailable.</p>}
             {!supported && checkoutMode && zone.zoneType !== 'CHECKOUT' && <p className={s.help}>{label} only applies to checkout zones. Use Overcrowding / Congestion for other areas.</p>}
             {!supported && t?.unsupportedReason && <p className={s.help}>{t.unsupportedReason}</p>}
-            <div className={s.thresholdPairs}>
+            {!incident && <div className={s.thresholdPairs}>
               {thresholdFields.map(({ level, entry, exit }) => {
                 return <fieldset key={level} disabled={locked} className={s.thresholdPair}>
                   <legend>{level}</legend>
@@ -552,36 +599,58 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
                         <input aria-label={`${label} ${level.toLowerCase()}${isExit ? ' exit' : ''}`}
                           aria-invalid={Boolean(error) || undefined} aria-describedby={error ? errorId : undefined}
                           type="number" min="0" step={r.thresholdUnit === 'PEOPLE' ? '1' : '.0001'} required
-                          value={r[key]} onChange={e => changeRule(r.eventTypeId, { [key]: e.target.value })} />
+                          value={r[key]} onChange={e => changeRule(ruleKey(r), { [key]: e.target.value })} />
                         {error && <span id={errorId} className={s.fieldError}>{error}</span>}
                       </label>;
                     })}
                   </div>
                 </fieldset>;
               })}
-            </div>
+            </div>}
             <fieldset disabled={locked} className={s.fields}>
-              <label className={s.field}>Sustain time (seconds)<input aria-label={label + ' sustain time'} type="number" min="0" step="1" value={r.sustainSec} onChange={e => changeRule(r.eventTypeId, { sustainSec: e.target.value })} /></label>
-              {(mode === 'CROWD_DENSITY' || mode === 'PEOPLE_COUNT' || checkoutMode) && supported && <label className={s.field}>Clear duration (seconds)
-                <input aria-label={label + ' clear duration'} type="number" min="1" max="86400" step="1" value={r.clearDurationSec}
-                  onChange={e => changeRule(r.eventTypeId, { clearDurationSec: e.target.value })} />
+              <label className={s.field}>Sustain time (seconds)<input aria-label={label + ' sustain time'} type="number" min={sustainBounds?.[0] ?? 0} max={sustainBounds?.[1] ?? 2147483647} step="1" value={r.sustainSec} onChange={e => changeRule(ruleKey(r), { sustainSec: e.target.value })} /></label>
+              {(incident || mode === 'CROWD_DENSITY' || mode === 'PEOPLE_COUNT' || checkoutMode) && supported && <label className={s.field}>Clear duration (seconds)
+                <input aria-label={label + ' clear duration'} type="number" min="1" max={incident ? 600 : 86400} step="1" value={r.clearDurationSec}
+                  onChange={e => changeRule(ruleKey(r), { clearDurationSec: e.target.value })} />
               </label>}
-              <label className={s.field}>Event cooldown (seconds)<input aria-label={label + ' cooldown'} type="number" min="0" step="1" value={r.cooldownSec} onChange={e => changeRule(r.eventTypeId, { cooldownSec: e.target.value })} /></label>
+              <label className={s.field}>{incident ? 'Incident cooldown (seconds)' : 'Event cooldown (seconds)'}<input aria-label={label + ' cooldown'} type="number" min="0" step="1" value={r.cooldownSec} onChange={e => changeRule(ruleKey(r), { cooldownSec: e.target.value })} /></label>
               <label className={s.check}>
                 <Toggle label={label + ' enabled'} on={r.enabled} disabled={!r.enabled && (!supported || t?.status !== 'ACTIVE')}
-                  onChange={enabled => changeRule(r.eventTypeId, { enabled })} />
+                  onChange={enabled => changeRule(ruleKey(r), { enabled })} />
                 Enabled
               </label>
             </fieldset>
+            {incident && <fieldset disabled={locked} className={s.fields}>
+              <p className={s.help}>Cooldown starts when the latest Incident of this type in this zone is closed or dismissed, not when detection clears.</p>
+              <p className={s.help}>Automatically creates an Incident and mapped tasks. Type availability for staff reports is separate from this rule’s Enabled setting.</p>
+              <label className={s.field}>Minimum confidence (optional; defaults to configuration)
+                <input aria-label={label + ' minimum confidence'} type="number" min="0" max="1" step=".0001" placeholder={confidence}
+                  value={String(parameters.minConfidence ?? '')} onChange={e => { const next = { ...parameters }; if (e.target.value === '') delete next.minConfidence; else next.minConfidence = e.target.value; changeRule(ruleKey(r), { parametersJson: JSON.stringify(next) }); }} />
+              </label>
+              {t?.code === 'PATHWAY_OBSTRUCTION' && <label className={s.field}>Minimum blocked ratio
+                <input aria-label={label + ' minimum blocked ratio'} type="number" min="0" max="1" step=".0001" value={String(parameters.minBlockRatio ?? .3)}
+                  onChange={e => changeRule(ruleKey(r), { parametersJson: JSON.stringify({ ...parameters, minBlockRatio: e.target.value }) })} />
+              </label>}
+              {t?.code === 'SPILL_BROKEN_EQUIPMENT' && <div>
+                <label className={s.field}>Difference threshold
+                  <input aria-label={label + ' difference threshold'} type="number" min="5" max="100" step="1" value={String(parameters.diffThreshold ?? 22)}
+                    onChange={e => changeRule(ruleKey(r), { parametersJson: JSON.stringify({ ...parameters, diffThreshold: e.target.value }) })} />
+                </label>
+                <p className={s.help}>Capture baseline requires a clean floor in the existing camera ROI. This only increments the draft reference version; save, review and reactivate to request capture. It is not a live camera command.</p>
+                <p>Reference version: {String(parameters.referenceVersion ?? 0)}</p>
+                <Button variant="secondary" disabled={!Number.isInteger(Number(parameters.referenceVersion ?? 0)) || Number(parameters.referenceVersion ?? 0) < 0 || Number(parameters.referenceVersion ?? 0) >= 2147483647}
+                  onClick={() => changeRule(ruleKey(r), { parametersJson: JSON.stringify({ ...parameters, referenceVersion: Number(parameters.referenceVersion ?? 0) + 1 }) })}>Capture baseline</Button>
+              </div>}
+            </fieldset>}
             {mode === 'CHECKOUT_CAPACITY' && <fieldset disabled={locked} className={s.fields}>
               <label className={s.field}>Minimum queue (people)
                 <input type="number" min="1" max="2147483647" step="1"
                   value={typeof parameters.minQueue === 'number' ? parameters.minQueue : ''}
-                  onChange={e => changeRule(r.eventTypeId, { parametersJson: JSON.stringify({ ...parameters, minQueue: e.target.value === '' ? null : Number(e.target.value) }) })} />
+                  onChange={e => changeRule(ruleKey(r), { parametersJson: JSON.stringify({ ...parameters, minQueue: e.target.value === '' ? null : Number(e.target.value) }) })} />
               </label>
               <label className={s.field}>Alert when no counter is staffed
                 <select value={typeof parameters.noStaffedAlertLevel === 'string' ? parameters.noStaffedAlertLevel : ''}
-                  onChange={e => changeRule(r.eventTypeId, { parametersJson: JSON.stringify({ ...parameters, noStaffedAlertLevel: e.target.value }) })}>
+                  onChange={e => changeRule(ruleKey(r), { parametersJson: JSON.stringify({ ...parameters, noStaffedAlertLevel: e.target.value }) })}>
                   <option value="">Choose an alert level</option><option value="WARNING">Warning</option><option value="CRITICAL">Critical</option>
                 </select>
               </label>
@@ -601,13 +670,13 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
 
     {review && !showForm && <section className={`${s.panel} ${s.review}`} id="configuration-review" aria-labelledby="configuration-review-title">
       <h2 tabIndex={-1} className={s.title} id="configuration-review-title">Review & activate</h2>
-      {!active && <Chip tone={review.canActivate && !dirty && !densityBlocked && !needsThresholdUpdate ? 'success' : 'warning'}>{dirty ? 'Not checked' : review.canActivate && !densityBlocked && !needsThresholdUpdate ? 'Ready to activate' : 'Needs setup'}</Chip>}
+      {!active && <Chip tone={review.canActivate && !dirty && !densityBlocked && !incidentBlocked && !needsThresholdUpdate ? 'success' : 'warning'}>{dirty ? 'Not checked' : review.canActivate && !densityBlocked && !incidentBlocked && !needsThresholdUpdate ? 'Ready to activate' : 'Needs setup'}</Chip>}
       <h3>Mapped cameras & camera ROI</h3>
       {review.cameras.some(camera => camera.sourceType === 'RECORDED') && <Chip tone="warning">Recorded test footage</Chip>}
       <p className={s.help}><a href={`/admin/store-layout?floorId=${encodeURIComponent(zone.floorId)}&zoneId=${encodeURIComponent(zoneId)}&from=monitoring${review.cameras.length === 1 ? `&cameraId=${encodeURIComponent(review.cameras[0].cameraId)}` : ''}`}>Review or edit camera ROI in Store layout</a></p>
       <ZonePreview key={zoneId} review={review} busy={busy} />
       {reviewMessages(review).map(message => <p key={message} className={s.error}>{message}</p>)}
-      <Button disabled={busy || dirty || active || !review.canActivate || densityBlocked || needsThresholdUpdate} onClick={() => void changeActive(true)}>Activate configuration</Button>
+      <Button disabled={busy || dirty || active || !review.canActivate || densityBlocked || incidentBlocked || needsThresholdUpdate} onClick={() => void changeActive(true)}>Activate configuration</Button>
     </section>}
     {showForm && ruleToRemove && <Dialog title="Remove monitoring rule?" busy={false} onClose={() => setRuleToRemove(null)}>
       <p className={s.alertBox}>{rules.length === 1
@@ -620,14 +689,14 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
     </Dialog>}
     {deleting && <Dialog title="Delete monitoring configuration?" busy={busy} onClose={() => { setDeleting(null); setError(''); }}>
       <p className={s.help}>Delete <strong>{deleting.name}</strong> for <strong>{zone.name}</strong> on {floorName}?</p>
-      <p className={s.alertBox}>This permanently removes the configuration and its operational event rules. The zone, cameras and ROI mappings are kept.</p>
+      <p className={s.alertBox}>This permanently removes the configuration and its monitoring rules. The zone, cameras and ROI mappings are kept.</p>
       {error && <p className={s.alertBox} role="alert">{error}</p>}
       <div className={s.actions}><Button className={s.confirmDelete} disabled={busy} onClick={() => void removeConfiguration()}>{busy ? 'Deleting…' : 'Delete configuration'}</Button><Button variant="secondary" data-autofocus disabled={busy} onClick={() => { setDeleting(null); setError(''); }}>Cancel</Button></div>
     </Dialog>}
     </div>
     {policyRule && policyRule.ruleId && <Dialog title="Response policy" className={s.policyDialog} busy={policyBusy} onClose={() => setPolicyRuleId(null)}>
       <strong>{ruleName(policyRule, types)} · {zone.name}</strong>
-      <ResponsePolicyEditor key={policyRule.ruleId} ruleId={policyRule.ruleId} eventTypeId={policyRule.eventTypeId}
+      <ResponsePolicyEditor key={policyRule.ruleId} ruleId={policyRule.ruleId} eventTypeId={policyRule.eventTypeId ?? ''}
         compact onSaved={() => { setResponseRevision(n => n + 1); setReview(null); }} onBusyChange={setPolicyBusy} />
     </Dialog>}
   </div>;

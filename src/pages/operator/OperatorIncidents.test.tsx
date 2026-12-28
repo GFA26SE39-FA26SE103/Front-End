@@ -98,6 +98,15 @@ describe('Operator incident board', () => {
     expect(screen.getByLabelText('Zone')).toHaveDisplayValue('Beverage Aisle');
   });
 
+  it.each(['SPILL', 'OBSTRUCTION'])('uses a generic evidence label for %s without changing fall evidence', async method => {
+    vi.mocked(getIncident).mockResolvedValue({ ...fallen, detection: { ...fallen.detection!, method } });
+    vi.mocked(getIncidentEvidence).mockResolvedValue(new Blob(['jpeg'], { type: 'image/jpeg' }));
+    URL.createObjectURL = vi.fn(() => 'blob:hazard-evidence'); URL.revokeObjectURL = vi.fn();
+    render(<MemoryRouter initialEntries={['/operator/incidents/inc-3']}><Routes><Route path="/operator/incidents/:incidentId" element={<OperatorIncidentDetail />} /></Routes></MemoryRouter>);
+    expect(await screen.findByRole('img', { name: 'Detection frame' })).toHaveAttribute('src', 'blob:hazard-evidence');
+    expect(screen.queryByRole('img', { name: 'Fall detection frame' })).not.toBeInTheDocument();
+  });
+
   it('requires a reason before dismissing an open incident', async () => {
     const user = userEvent.setup();
     vi.mocked(dismissIncident).mockResolvedValue({ incidentId: 'inc-1', status: 'DISMISSED', reason: 'Duplicate', closedAt: 'now', updatedAt: 'now' });

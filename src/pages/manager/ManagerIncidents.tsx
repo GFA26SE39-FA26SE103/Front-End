@@ -34,12 +34,13 @@ function Status({ status }: { status: string }) {
   return <Chip tone={status === 'CLOSED' || status === 'VERIFIED' ? 'success' : ['DISMISSED', 'CANCELLED'].includes(status) ? 'neutral' : 'warning'}>{label(status)}</Chip>;
 }
 
-function EvidenceMedia({ url, incidentId, label, audio }: {
-  url?: string; incidentId?: string; label: string; audio?: boolean;
+function EvidenceMedia({ url, incidentId, label, audio, retryable = false }: {
+  url?: string; incidentId?: string; label: string; audio?: boolean; retryable?: boolean;
 }) {
   const [src, setSrc] = useState('');
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     let objectUrl = '';
@@ -51,8 +52,13 @@ function EvidenceMedia({ url, incidentId, label, audio }: {
       setSrc(objectUrl);
     }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [url, incidentId]);
-  if (failed) return <p className={s.note}>{label} unavailable.</p>;
+  }, [url, incidentId, attempt]);
+  if (failed) return <div>
+    <p className={s.note} role={retryable ? 'alert' : undefined}>{label} unavailable.</p>
+    {retryable && <Button variant="secondary" onClick={() => {
+      setSrc(''); setFailed(false); setOpen(false); setAttempt(value => value + 1);
+    }}>Retry {label.toLowerCase()}</Button>}
+  </div>;
   if (!src) return <p role="status" className={s.note}>Loading {label.toLowerCase()}…</p>;
   if (audio) return <audio controls aria-label={label} src={src} onError={() => setFailed(true)} />;
   return <>
@@ -60,12 +66,12 @@ function EvidenceMedia({ url, incidentId, label, audio }: {
       <img className={detail.photo} src={src} alt={label} onError={() => setFailed(true)} />
     </button>
     {open && <Dialog title={label} className={detail.preview} busy={false} onClose={() => setOpen(false)}>
-      <img src={src} alt={label} />
+      <img src={src} alt={label} onError={retryable ? () => setFailed(true) : undefined} />
     </Dialog>}
   </>;
 }
 
-function StaffReport({ reportId }: { reportId: string }) {
+function StaffReport({ reportId, compact = false }: { reportId: string; compact?: boolean }) {
   const [report, setReport] = useState<Report>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -79,13 +85,14 @@ function StaffReport({ reportId }: { reportId: string }) {
   return <section className={detail.section}><h3>Staff report</h3>
     {error ? <><p className={s.error} role="alert">{error}</p><Button variant="secondary" onClick={() => { setError(''); setAttempt(n => n + 1); }}>Retry report</Button></>
       : !report ? <p className={s.note} role="status">Loading staff report…</p> : <>
-        <strong>{report.title}</strong>{report.description && <p>{report.description}</p>}
+        {!compact && <><strong>{report.title}</strong>{report.description && <p>{report.description}</p>}</>}
         {report.locationDescription && <dl className={s.facts}><div><dt>Location</dt><dd>{report.locationDescription}</dd></div></dl>}
-        <h3 className={detail.evidence}>Evidence</h3>
+        {!compact && <h3 className={detail.evidence}>Evidence</h3>}
         {report.photos.length > 0 && <div className={detail.photos}>{report.photos.map((photo, index) =>
-          <EvidenceMedia key={photo.mediaId + photo.imageUrl} label={`Staff report photo ${index + 1}`} url={photo.imageUrl} />)}</div>}
-        {report.voiceNote && <EvidenceMedia key={report.voiceNote.imageUrl} audio label="Voice note" url={report.voiceNote.imageUrl} />}
+          <EvidenceMedia retryable={compact} key={photo.mediaId + photo.imageUrl} label={`Staff report photo ${index + 1}`} url={photo.imageUrl} />)}</div>}
+        {report.voiceNote && <EvidenceMedia retryable={compact} key={report.voiceNote.imageUrl} audio label="Voice note" url={report.voiceNote.imageUrl} />}
         {!report.photos.length && !report.voiceNote && <p className={s.note}>No evidence attached.</p>}
+        {compact && <details><summary>Report details</summary><strong>{report.title}</strong>{report.description && <p>{report.description}</p>}</details>}
       </>}
   </section>;
 }
@@ -115,7 +122,7 @@ function IncidentDetail({ id }: { id: string }) {
 }
 
 export function IncidentSections({ incident, workspace }: { incident: IncidentRow; workspace: 'manager' | 'operator' }) {
-  const evidence = (incident.staffReportId ? <StaffReport key={incident.staffReportId} reportId={incident.staffReportId} /> : (
+  const evidence = (incident.staffReportId ? <StaffReport key={incident.staffReportId} reportId={incident.staffReportId} compact={workspace === 'operator'} /> : (
           <section className={detail.section}>
             <h3>{incident.detection ? 'Detection evidence' : 'Evidence'}</h3>
             {incident.detection && <dl className={s.facts}>
@@ -126,7 +133,7 @@ export function IncidentSections({ incident, workspace }: { incident: IncidentRo
               {incident.detection.endedAt && <div><dt>Recovered</dt><dd>{date(incident.detection.endedAt)}</dd></div>}
             </dl>}
             {incident.detection?.hasEvidence
-              ? <EvidenceMedia incidentId={incident.incidentId} label="Fall detection frame" />
+              ? <EvidenceMedia incidentId={incident.incidentId} label={incident.detection.method === 'SPILL' || incident.detection.method === 'OBSTRUCTION' ? 'Detection frame' : 'Fall detection frame'} />
               : <p className={s.note}>No evidence attached.</p>}
           </section>
         ));

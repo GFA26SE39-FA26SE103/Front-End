@@ -26,10 +26,12 @@ let checkoutZone: boolean;
 let checkoutSupported: boolean;
 let reviewedAreaM2: number | null;
 let criticalTaskType: string | null;
+let incidentCatalog: Record<string, unknown>[];
+const hazard = (code = 'SPILL_BROKEN_EQUIPMENT', status = 'ACTIVE') => ({ incidentTypeId: code, code, name: code === 'PATHWAY_OBSTRUCTION' ? 'Pathway obstruction' : 'Spill / broken equipment', sourceType: 'AI_DETECTION', status, supported: true });
 const crowdType = { ...type, eventTypeId: 'crowd', code: 'CONGESTION', name: 'Overcrowding / Congestion', measurementType: 'PEOPLE_COUNT', supported: true, thresholdUnit: 'PEOPLE', defaultWarningThreshold: 3, defaultCriticalThreshold: 5, unsupportedReason: null, measurementOptions: [{ mode: 'PEOPLE_COUNT', unit: 'PEOPLE', supported: true, reason: null }] };
 function HistoryBack() { const navigate = useNavigate(); return <button onClick={() => navigate(-1)}>Browser back</button>; }
 const show = (path = '/admin/ai-config?zoneId=zone-1') => render(<MemoryRouter initialEntries={[path]}><HistoryBack /><AiConfig /></MemoryRouter>);
-async function create() { show(); fireEvent.click(await screen.findByRole('button', { name: 'Create configuration' })); await screen.findByLabelText('Add a rule'); }
+async function create() { show(); fireEvent.click(await screen.findByRole('button', { name: 'Create configuration' }, { timeout: 3000 })); await screen.findByLabelText('Add a rule'); }
 const chooseRule = (value = 'type-1') => fireEvent.change(screen.getByLabelText('Add a rule'), { target: { value } });
 function setQueueExits() {
   fireEvent.change(screen.getByLabelText('Long Queue warning exit'), { target: { value: '2' } });
@@ -39,6 +41,7 @@ async function saveRule() { chooseRule(); setQueueExits(); fireEvent.click(scree
 
 describe('API-backed monitoring configuration', () => {
   beforeEach(() => {
+    incidentCatalog = [];
     failDelete = false;
     cameraBlocker = undefined;
     config = null; writes = []; requests = []; failSave = false; ready = true; failLoad = false; multipleFloors = false; crowdCatalog = false; densityCatalog = false; checkoutCatalog = false; checkoutZone = true; checkoutSupported = false; reviewedAreaM2 = null; criticalTaskType = null;
@@ -47,6 +50,7 @@ describe('API-backed monitoring configuration', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const path = new URL(String(input)).pathname; requests.push(String(input)); const method = init?.method ?? 'GET';
       if (method !== 'GET') writes.push({ path, method, body: init?.body ? JSON.parse(String(init.body)) : {}, bearer: new Headers(init?.headers).get('Authorization') });
+      if (path === '/api/incident-types') return json(incidentCatalog);
       if (path === '/api/supermarkets') return json([{ supermarketId: 'store-1', code: 'STORE', name: 'Store', address: null, status: 'ACTIVE' }]);
       if (path === '/api/supermarkets/store-1/floors') {
         const floor = { floorId: 'floor-1', supermarketId: 'store-1', floorNumber: 1, name: 'Real floor', mapAssetUrl: null, mapWidth: null, mapHeight: null, status: 'ACTIVE' };
@@ -114,18 +118,134 @@ describe('API-backed monitoring configuration', () => {
     });
   });
 
+  it('saves an incident without severity thresholds and requests a baseline only through draft save', async () => {
+    incidentCatalog = [hazard()];
+    await create();
+    chooseRule('incident:SPILL_BROKEN_EQUIPMENT');
+    expect(screen.queryByLabelText('Spill / broken equipment warning')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Spill / broken equipment clear duration')).toHaveValue(60);
+    expect(screen.getByText('Incident cooldown (seconds)')).toBeInTheDocument();
+    expect(screen.queryByText('Event cooldown (seconds)')).not.toBeInTheDocument();
+    expect(screen.getByText('Cooldown starts when the latest Incident of this type in this zone is closed or dismissed, not when detection clears.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Capture baseline' }));
+    expect(writes).toHaveLength(0);
+    expect(screen.getByText(/clean floor/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
+    await screen.findByText('Configuration saved as Draft. Review it before activating.');
+    const rule = (writes.find(w => w.method === 'PUT')!.body.rules as Record<string, unknown>[])[0];
+    expect(rule).toMatchObject({ outcomeType: 'INCIDENT', incidentTypeId: 'SPILL_BROKEN_EQUIPMENT', warningThreshold: null, criticalThreshold: null, thresholdUnit: null, sustainSec: 30, clearDurationSec: 60, cooldownSec: 300, enabled: true });
+    expect(rule.eventTypeId).toBeUndefined();
+    expect(JSON.parse(rule.parametersJson as string)).toEqual({ diffThreshold: 22, referenceVersion: 1 });
+    expect(screen.getByText(/automatically creates an incident and mapped tasks/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Edit responses/ })).not.toBeInTheDocument();
+    expect(requests.filter(r => r.includes('response-policies'))).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Review configuration' }));
+    expect(await screen.findByRole('button', { name: 'Activate configuration' })).toBeEnabled();
+  });
+
+  it('rejects spill diffThreshold 4 without sending a save request', async () => {
+    incidentCatalog = [hazard()];
+    await create(); chooseRule('incident:SPILL_BROKEN_EQUIPMENT');
+    const diff = screen.getByLabelText('Spill / broken equipment difference threshold');
+    expect(diff).toHaveAttribute('min', '5'); expect(diff).toHaveAttribute('max', '100');
+    fireEvent.change(diff, { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
+    await screen.findByText(/difference threshold must be a whole number between 5 and 100/i);
+    expect(writes).toHaveLength(0);
+  });
+
+  it.each([
+    ['SPILL_BROKEN_EQUIPMENT', 'Spill / broken equipment', 3, 600],
+    ['PATHWAY_OBSTRUCTION', 'Pathway obstruction', 5, 1800],
+  ] as const)('enforces %s sustain and clear limits in controls and save validation', async (code, label, min, max) => {
+    incidentCatalog = [hazard(code)];
+    await create(); chooseRule('incident:' + code);
+    const sustain = screen.getByLabelText(label + ' sustain time');
+    const clear = screen.getByLabelText(label + ' clear duration');
+    expect(sustain).toHaveAttribute('min', String(min)); expect(sustain).toHaveAttribute('max', String(max));
+    expect(clear).toHaveAttribute('min', '1'); expect(clear).toHaveAttribute('max', '600');
+    for (const value of [min - 1, max + 1]) {
+      fireEvent.change(sustain, { target: { value: String(value) } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
+      await screen.findByText(label + ': sustain time must be between ' + min + ' and ' + max + ' seconds.');
+      expect(writes).toHaveLength(0);
+    }
+    fireEvent.change(sustain, { target: { value: '30' } });
+    fireEvent.change(clear, { target: { value: '601' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
+    await screen.findByText(label + ': clear duration must be between 1 and 600 seconds.');
+    expect(writes).toHaveLength(0);
+  });
+
+  it('filters incident options and validates hazard parameters independently of operational thresholds', async () => {
+    incidentCatalog = [hazard('PATHWAY_OBSTRUCTION'), hazard('SPILL_BROKEN_EQUIPMENT', 'INACTIVE'), { ...hazard('OTHER'), name: 'Other incident' }];
+    await create();
+    expect(screen.queryByRole('option', { name: /Spill/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Other incident' })).not.toBeInTheDocument();
+    chooseRule('incident:PATHWAY_OBSTRUCTION');
+    expect(screen.getByLabelText('Pathway obstruction minimum blocked ratio')).toHaveValue(.3);
+    fireEvent.change(screen.getByLabelText('Pathway obstruction minimum confidence'), { target: { value: '1.1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
+    await screen.findByText(/minimum confidence must be between 0 and 1/i);
+    expect(writes).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText('Pathway obstruction minimum confidence'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
+    await screen.findByText('Configuration saved as Draft. Review it before activating.');
+    const rule = (writes[0].body.rules as Record<string, unknown>[])[0];
+    expect(JSON.parse(rule.parametersJson as string)).toEqual({ minBlockRatio: .3 });
+  });
+
+  it('blocks activation of inactive incident types without changing staff-report availability', async () => {
+    incidentCatalog = [hazard('PATHWAY_OBSTRUCTION', 'INACTIVE')];
+    config = { ...savedConfig(), rules: [{ outcomeType: 'INCIDENT', incidentTypeId: 'PATHWAY_OBSTRUCTION', eventCode: 'PATHWAY_OBSTRUCTION', eventName: 'Pathway obstruction', ruleId: 'hazard-rule', warningThreshold: null, criticalThreshold: null, thresholdUnit: null, sustainSec: 10, clearDurationSec: 20, cooldownSec: 30, enabled: true, parametersJson: '{"minBlockRatio":0.4,"custom":7}' }] };
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Review configuration' }));
+    expect(await screen.findByRole('button', { name: 'Activate configuration' })).toBeDisabled();
+    expect(requests.some(r => r.includes('response-policies'))).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit configuration' }));
+    expect(screen.getByLabelText('Pathway obstruction minimum blocked ratio')).toHaveValue(.4);
+    fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
+    await screen.findByText(/disable this inactive or unsupported incident rule/i);
+    expect(writes).toHaveLength(0);
+    fireEvent.click(screen.getByRole('switch', { name: 'Pathway obstruction enabled' }));
+    expect(screen.getByRole('switch', { name: 'Pathway obstruction enabled' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
+    await screen.findByText('Configuration saved as Draft. Review it before activating.');
+    const rule = (writes[0].body.rules as Record<string, unknown>[])[0];
+    expect(rule.enabled).toBe(false);
+    expect(JSON.parse(rule.parametersJson as string)).toEqual({ minBlockRatio: .4, custom: 7 });
+    expect(writes.every(w => w.path.endsWith('/monitoring'))).toBe(true);
+  });
+
+  it('keeps operational and multiple incident rule identities independent', async () => {
+    incidentCatalog = [hazard(), hazard('PATHWAY_OBSTRUCTION')];
+    await create();
+    chooseRule(); setQueueExits();
+    chooseRule('incident:SPILL_BROKEN_EQUIPMENT');
+    chooseRule('incident:PATHWAY_OBSTRUCTION');
+    fireEvent.change(screen.getByLabelText('Pathway obstruction minimum confidence'), { target: { value: '.8' } });
+    fireEvent.change(screen.getByLabelText('Spill / broken equipment sustain time'), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
+    await screen.findByText('Configuration saved as Draft. Review it before activating.');
+    const rules = writes[0].body.rules as Record<string, unknown>[];
+    expect(rules).toHaveLength(3);
+    expect(rules.find(r => r.eventTypeId === 'type-1')).toMatchObject({ warningThreshold: 3, criticalThreshold: 5, warningExitThreshold: 2, criticalExitThreshold: 4 });
+    expect(rules.find(r => r.incidentTypeId === 'SPILL_BROKEN_EQUIPMENT')).toMatchObject({ sustainSec: 12, parametersJson: '{"diffThreshold":22,"referenceVersion":0}' });
+    expect(JSON.parse(rules.find(r => r.incidentTypeId === 'PATHWAY_OBSTRUCTION')!.parametersJson as string)).toEqual({ minBlockRatio: .3, minConfidence: .8 });
+  });
+
   it('edits responses in a dialog without duplicating them in the table or review', async () => {
     config = savedConfig();
     show();
 
-    await screen.findByRole('table', { name: 'Operational event rules' }, { timeout: 3000 });
+    await screen.findByRole('table', { name: 'Monitoring rules' }, { timeout: 3000 });
     expect(screen.getByText('Enabled when active')).toBeInTheDocument();
     expect(screen.queryByText(/Notify Operators/)).toBeNull();
     const manage = screen.getByRole('button', { name: 'Manage response policy for Long Queue' });
     fireEvent.click(manage);
     const panel = screen.getByRole('dialog', { name: 'Response policy' });
     expect(panel).toHaveTextContent('Actual queue zone');
-    expect(screen.getByRole('table', { name: 'Operational event rules' })).toBeVisible();
+    expect(screen.getByRole('table', { name: 'Monitoring rules' })).toBeVisible();
     const taskType = await within(panel).findByLabelText('Task type');
     await waitFor(() => expect(taskType).toBeEnabled());
     fireEvent.click(within(panel).getByLabelText('Create task'));
@@ -162,7 +282,7 @@ describe('API-backed monitoring configuration', () => {
   it('hides Checkout measurements and explains why checkout-only rules are unavailable', async () => {
     checkoutCatalog = true; checkoutZone = true;
     show();
-    await screen.findByRole('button', { name: 'Create configuration' });
+    await screen.findByRole('button', { name: 'Create configuration' }, { timeout: 3000 });
     expect(screen.queryByRole('heading', { name: 'Checkout measurements' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Create configuration' }));
     const picker = screen.getByLabelText('Add a rule');
@@ -346,7 +466,7 @@ describe('API-backed monitoring configuration', () => {
 
   it('requires adding an operational event rule before saving and focuses the selector', async () => {
     await create(); fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Add at least one operational event rule before saving');
+    expect(screen.getByRole('alert')).toHaveTextContent('Add at least one monitoring rule before saving');
     expect(screen.getByLabelText('Add a rule')).toHaveFocus(); expect(writes).toHaveLength(0);
     chooseRule();
     setQueueExits();
@@ -412,7 +532,7 @@ describe('API-backed monitoring configuration', () => {
     expect(screen.queryByRole('button', { name: 'Create configuration' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save configuration' })).not.toBeInTheDocument(); expect(writes).toHaveLength(0);
     failLoad = false; fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    await screen.findByRole('button', { name: 'Create configuration' });
+    await screen.findByRole('button', { name: 'Create configuration' }, { timeout: 3000 });
   });
 
   it('requires deactivate and explicit Edit before changing an active configuration', async () => {

@@ -1,8 +1,8 @@
 import { apiFetch } from './client';
 
 export type MonitoringRuleRuntime = {
-  ruleId: string; incidentCode: string; incidentName: string; mode: string; unit: string;
-  warningThreshold: number; criticalThreshold: number; sustainSec: number; cooldownSec: number;
+  ruleId: string; incidentCode: string; incidentName: string; mode: string; unit: string | null;
+  warningThreshold: number | null; criticalThreshold: number | null; sustainSec: number; cooldownSec: number; clearDurationSec?: number;
   metricValue: number | null; warningProgressMs: number; criticalProgressMs: number;
   cooldownRemainingSec: number; reason: string; incidentId: string | null; operationalEventPriority?: string | null;
   /** Effective exit thresholds (equal to the enter thresholds when no dead band is configured). */

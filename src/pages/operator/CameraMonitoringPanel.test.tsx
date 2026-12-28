@@ -5,6 +5,32 @@ import { CameraMonitoringPanel } from './CameraMonitoringPanel';
 import type { CameraMonitoringState } from './useCameraMonitoring';
 const state: CameraMonitoringState = { loading: false, runtimeError: '', feedError: '', runtime: { cameraId: 'cam', state: 'RUNNING', reason: 'MEASUREMENTS_ACTIVE', errorCode: null, videoSourceType: 'RECORDED', sessionId: 'session', sourceElapsedMs: 6000, observedAt: '2026-10-03T00:00:00Z', isStale: false, annotationContext: 'confidence:0.5', zones: [{ zoneId: 'z', zoneName: 'Frozen', configId: 'c', configVersion: '2026-10-03T00:00:00Z', configurationStatus: 'ACTIVE', confidence: .7, peopleCount: 3, queueCount: 0, issueCode: null, rules: [{ ruleId: 'r', incidentCode: 'LONG_QUEUE', incidentName: 'Long Queue', mode: 'QUEUE_LENGTH', unit: 'PEOPLE', warningThreshold: 1, criticalThreshold: 2, sustainSec: 1, cooldownSec: 300, metricValue: 0, warningProgressMs: 0, criticalProgressMs: 0, cooldownRemainingSec: 0, reason: 'QUEUE_DWELL_PENDING', incidentId: null, operationalEventPriority: 'WARNING' }] }] }, feed: { items: [], hasMore: false, nextCreatedAt: null, nextIncidentId: null } };
 describe('live monitoring and incidents', () => {
+  it.each([
+    ['SPILL', 'HAZARD_DETECTED', 'Hazard detected'],
+    ['OBSTRUCTION', 'OBSERVATION_ENDED', 'Observation ended'],
+    ['SPILL', 'HAZARD_UNVERIFIED', 'Hazard not verified'],
+    ['OBSTRUCTION', 'HAZARD_EVIDENCE_UNAVAILABLE', 'Evidence unavailable'],
+    ['SPILL', 'CONFIDENCE_TOO_LOW', 'Confidence too low'],
+    ['OBSTRUCTION', 'COOLDOWN', 'Detector cooldown'],
+  ])('shows %s detector status %s without numeric thresholds', (mode, reason, label) => {
+    const zone = state.runtime!.zones[0];
+    const rule = { ...zone.rules[0], mode, reason, incidentName: 'Hazard', metricValue: null, warningThreshold: null, criticalThreshold: null, unit: null, sustainSec: 10, clearDurationSec: 20, incidentId: 'incident/1' };
+    render(<MemoryRouter><CameraMonitoringPanel workspace="operator" state={{ ...state, runtime: { ...state.runtime!, zones: [{ ...zone, issueCode: 'CHECKOUT_COVERAGE_UNAVAILABLE', rules: [rule] }] } }} /></MemoryRouter>);
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByText('Sustain: 10s')).toBeInTheDocument();
+    expect(screen.getByText('Clear: 20s')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open incident' })).toHaveAttribute('href', '/operator/incidents/incident%2F1');
+    expect(screen.queryByText(/Waiting for first reading|No reading|unit unavailable|Warning|Critical|Below thresholds/i)).not.toBeInTheDocument();
+  });
+
+  it('does not present a stale hazard observation as a current detection', () => {
+    const zone = state.runtime!.zones[0];
+    const rule = { ...zone.rules[0], mode: 'SPILL', reason: 'HAZARD_DETECTED', metricValue: null };
+    render(<CameraMonitoringPanel workspace="operator" state={{ ...state, runtime: { ...state.runtime!, isStale: true, zones: [{ ...zone, rules: [rule] }] } }} />);
+    expect(screen.getByText('Detector status unavailable')).toBeInTheDocument();
+    expect(screen.queryByText('Hazard detected')).not.toBeInTheDocument();
+  });
+
   it('does not show all clear before events have loaded', () => {
     render(<CameraMonitoringPanel workspace="operator" state={{ ...state, loading: true, events: null }} />);
     expect(screen.getByText('Loading events…')).toBeInTheDocument();

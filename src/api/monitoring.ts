@@ -11,16 +11,19 @@ export type IncidentType = {
 };
 export type MonitoringEventType = Omit<IncidentType, 'incidentTypeId' | 'sourceType' | 'requiresBeforePhoto'> & { eventTypeId: string };
 export type MonitoringRule = {
-  eventTypeId: string; warningThreshold: number; criticalThreshold: number;
-  thresholdUnit: string; sustainSec: number; cooldownSec: number; enabled: boolean;
+  outcomeType?: 'OPERATIONAL_EVENT' | 'INCIDENT'; incidentTypeId?: string;
+  eventTypeId?: string; warningThreshold: number | null; criticalThreshold: number | null;
+  thresholdUnit: string | null; sustainSec: number; cooldownSec: number; enabled: boolean;
   clearDurationSec?: number;
   parametersJson: string | null; ruleId?: string; eventCode?: string; eventName?: string;
   /** Dual threshold: the level is held until the value drops below this (null = same as the enter threshold). */
   warningExitThreshold?: number | null; criticalExitThreshold?: number | null;
 };
+/** EventCode/EventName on incident rules carry the incident type code/name. */
+export type MonitoringRuleRequest = MonitoringRule & { warningExitThreshold: number | null; criticalExitThreshold: number | null };
 export type MonitoringRequest = {
   name: string; confidenceThreshold: number;
-  rules: (MonitoringRule & { warningExitThreshold: number; criticalExitThreshold: number })[];
+  rules: MonitoringRuleRequest[];
   expectedUpdatedAt?: string;
 };
 export type MonitoringConfiguration = {

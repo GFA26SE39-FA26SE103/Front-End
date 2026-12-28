@@ -20,6 +20,13 @@ const reasons: Record<string, string> = {
 // Internal evaluator states the level chip already expresses; the Operator never needs them spelled out.
 const silent = new Set(['COMPLETED', 'MEDIA_COMPLETED', 'MEASUREMENTS_ACTIVE', 'MEASUREMENTS_AVAILABLE', 'BELOW_THRESHOLD', 'THRESHOLD_SUSTAINED', 'RECOVERY_SUSTAINED', 'RECOVERY_PENDING']);
 const reasonLabel = (code: string) => reasons[code] ?? displayStatus(code);
+const hazardModes = new Set(['SPILL', 'OBSTRUCTION']);
+const hazardReasons: Record<string, string> = {
+  HAZARD_DETECTED: 'Hazard detected', OBSERVATION_ENDED: 'Observation ended',
+  HAZARD_UNVERIFIED: 'Hazard not verified', HAZARD_EVIDENCE_UNAVAILABLE: 'Evidence unavailable',
+  CONFIDENCE_TOO_LOW: 'Confidence too low', COOLDOWN: 'Detector cooldown',
+  SUSTAIN_PENDING: 'Verifying hazard', RECOVERY_PENDING: 'Waiting for hazard to clear',
+};
 const queueModes = new Set(['QUEUE_LENGTH', 'CHECKOUT_QUEUE_LENGTH']);
 const densityDisplay = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
 const seconds = (value: number) => (value / 1000).toFixed(1).replace(/\.0$/, '');
@@ -28,14 +35,15 @@ const time = (value: string) => new Date(value).toLocaleTimeString('en-GB', { ti
 const slaTone = (priority: string | null): Tone => priority === 'CRITICAL' ? 'danger' : priority === 'HIGH' ? 'warning' : priority === 'MEDIUM' ? 'primary' : 'neutral';
 const levelLabel = (level?: string | null) => level === 'CRITICAL' ? 'Critical' : level === 'WARNING' ? 'Warning' : level ?? 'Below thresholds';
 const levelTone = (level?: string | null): Tone => level === 'CRITICAL' ? 'danger' : level === 'WARNING' ? 'warning' : 'neutral';
-const unitLabel = (unit: string) => unit === 'PEOPLE' ? 'people' : unit;
+const unitLabel = (unit: string | null) => unit === 'PEOPLE' ? 'people' : unit;
 const metricName = (mode: string) => mode === 'PEOPLE_COUNT' ? 'People in ROI' : queueModes.has(mode) ? 'Queue length' : mode.replaceAll('_', ' ');
 export type CoveredZone = { zoneId: string; name: string; coverage?: { label: string; tone: Tone } };
-export function CameraMonitoringPanel({ state, workspace = 'admin', eventsBase, tasksBase, zones, zonesNote }: {
-  state: CameraMonitoringState; workspace?: LiveWorkspace; eventsBase?: string; tasksBase?: string; zones?: CoveredZone[]; zonesNote?: string;
+export function CameraMonitoringPanel({ state, workspace = 'admin', eventsBase, tasksBase, incidentsBase, zones, zonesNote }: {
+  state: CameraMonitoringState; workspace?: LiveWorkspace; eventsBase?: string; tasksBase?: string; incidentsBase?: string; zones?: CoveredZone[]; zonesNote?: string;
 }) {
   const { runtime, feed, runtimeError, feedError, loading, events, eventsError, eventTasks, eventTasksLoading, eventTasksError, stuckZoneIds } = state;
   const operator = workspace === 'operator';
+  const incidentPath = incidentsBase ?? (operator ? '/operator/incidents' : undefined);
   const runtimeReason = runtime ? runtime.errorCode ?? runtime.reason : '';
   const live = !!runtime && !runtime.isStale && !runtimeError && (operator ? runtime.state === 'RUNNING' : runtime.state !== 'ERROR');
   const zoneCards: CoveredZone[] = [...(zones ?? []), ...(runtime?.zones ?? [])
@@ -93,6 +101,23 @@ export function CameraMonitoringPanel({ state, workspace = 'admin', eventsBase, 
             Crowd density (estimate): {density === null ? 'Unavailable' : `${densityDisplay.format(density)} people/m²`}
           </p>}
           {zone.rules.map(rule => {
+            if (hazardModes.has(rule.mode)) {
+              const detectorLive = live && zone.configurationStatus === 'ACTIVE';
+              const status = detectorLive ? hazardReasons[rule.reason] ?? reasons[rule.reason] ?? 'Monitoring for hazards' : 'Detector status unavailable';
+              return <div key={rule.ruleId} className={s.runtimeRule}>
+                <div className={s.cardHead}><strong>{rule.incidentName}</strong>
+                  <Chip tone={detectorLive && rule.reason === 'HAZARD_DETECTED' ? 'danger' : 'neutral'}>{status}</Chip>
+                </div>
+                {detectorLive && rule.cooldownRemainingSec > 0 && <p>{Math.ceil(rule.cooldownRemainingSec)}s cooldown remaining</p>}
+                {rule.incidentId && (incidentPath
+                  ? <DetailLink to={`${incidentPath}/${encodeURIComponent(rule.incidentId)}`}>Open incident</DetailLink>
+                  : <p>Incident created</p>)}
+                <details className={s.ruleDetails}><summary>Rule details</summary>
+                  <p>Sustain: {rule.sustainSec}s</p>
+                  {rule.clearDurationSec != null && <p>Clear: {rule.clearDurationSec}s</p>}
+                </details>
+              </div>;
+            }
             const unit = rule.mode === 'CROWD_DENSITY' ? 'people/m²' : unitLabel(rule.unit);
             const measure = operator ? unit : 'x';
             const hasMetric = live && rule.metricValue !== null;
