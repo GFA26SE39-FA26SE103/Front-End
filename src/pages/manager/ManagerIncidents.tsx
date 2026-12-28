@@ -148,14 +148,18 @@ export function IncidentSections({ incident, workspace }: { incident: IncidentRo
     </section>
     <section className={detail.section}>
       <h3>Linked tasks</h3>
-      <p className={s.note}>Required tasks verified: {incident.verifiedMandatoryTasks}/{incident.mandatoryTasks}</p>
+      {incident.mandatoryTasks > 0 && <p className={s.note}>Required tasks verified: {incident.verifiedMandatoryTasks}/{incident.mandatoryTasks}</p>}
       {incident.isOpen && incident.mandatoryTasks > 0 && <p className={s.note}>Closes automatically when all required tasks are verified.</p>}
       {incident.tasks.length ? <div className={s.tableWrap}><table className={s.table} aria-label="Linked tasks">
         <thead><tr><th scope="col">Task</th><th scope="col">Requirement</th><th scope="col">Status</th><th scope="col">Staff</th><th scope="col">Actions</th></tr></thead>
         <tbody>{incident.tasks.map(task => <tr key={task.taskId}><th scope="row"><DetailLink to={`/operator/tasks/${encodeURIComponent(task.taskId)}`}>{task.title}</DetailLink></th>
           <td>{task.isMandatory ? 'Required' : 'Optional'}</td><td><Status status={task.status} /></td><td>{task.assigneeName ?? 'Unassigned'}</td>
           <td><DetailLink to={`/operator/tasks/${encodeURIComponent(task.taskId)}`}>Open task</DetailLink></td></tr>)}</tbody>
-      </table></div> : <p className={s.note}>No linked tasks.</p>}
+      </table></div> : incident.isOpen ? <div role="status">
+        <strong>Needs attention · No linked tasks</strong>
+        <p className={s.note}>Arrange a response and ask an administrator to check task mapping and SLA.</p>
+        <DetailLink to="/operator/tasks">Open tasks</DetailLink>
+      </div> : <p className={s.note}>No linked tasks.</p>}
     </section>
     {evidence}
     <section className={detail.section}><h3>SLA &amp; timeline</h3><dl className={s.facts}>

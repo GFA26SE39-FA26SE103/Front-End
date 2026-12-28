@@ -32,6 +32,24 @@ describe('Operator incident board', () => {
     vi.mocked(listIncidents).mockImplementation(async state => state === 'open' ? [open] : [closed]);
   });
 
+  it('flags an open incident without tasks for intervention without inventing a failure cause', async () => {
+    vi.mocked(getIncident).mockResolvedValue({ ...open, tasks: [], mandatoryTasks: 0, verifiedMandatoryTasks: 0 });
+    render(<MemoryRouter initialEntries={['/operator/incidents/inc-1']}><Routes><Route path="/operator/incidents/:incidentId" element={<OperatorIncidentDetail />} /></Routes></MemoryRouter>);
+    expect(await screen.findByText('Needs attention · No linked tasks')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Open tasks' })).toHaveAttribute('href', '/operator/tasks');
+    expect(screen.queryByText(/Required tasks verified: 0\/0/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Missing SLA')).not.toBeInTheDocument();
+  });
+
+  it('keeps the source camera filter from Surveillance and lets the Operator clear it', async () => {
+    vi.mocked(listIncidents).mockResolvedValue([fallen, open]);
+    render(<MemoryRouter initialEntries={['/operator/incidents?state=open&camera=cam-7']}><OperatorIncidents /></MemoryRouter>);
+    expect(await screen.findByRole('link', { name: `View details for ${fallen.title}` })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: `View details for ${open.title}` })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all cameras' }));
+    expect(await screen.findByRole('link', { name: `View details for ${open.title}` })).toBeInTheDocument();
+  });
+
   it('keeps task and mitigation details off the incident list', async () => {
     vi.mocked(listIncidents).mockResolvedValueOnce([{ ...open, tasks: [
       ...open.tasks, { ...open.tasks[0], taskId: 'task-2', status: 'IN_PROGRESS' },

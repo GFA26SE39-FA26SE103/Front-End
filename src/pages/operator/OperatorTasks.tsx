@@ -49,9 +49,10 @@ export default function OperatorTasks() {
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<OperationalTask>();
   const canCreate = loadSession()?.user.role === 'OPERATOR';
-  const load = useCallback((signal: AbortSignal) => listTasks({ status: status === 'ALL' ? taskStatuses.join(',') : status }, signal), [status]);
-  const { data: tasks, error, refresh } = useTaskPolling(load, false, true);
   const attention = params.get('attention') ?? '';
+  const load = useCallback((signal: AbortSignal) => listTasks({ status: status === 'ALL' ? taskStatuses.join(',') : status,
+    ...(attention === 'assignment' ? { needsAssignment: true } : {}) }, signal), [status, attention]);
+  const { data: tasks, error, refresh } = useTaskPolling(load, false, true);
   const scopedTasks = attention === 'assignment' ? tasks?.filter(task => task.needsAssignment) : tasks;
   const board = useBoard(scopedTasks, 'Task');
   function focusTasks(value: 'assignment' | 'verification' | '') {
@@ -231,7 +232,8 @@ function TaskDetail({ taskId }: { taskId: string }) {
             {task.plannedStartAt && <li>Planned start · {date(task.plannedStartAt)}</li>}{task.startedAt && <li>Started · {date(task.startedAt)}</li>}{task.submittedAt && <li>Submitted · {date(task.submittedAt)}</li>}
           </ol></Card>
         </div><div className={s.stack}><Card><CardHeader title="Assignment" />
-          <dl className={s.kv}><dt>Method</dt><dd>{assignmentMethod(task)}</dd><dt>Verification</dt><dd>{task.verificationMode ? `${task.verificationMode}${task.verificationMethod ? ` · ${task.verificationMethod.replaceAll('_', ' ').toLowerCase()}` : ''}` : '—'}</dd><dt>Updated</dt><dd>{date(task.updatedAt)}</dd></dl>
+          <dl className={s.kv}><dt>Method</dt><dd>{assignmentMethod(task)}</dd><dt>Verification</dt><dd>{task.verificationMode === 'AUTO' ? 'Automatic check' : task.verificationMode === 'MANUAL' ? 'Operator review' : 'Not available'}</dd><dt>Updated</dt><dd>{date(task.updatedAt)}</dd></dl>
+          {task.verificationMethod && <details><summary>Verification details</summary><p className={s.muted}>{displayStatus(task.verificationMethod)}</p></details>}
           {!canAssign && <p className={s.muted}>Assignment actions require an Operator account.</p>}
           {!!task.rejectionCount && <div className={s.badges}><AssignmentFlags task={task} /></div>}
         </Card>{(task.responseDeadlineAt || task.resolutionDeadlineAt) && <Card><CardHeader title="SLA deadlines" /><dl className={s.kv}><dt>Respond by</dt><dd>{date(task.responseDeadlineAt ?? null)}</dd><dt>Resolve by</dt><dd>{date(task.resolutionDeadlineAt ?? null)}</dd></dl></Card>}<TaskOffers taskId={task.taskId} /></div></div>

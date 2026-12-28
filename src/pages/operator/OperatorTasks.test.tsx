@@ -57,7 +57,8 @@ describe('Operator Task Board', () => {
     await screen.findByRole('link', { name: `View details for ${task.title}` });
     await user.click(screen.getByRole('button', { name: 'Needs assignment' }));
     expect(screen.getByRole('button', { name: 'Needs assignment' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('link', { name: `View details for ${task.title}` })).toHaveTextContent('Assign');
+    expect(await screen.findByRole('link', { name: `View details for ${task.title}` })).toHaveTextContent('Assign');
+    expect(listTasks).toHaveBeenLastCalledWith({ status: '', needsAssignment: true }, expect.any(AbortSignal));
     await user.click(screen.getByRole('button', { name: 'Pending verification' }));
     await waitFor(() => expect(listTasks).toHaveBeenLastCalledWith({ status: 'SUBMITTED' }, expect.any(AbortSignal)));
   });
@@ -276,7 +277,10 @@ describe('Operator Task Board', () => {
     const title = await screen.findByRole('heading', { name: task.title });
     expect(title.textContent).toBe(task.title);
     expect(screen.queryByText('SLA snapshot')).not.toBeInTheDocument();
-    expect(screen.getByText(/MANUAL.*operator evidence/)).toBeVisible();
+    expect(screen.getByText('Operator review')).toBeVisible();
+    expect(screen.getByText('Operator evidence')).toBeInTheDocument();
+    expect(screen.getByText('Verification details').closest('details')).not.toHaveAttribute('open');
+    expect(screen.queryByText(/MANUAL/)).not.toBeInTheDocument();
     expect(screen.getByText('Rejected 3×')).toBeInTheDocument();
     expect(screen.getByText('Replacement rejected · Operator must assign')).toBeInTheDocument();
     expect(screen.getByText(/Manual assignment required. The replacement Staff member/)).toBeInTheDocument();

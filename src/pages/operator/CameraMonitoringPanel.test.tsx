@@ -5,6 +5,16 @@ import { CameraMonitoringPanel } from './CameraMonitoringPanel';
 import type { CameraMonitoringState } from './useCameraMonitoring';
 const state: CameraMonitoringState = { loading: false, runtimeError: '', feedError: '', runtime: { cameraId: 'cam', state: 'RUNNING', reason: 'MEASUREMENTS_ACTIVE', errorCode: null, videoSourceType: 'RECORDED', sessionId: 'session', sourceElapsedMs: 6000, observedAt: '2026-10-03T00:00:00Z', isStale: false, annotationContext: 'confidence:0.5', zones: [{ zoneId: 'z', zoneName: 'Frozen', configId: 'c', configVersion: '2026-10-03T00:00:00Z', configurationStatus: 'ACTIVE', confidence: .7, peopleCount: 3, queueCount: 0, issueCode: null, rules: [{ ruleId: 'r', incidentCode: 'LONG_QUEUE', incidentName: 'Long Queue', mode: 'QUEUE_LENGTH', unit: 'PEOPLE', warningThreshold: 1, criticalThreshold: 2, sustainSec: 1, cooldownSec: 300, metricValue: 0, warningProgressMs: 0, criticalProgressMs: 0, cooldownRemainingSec: 0, reason: 'QUEUE_DWELL_PENDING', incidentId: null, operationalEventPriority: 'WARNING' }] }] }, feed: { items: [], hasMore: false, nextCreatedAt: null, nextIncidentId: null } };
 describe('live monitoring and incidents', () => {
+  it('does not describe an incident detection as all clear when there are no operational events', () => {
+    const zone = state.runtime!.zones[0];
+    const rule = { ...zone.rules[0], mode: 'SPILL', reason: 'HAZARD_DETECTED', incidentName: 'Spill', metricValue: null, incidentId: 'spill-1' };
+    render(<MemoryRouter><CameraMonitoringPanel workspace="operator" state={{ ...state, events: [], runtime: { ...state.runtime!, zones: [{ ...zone, rules: [rule] }] } }} /></MemoryRouter>);
+    expect(screen.getByText('ACTIVE OPERATIONAL EVENTS')).toBeInTheDocument();
+    expect(screen.getByText('No active operational events')).toBeInTheDocument();
+    expect(screen.queryByText('No active events')).not.toBeInTheDocument();
+    expect(screen.getByText('ZONE MONITORING')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open incident' })).toHaveAttribute('href', '/operator/incidents/spill-1');
+  });
   it.each([
     ['SPILL', 'HAZARD_DETECTED', 'Hazard detected'],
     ['OBSTRUCTION', 'OBSERVATION_ENDED', 'Observation ended'],

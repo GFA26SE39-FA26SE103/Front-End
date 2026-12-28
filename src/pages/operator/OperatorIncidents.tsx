@@ -22,14 +22,16 @@ const statusTone = (row: IncidentRow) => row.status === 'CLOSED' ? 'success' : r
 
 export default function OperatorIncidents() {
   const scroll = useHistoryScroll<HTMLDivElement>();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const filter = params.get('state');
   const state: IncidentState = filter === 'ended' || filter === 'all' ? filter : 'open';
   const load = useCallback((signal: AbortSignal) => listIncidents(state, signal), [state]);
   const { data: incidents, error, refresh } = useTaskPolling(load, false, 'incidents');
-  const board = useBoard(incidents, 'Incident', true);
+  const camera = params.get('camera');
+  const board = useBoard(camera ? incidents?.filter(incident => incident.detection?.cameraId === camera) : incidents, 'Incident', true);
   return <OperatorLayout title="Incidents">
     <div ref={scroll} className={list.page}>
+      {camera && <p>Incidents from {incidents?.find(incident => incident.detection?.cameraId === camera)?.detection?.cameraName || 'the selected camera'}. <Button variant="secondary" onClick={() => setParams(current => { const next = new URLSearchParams(current); next.delete('camera'); next.delete('page'); return next; })}>Show all cameras</Button></p>}
       {board.filters(<label>Status<select name="state" defaultValue={state}>
         <option value="open">Open incidents</option><option value="ended">Closed or dismissed</option><option value="all">All incidents</option>
       </select></label>)}

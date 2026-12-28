@@ -54,10 +54,10 @@ export function CameraMonitoringPanel({ state, workspace = 'admin', eventsBase, 
     {runtimeError && <p role="alert">{runtimeError}{runtime ? ' · Last runtime data is stale.' : ''}</p>}
     {showReason && <p>{reasonLabel(runtimeReason)}{runtime.isStale && !runtimeError ? ' Measurements are stale.' : ''}</p>}
 
-    <Overline>ACTIVE EVENTS</Overline>
+    <Overline>{operator ? 'ACTIVE OPERATIONAL EVENTS' : 'ACTIVE EVENTS'}</Overline>
     {eventsError && <p role="alert">{eventsError}{events ? ' · Last event list is stale.' : ''}</p>}
     {!eventsError && events == null && <p role="status" className={s.muted}>Loading events…</p>}
-    {!eventsError && events?.length === 0 && <p className={s.allClear}>No active events</p>}
+    {!eventsError && events?.length === 0 && <p className={s.allClear}>{operator ? 'No active operational events' : 'No active events'}</p>}
     {eventTasksError && <p role="alert">{eventTasksError}</p>}
     {events?.map(event => {
       const task = eventTasks?.[event.eventId];
@@ -74,7 +74,7 @@ export function CameraMonitoringPanel({ state, workspace = 'admin', eventsBase, 
       </article>;
     })}
 
-    <Overline>ZONES</Overline>
+    <Overline>{operator ? 'ZONE MONITORING' : 'ZONES'}</Overline>
     {zonesNote && <p className={s.muted}>{zonesNote}</p>}
     {zoneCards.map(card => {
       const zone = runtime?.zones.find(item => item.zoneId === card.zoneId);

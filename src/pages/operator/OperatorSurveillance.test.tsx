@@ -1,17 +1,92 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { listCameras } from '../../api/cameras';
 import { loadStoreFloors } from './operatorData';
 import OperatorSurveillance, { gridColumns } from './OperatorSurveillance';
+import { listIncidents, type IncidentRow } from '../../api/incidents';
+import { listOperationalEvents, type OperationalEvent } from '../../api/operationalEvents';
+import { listTasks } from '../../api/tasks';
+const realtime = vi.hoisted(() => ({ listeners: new Set<(event: string) => void>() }));
+vi.mock('../../realtime/operations', () => ({ REALTIME_RECONCILE_MS: 30000, isRealtimeConnected: () => true,
+ subscribeRealtime: (listener: (event: string) => void) => { realtime.listeners.add(listener); return () => realtime.listeners.delete(listener); } }));
+vi.mock('../../api/incidents', () => ({ listIncidents: vi.fn() }));
+vi.mock('../../api/operationalEvents', () => ({ listOperationalEvents: vi.fn() }));
+vi.mock('../../api/tasks', () => ({ listTasks: vi.fn() }));
 vi.mock('../../api/cameras',()=>({listCameras:vi.fn()}));
 vi.mock('./operatorData',()=>({loadStoreFloors:vi.fn(),healthLabel:()=> 'Healthy',healthTone:()=> 'success',messageOf:()=> 'Could not refresh cameras.'}));
 vi.mock('../../components/OperatorLayout',()=>({OperatorLayout:({children}:{children:React.ReactNode})=><div>{children}</div>}));
 const starts=vi.fn();
 vi.mock('../../components/CameraLivePreview',()=>({CameraLivePreview:({cameraId}:{cameraId:string})=>{starts(cameraId);return <div data-testid="camera-player">{cameraId}</div>;}}));
 const camera=(id:number,status='ACTIVE')=>({cameraId:`camera-${id}`,floorId:'floor-1',code:`C${String(id).padStart(3,'0')}`,name:`Camera ${id}`,status,manufacturer:null,model:null,serialNumber:null,installedAt:null,warrantyExpiresAt:null,mapX:null,mapY:null,mapRotationDeg:null,healthStatus:'HEALTHY',lastSeenAt:null});
+const incident: IncidentRow = { incidentId: 'incident-1', title: 'Spill', description: null, sourceType: 'AI_DETECTION', incidentTypeCode: 'SPILL', incidentTypeName: 'Spill',
+ zoneId: 'zone-1', zoneName: 'Aisle', status: 'OPEN', statusReason: null, createdAt: '', updatedAt: '', closedAt: null, mitigatedAt: null,
+ resolutionDeadlineAt: null, slaPriorityCode: 'HIGH', isOpen: true, mandatoryTasks: 0, verifiedMandatoryTasks: 0, tasks: [],
+ detection: { cameraId: 'camera-2', cameraName: 'Camera 2', detectedAt: '', lastObservedAt: '', endedAt: null, confidence: .9, method: 'SPILL', hasEvidence: false } };
+const event: OperationalEvent = { eventId: 'event-1', sourceCode: 'EVT-1', eventTypeId: 'type-1', eventTypeCode: 'CONGESTION', eventTypeName: 'Congestion', zoneId: 'zone-1', zoneName: 'Aisle',
+ cameraId: 'camera-1', cameraCode: 'C001', cameraName: 'Camera 1', priority: 'CRITICAL', status: 'ACTIVE', metricValue: 4, measurementType: 'PEOPLE_COUNT',
+ detectedAt: '', lastObservedAt: '', clearedAt: null, updatedAt: '', taskCount: 1 };
+const eventPage = (items: OperationalEvent[] = [], totalCount = items.length) => ({ items, totalCount, page: 1, pageSize: 100, generatedAt: '', timeZone: 'UTC' });
 describe('Surveillance',()=>{
- beforeEach(()=>{vi.clearAllMocks();vi.mocked(loadStoreFloors).mockResolvedValue({stores:[],floors:[{floorId:'floor-1',name:'Retail',supermarketId:'s',floorNumber:1,status:'ACTIVE',mapAssetUrl:null,mapWidth:null,mapHeight:null}]});});
+ beforeEach(()=>{vi.clearAllMocks();
+  vi.mocked(listTasks).mockResolvedValue([]); vi.mocked(listIncidents).mockResolvedValue([]); vi.mocked(listOperationalEvents).mockResolvedValue(eventPage());
+  vi.mocked(loadStoreFloors).mockResolvedValue({stores:[],floors:[{floorId:'floor-1',name:'Retail',supermarketId:'s',floorNumber:1,status:'ACTIVE',mapAssetUrl:null,mapWidth:null,mapHeight:null}]});});
+ it('links current activity to the exact source camera without inferring staff reports from a shared zone', async () => {
+  vi.mocked(listCameras).mockResolvedValue([camera(1), camera(2), camera(3)]);
+  vi.mocked(listOperationalEvents).mockResolvedValue(eventPage([event]));
+  vi.mocked(listIncidents).mockResolvedValue([incident, { ...incident, incidentId: 'staff-report', detection: null, sourceType: 'STAFF_REPORTED' }]);
+  render(<MemoryRouter><OperatorSurveillance /></MemoryRouter>);
+  const first = within(await screen.findByRole('region', { name: 'Camera 1' }));
+  await waitFor(() => expect(first.getByRole('link', { name: '1 active event' })).toHaveAttribute('href', '/operator/events/event-1'));
+  expect(within(screen.getByRole('region', { name: 'Camera 2' })).getByRole('link', { name: '1 open incident' })).toHaveAttribute('href', '/operator/incidents/incident-1');
+  expect(within(screen.getByRole('region', { name: 'Camera 3' })).queryByRole('link')).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Open incidents · 2' })).toHaveAttribute('href', '/operator/incidents?state=open');
+  expect(screen.getByRole('link', { name: 'Needs assignment · 0' })).toHaveAttribute('href', '/operator/tasks?attention=assignment');
+  expect(screen.getByRole('link', { name: 'Pending verification · 0' })).toHaveAttribute('href', '/operator/tasks?status=SUBMITTED');
+  expect(listOperationalEvents).toHaveBeenCalledTimes(1);
+  expect(listIncidents).toHaveBeenCalledTimes(1);
+  expect(listTasks).toHaveBeenCalledTimes(2);
+ });
+ it('keeps work counts store-wide when filtering a floor', async () => {
+  vi.mocked(listCameras).mockResolvedValue([camera(1)]);
+  vi.mocked(listIncidents).mockResolvedValue([incident]);
+  render(<MemoryRouter initialEntries={['/operator/surveillance?floorId=floor-1']}><OperatorSurveillance /></MemoryRouter>);
+  expect(await screen.findByRole('link', { name: 'Open incidents · 1' })).toBeInTheDocument();
+  expect(screen.getByText('Across all floors')).toBeInTheDocument();
+ });
+ it('does not turn a failed activity request into a zero count or stale camera marker', async () => {
+  vi.mocked(listCameras).mockResolvedValue([camera(1)]);
+  vi.mocked(listOperationalEvents).mockResolvedValue(eventPage([event]));
+  render(<MemoryRouter><OperatorSurveillance /></MemoryRouter>);
+  await screen.findByRole('link', { name: '1 active event' });
+  vi.mocked(listOperationalEvents).mockRejectedValue(new Error('Offline'));
+  vi.mocked(listIncidents).mockRejectedValue(new Error('Offline'));
+  await act(async () => { realtime.listeners.forEach(listener => listener('resync')); });
+  expect(await screen.findByRole('button', { name: 'Retry activity' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Open incidents · Unavailable' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: '1 active event' })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Needs assignment · 0' })).toBeInTheDocument();
+ });
+ it('discloses capped results rather than claiming complete camera coverage', async () => {
+  vi.mocked(listCameras).mockResolvedValue([camera(1)]);
+  vi.mocked(listOperationalEvents).mockResolvedValue(eventPage([event], 101));
+  vi.mocked(listIncidents).mockResolvedValue(Array.from({ length: 200 }, (_, i) => ({ ...incident, incidentId: String(i) })));
+  render(<MemoryRouter><OperatorSurveillance /></MemoryRouter>);
+  expect(await screen.findByRole('link', { name: 'Open incidents · 200+' })).toBeInTheDocument();
+  expect(screen.getByText(/Camera markers may be incomplete/)).toBeInTheDocument();
+ });
+ it('refreshes activity from push without replacing the existing video player', async () => {
+  vi.mocked(listCameras).mockResolvedValue([camera(1), camera(2)]);
+  render(<MemoryRouter><OperatorSurveillance /></MemoryRouter>);
+  await screen.findByRole('link', { name: 'Open incidents · 0' });
+  const player = screen.getAllByTestId('camera-player')[0];
+  vi.mocked(listOperationalEvents).mockResolvedValue(eventPage([event]));
+  vi.mocked(listIncidents).mockResolvedValue([incident]);
+  await act(async () => { realtime.listeners.forEach(listener => { listener('events'); listener('incidents'); }); });
+  await screen.findByRole('link', { name: '1 active event' });
+  await screen.findByRole('link', { name: '1 open incident' });
+  expect(screen.getAllByTestId('camera-player')[0]).toBe(player);
+ });
  it.each([[1,1],[4,2],[6,3],[7,3],[8,3],[9,3],[10,4],[11,4],[12,4],[30,4]])('uses dynamic columns for %i cameras',(count,columns)=>expect(gridColumns(count)).toBe(columns));
  it('renders active cameras and expands the existing player without mounting a duplicate',async()=>{
   vi.mocked(listCameras).mockResolvedValue([camera(1),camera(2),camera(3,'INACTIVE')]);
