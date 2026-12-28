@@ -14,6 +14,7 @@ import {
 import { getFallDetection, setFallDetectionParameters, type FallDetectionStatus } from '../api/monitoringRuntime';
 import { listSlaPolicies, type IncidentSlaPolicy } from '../api/slaPolicies';
 import { getTaskTypeMapping, listTaskTypes, saveTaskTypeMapping, type MappingScope, type TaskType } from '../api/taskTypes';
+import { ObstructionObjectList } from './admin/ObstructionObjectList';
 import { TaskTypeList } from './admin/TaskTypeList';
 import { AdminLayout } from '../components/AdminLayout';
 import { Dialog } from '../components/Dialog';
@@ -49,6 +50,7 @@ const categories = [
   { value: 'OPERATIONAL_EVENT', label: 'Operational event types' },
   { value: 'STAFF_REPORTED', label: 'Staff incident types' },
   { value: 'TASK', label: 'Task types' },
+  { value: 'OBSTRUCTION_OBJECT', label: 'Obstruction objects' },
 ] as const;
 type Category = typeof categories[number]['value'];
 const typeId = (type: CatalogueType) => 'eventTypeId' in type ? type.eventTypeId : type.incidentTypeId;
@@ -295,6 +297,7 @@ export default function IncidentTypes() {
   }
   const tabs = <Segmented value={category} options={categories} onChange={switchCategory} />;
   if (category === 'TASK') return <AdminLayout title="Event, incident & task types"><TaskTypeList tabs={tabs} /></AdminLayout>;
+  if (category === 'OBSTRUCTION_OBJECT') return <AdminLayout title="Event, incident & task types"><ObstructionObjectList tabs={tabs} /></AdminLayout>;
   return <AdminLayout title="Event, incident & task types">
     <ConfigFreshnessNotice scope={category} baseline={cameraEvents ? eventTypes : staff} busy={busy}
       read={signal => cameraEvents ? listOperationalEventTypes(signal) : loadStaffCatalogue(signal)} />

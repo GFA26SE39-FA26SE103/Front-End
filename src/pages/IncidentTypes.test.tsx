@@ -131,6 +131,44 @@ it('creates a manual task type with one specialty and soft-deactivates it', asyn
   expect(JSON.parse(String(writes[0].body))).toEqual({ name: 'Restock', description: null, requiredSpecialtyId: 'floor', status: 'ACTIVE' });
 });
 
+it('lets the admin add, edit and deactivate the objects sent to the obstruction detector', async () => {
+  const writes: { path: string; method?: string; body: unknown }[] = [];
+  fetchEventApi.mockImplementation(async (url, init) => {
+    if (endpoint(url) === eventPath) return Response.json([eventType]);
+    if (!init?.body) return Response.json([{ obstructionObjectId: 'box', name: 'Cardboard box', prompt: 'cardboard box', status: 'ACTIVE' }]);
+    const body = JSON.parse(String(init.body));
+    writes.push({ path: endpoint(url), method: init.method, body });
+    if (body.status === 'INACTIVE') return Response.json({ detail: 'Active obstruction monitoring needs at least one active object.' }, { status: 409 });
+    return Response.json({ obstructionObjectId: endpoint(url).split('/')[3] ?? 'new', ...body });
+  });
+  render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
+  fireEvent.click(screen.getByRole('tab', { name: 'Obstruction objects' }));
+  expect(await screen.findByRole('cell', { name: 'cardboard box' })).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add object' }));
+  let form = within(screen.getByRole('dialog'));
+  fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Ladder' } });
+  expect(form.getByRole('button', { name: 'Create' })).toBeDisabled();
+  fireEvent.change(form.getByLabelText('Detection prompt (English)'), { target: { value: ' step ladder ' } });
+  fireEvent.click(form.getByRole('button', { name: 'Create' }));
+  expect(await screen.findByRole('cell', { name: 'step ladder' })).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Cardboard box' }));
+  form = within(screen.getByRole('dialog'));
+  fireEvent.change(form.getByLabelText('Detection prompt (English)'), { target: { value: 'carton' } });
+  fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByRole('cell', { name: 'carton' })).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Deactivate Cardboard box' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Deactivate' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('needs at least one active object');
+  expect(writes).toEqual([
+    { path: '/api/obstruction-objects', method: 'POST', body: { name: 'Ladder', prompt: 'step ladder', status: 'ACTIVE' } },
+    { path: '/api/obstruction-objects/box', method: 'PUT', body: { name: 'Cardboard box', prompt: 'carton', status: 'ACTIVE' } },
+    { path: '/api/obstruction-objects/box', method: 'PUT', body: { name: 'Cardboard box', prompt: 'carton', status: 'INACTIVE' } },
+  ]);
+});
+
 it('deactivates only after confirmation and reactivates using the operational event ID', async () => {
   fetchEventApi.mockResolvedValueOnce(Response.json([eventType]))
     .mockResolvedValueOnce(new Response(null, { status: 204 }))
@@ -183,7 +221,7 @@ it('routes the camera event and missing staff incident policy to their own SLA t
   vi.mocked(listIncidentTypes).mockResolvedValue([type, staffType]);
   render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
   expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual([
-    'Operational event types', 'Staff incident types', 'Task types',
+    'Operational event types', 'Staff incident types', 'Task types', 'Obstruction objects',
   ]);
   expect(screen.getByRole('tab', { name: 'Operational event types', selected: true })).toBeVisible();
   await screen.findByRole('button', { name: /^Checkout Capacity Issue/ });
