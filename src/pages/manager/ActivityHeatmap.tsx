@@ -48,7 +48,7 @@ function periodLabel({ from, to }: Dates) {
   return periodFormat.formatRange(new Date(from), new Date(to));
 }
 
-type Span = 'Day' | 'Week' | 'Month' | 'Custom';
+type Span = '7 days' | 'Day' | 'Week' | 'Month' | 'Custom';
 type Dates = { from: string; to: string };
 const rowFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 function calendarDates(span: Span, anchor: string): Dates {
@@ -57,6 +57,7 @@ function calendarDates(span: Span, anchor: string): Dates {
     const y = date.getFullYear(), m = date.getMonth();
     return { from: isoDate(new Date(y, m, 1)), to: isoDate(new Date(y, m + 1, 0)) };
   }
+  if (span === '7 days') return { from: addDays(anchor, -6), to: anchor };
   if (span === 'Week') {
     const from = weekStart(date);
     return { from, to: addDays(from, 6) };
@@ -167,8 +168,8 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
   const [mode, change] = useState('zone');
   const [hour, setHour] = useState('');
   const [picked, select] = useState<Picked>();
-  const [span, setSpan] = useState<Span>('Week');
-  const query = preview ? '' : filters.from ? '?' + new URLSearchParams({ from: filters.from, to: filters.to }) : '?preset=' + span;
+  const [span, setSpan] = useState<Span>('7 days');
+  const query = preview || (span === '7 days' && !filters.from) ? '' : filters.from ? '?' + new URLSearchParams({ from: filters.from, to: filters.to }) : '?preset=' + span;
   const { data, failed, reload } = useActivity<Activity>('/api/manager/analytics/heatmap' + query);
   const [catalog, save] = useState<Activity>();
   const current = data ?? catalog;
@@ -375,7 +376,7 @@ function FiltersBar({ zones, filters, floor, map, span, dates, today, onPeriod, 
   return (
     <div className={s.toolbar}>
       <div className={s.modes}>
-        {(['Day', 'Week', 'Month', 'Custom'] as const).map(option => (
+        {(['7 days', 'Day', 'Week', 'Month', 'Custom'] as const).map(option => (
           <button key={option} aria-pressed={span === option} onClick={() => {
             if (option !== span) onPeriod(option, undefined, option === 'Custom' ? { from: dates.from, to: current ? today : dates.to } : undefined);
           }}>{option}</button>
@@ -383,6 +384,8 @@ function FiltersBar({ zones, filters, floor, map, span, dates, today, onPeriod, 
       </div>
       {span === 'Custom' ? (
         <CustomDates dates={dates} today={today} onValid={value => onPeriod('Custom', undefined, value)} />
+      ) : span === '7 days' ? (
+        <div className={s.navigator}><strong>{title}</strong></div>
       ) : (
         <div className={s.navigator}>
           <button aria-label={'Previous ' + span.toLowerCase()} disabled={dates.from <= '2000-01-01'}

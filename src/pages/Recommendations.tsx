@@ -252,6 +252,7 @@ function ManagerRecommendations() {
   const zones = useResource(zoneLoad);
   const load = useCallback((signal: AbortSignal) => listRecommendations('manager', page, status, signal), [page, status]);
   const { value, error, refresh } = useResource(load, true);
+  const outcomes = useOutcomes(value?.items);
   useEffect(() => () => request.current?.abort(), []);
   function update(next: typeof draft) { analyses.delete(location.state?.analysisKey); setDraft(next); setGenerated(null); setGenerationError(''); }
   async function generate(event: FormEvent) {
@@ -338,7 +339,7 @@ function ManagerRecommendations() {
           <thead><tr><th scope="col">Recommendation</th><th scope="col">Based on</th><th scope="col">Status</th><th scope="col">Generated</th></tr></thead>
           <tbody>{value.items.map(item => <tr key={item.recommendationId}><th scope="row"><Link className={nav.action} state={returnState} to={`/manager/recommendations/${encodeURIComponent(item.recommendationId)}`}>{problemTitle(item)}</Link></th>
             <td>{basis(item)}</td>
-            <td><Status status={item.status} /></td><td>{date(item.generatedAt)}</td></tr>)}</tbody>
+            <td><div className={s.badges}><Status status={item.status} /><Result item={outcomes[item.recommendationId]} /></div></td><td>{date(item.generatedAt)}</td></tr>)}</tbody>
         </table></div>}
         <div className={s.toolbar}><span className={s.muted}>Page {value.page}</span><div className={s.actions}>
           <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
@@ -401,6 +402,27 @@ const impactLabels: Record<string, string> = {
   PENDING: 'Awaiting coverage', SCHEDULED: 'Scheduled', MONITORING: 'Monitoring',
   IMPROVED: 'Improved', STABLE: 'Little change', WORSENED: 'Worsened', INSUFFICIENT: 'Insufficient data',
 };
+
+/** The list omits staffing results, so read them from each accepted recommendation. */
+function useOutcomes(items: Recommendation[] = []) {
+  const [saved, setSaved] = useState<Record<string, Recommendation>>({});
+  const accepted = items.filter(item => item.status === 'ACCEPTED').map(item => item.recommendationId).join();
+  useEffect(() => {
+    if (!accepted) return;
+    const controller = new AbortController();
+    // A failed read only leaves the row without a result.
+    void Promise.allSettled(accepted.split(',').map(id => getRecommendation('manager', id, controller.signal))).then(results => {
+      if (!controller.signal.aborted) setSaved(Object.fromEntries(results.flatMap(result =>
+        result.status === 'fulfilled' ? [[result.value.recommendationId, result.value]] : [])));
+    });
+    return () => controller.abort();
+  }, [accepted]);
+  return saved;
+}
+
+function Result({ item }: { item?: Recommendation }) {
+  return item?.activePlan ? <PlanStatus plan={item.activePlan} /> : item ? outcome(item) : null;
+}
 
 function outcome(item: Recommendation) {
   if (item.activePlan || item.status !== 'ACCEPTED') return null;

@@ -479,6 +479,17 @@ describe('D14 recommendation screens', () => {
     expect(await screen.findByLabelText('Not included in this analysis')).toHaveTextContent('—');
   });
 
+  it('shows the staffing result of accepted advice in history', async () => {
+    const accepted = { ...row, eventId: null, status: 'ACCEPTED' };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async url => String(url).includes('/zones') ? json([])
+      : String(url).endsWith('/' + id) ? json({ ...accepted, impacts: [{ status: 'IMPROVED', workDate: '2026-12-29', role: 'Floor Staff', target: 1 }] })
+        : json({ items: [accepted], page: 1, pageSize: 20, hasMore: false }));
+    view('/manager/recommendations');
+    const history = await screen.findByRole('table', { name: 'Recommendations' });
+    expect(await within(history).findByText('Improved')).toBeVisible();
+    expect(within(history).getByText('Accepted')).toBeVisible();
+  });
+
   it('identifies incident history from the recommendation type when the list omits evidence', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async url => String(url).includes('/zones') ? json([]) : json({
       items: [{ ...row, eventId: null, recommendationType: 'REVIEW_HISTORICAL_INCIDENT_PREVENTION' }], page: 1, hasMore: false,

@@ -30,6 +30,7 @@ beforeEach(() => {
     const path = new URL(String(input)).pathname;
     requests.push({ path, init });
     if (path.endsWith('/heatmap')) return json({zones:Array.from({length:6},(_,i)=>({zoneId:String(i),name:'Area '+i})), cells:[]});
+    if (path === '/api/swap-requests') return json([{ status: 'PENDING_MANAGER', canDecide: true }, { status: 'PENDING_MANAGER', canDecide: false }]);
     return path === '/api/manager/dashboard' ? failed ? json({ detail: 'Internal detail' }, 503) : json(current) : json([]);
   }));
 });
@@ -55,7 +56,8 @@ it('keeps the dashboard scroll position when expanding and collapsing recent iss
 it('shows authoritative totals rather than list lengths, including older open work, and only opens read views', async () => {
   show();
   const tasks = await screen.findByRole('link', { name: /^Active tasks/ });
-  for (const name of ['Active events 12', 'Open incidents 4', 'Active tasks 205', 'Overdue tasks 7', 'Cameras online 2 / 5']) {
+  expect(await screen.findByRole('link', { name: 'Shift requests 1' })).toHaveAttribute('href', '/manager/swaps');
+  for (const name of ['Active events 12', 'Open incidents 4', 'Active tasks 205', 'Overdue tasks 7', 'Shift requests 1']) {
     expect(screen.getByRole('link', { name })).toBeVisible();
   }
   expect(tasks).toHaveAttribute('href', '/manager/tasks');

@@ -184,6 +184,23 @@ describe('Operational Event history', () => {
     expect(screen.getByRole('link', { name: 'Assist queue' })).toHaveAttribute('href', '/manager/tasks/task-1');
     expect(screen.getByRole('link', { name: /Back to events/ })).toHaveAttribute('href', '/manager/events?from=2026-11-01&to=2026-11-06&zoneId=zone-1');
   });
+  it('applies Manager filters at once, waits for a complete date and rejects reversed dates', async () => {
+    show('/manager/events', 'manager'); await screen.findByRole('link', { name: 'View details for Long queue' });
+    expect(screen.queryByRole('button', { name: 'Apply filters' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Event priority'), { target: { value: 'CRITICAL' } });
+    await waitFor(() => expect(calls.at(-1)?.searchParams.get('priority')).toBe('CRITICAL'));
+    const count = calls.length;
+    fireEvent.change(screen.getByLabelText('Detected from'), { target: { value: '0202-11-06' } });
+    expect(calls).toHaveLength(count);
+    fireEvent.change(screen.getByLabelText('Detected from'), { target: { value: '2026-11-06' } });
+    await waitFor(() => expect(calls.at(-1)?.searchParams.get('from')).toBe('2026-11-06'));
+    fireEvent.change(screen.getByLabelText('Detected to'), { target: { value: '2026-11-01' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('From must be on or before To.');
+    expect(calls.at(-1)?.searchParams.has('to')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(screen.getByLabelText('Event priority')).toHaveValue('ALL'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
   it('does not show a stale table as a successful empty list when loading fails and retries', async () => {
     show(); await screen.findByRole('link', { name: 'View details for Long queue' }); fail = true;
     fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));

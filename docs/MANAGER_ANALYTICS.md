@@ -32,7 +32,9 @@ This supersedes the filter card, SLA, handling-time and Zone table descriptions 
 2. **Figures:** Events, Incidents, Tasks, Response SLA met.
 3. **Customers by hour** and **Daily activity**, side by side. Exact values are in each bar's tooltip and accessible label.
 4. **Team performance:** current Task statuses, plus average time, SLA met and late count for Task response and completion. Event clearance and Incident resolution have average times only. Sample counts are tooltips.
-5. **Zones:** one table for customers, records and response SLA, most Incidents first. Any column can be sorted; zones without a value stay last.
+5. **Zones:** one table for customers, records and response SLA, most Incidents first. Any column can be sorted; zones without a value stay last. Zones with nothing recorded are left out unless chosen in the Zone filter.
+
+Manager pages (2026-12-31): Dashboard puts open work before the heatmap and shows Shift requests awaiting a decision. The full Heatmap opens on the last 7 days, the same period as the Dashboard preview. Manager Events, Incidents and Tasks filters apply at once. Recommendation history adds the staffing result to accepted advice.
 
 Pending/unavailable SLA counts, per-Zone active Events and verified Tasks, and the daily table are no longer on the page.
 

@@ -2,7 +2,7 @@ import { EventMeasurement } from '../../components/EventMeasurement';
 import { useHistoryScroll } from '../../components/useHistoryScroll';
 import { DetailBack, DetailLink } from '../manager/DetailNavigation';
 import { displayStatus } from '../../displayStatus';
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { getOperationalEvent, getEventEvidence, listEventZones, listOperationalEvents, type EventEvidence, type EventQuery, type EventZone, type OperationalEvent } from '../../api/operationalEvents';
 import { Dialog } from '../../components/Dialog';
@@ -24,23 +24,30 @@ function Badges({ event }: { event: OperationalEvent }) {
   return <span className={s.badges}><Chip tone={event.priority === 'CRITICAL' ? 'danger' : event.priority === 'WARNING' ? 'warning' : 'neutral'}>{displayStatus(event.priority)}</Chip><Chip tone={event.status === 'ACTIVE' ? 'primary' : 'neutral'}>{event.status === 'CLEARED' ? 'Cleared' : event.status === 'ACTIVE' ? 'Active' : displayStatus(event.status)}</Chip></span>;
 }
 
-function Filters({ query, zones, onApply, maxTo }: { query: EventQuery; maxTo?: string; zones: EventZone[]; onApply: (query: EventQuery) => void }) {
-  const [draft, setDraft] = useState({ status: query.status || 'ALL', priority: query.priority || 'ALL', zoneId: query.zoneId || '', from: query.from || '', to: query.to || '' });
+function Filters({ query, zones, onApply, maxTo, instant }: { instant?: boolean; query: EventQuery; maxTo?: string; zones: EventZone[]; onApply: (query: EventQuery) => void }) {
+  const saved = { status: query.status || 'ALL', priority: query.priority || 'ALL', zoneId: query.zoneId || '', from: query.from || '', to: query.to || '' };
+  const [draft, setDraft] = useState(saved), [applied, setApplied] = useState(query);
   const [error, setError] = useState('');
-  function apply(event: FormEvent) {
-    event.preventDefault();
+  if (applied !== query) { setApplied(query); setDraft(saved); setError(''); }
+  function change(patch: Partial<typeof draft>) {
+    const next = { ...draft, ...patch };
+    setDraft(next);
+    // A year is typed one digit at a time, so wait until it is complete.
+    if (instant && ![next.from, next.to].some(day => day && day < '2000-01-01')) submit(next);
+  }
+  function submit(draft: { status: string; priority: string; zoneId: string; from: string; to: string }) {
     if (draft.from && draft.to && draft.from > draft.to) { setError('From must be on or before To.'); return; }
     setError('');
     onApply({ ...draft, page: 1, pageSize: query.pageSize });
   }
-  return <form onSubmit={apply} aria-label="Event filters">
+  return <form onSubmit={event => { event.preventDefault(); submit(draft); }} aria-label="Event filters">
     <div className={s.filters}>
-      <label>Status<select aria-label="Event status" value={draft.status} onChange={event => setDraft({ ...draft, status: event.target.value })}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="CLEARED">Cleared</option></select></label>
-      <label>Priority<select aria-label="Event priority" value={draft.priority} onChange={event => setDraft({ ...draft, priority: event.target.value })}><option value="ALL">All priorities</option><option value="WARNING">Warning</option><option value="CRITICAL">Critical</option></select></label>
-      <label className={s.zoneFilter}>Zone<select aria-label="Event zone" value={draft.zoneId} onChange={event => setDraft({ ...draft, zoneId: event.target.value })}><option value="">All zones</option>{draft.zoneId && !zones.some(zone => zone.zoneId === draft.zoneId) && <option value={draft.zoneId}>Selected zone</option>}{zones.map(zone => <option key={zone.zoneId} value={zone.zoneId}>{zone.name}{zone.status !== 'ACTIVE' ? ' (inactive)' : ''}</option>)}</select></label>
-      <label>From<input aria-label="Detected from" type="date" min="2000-01-01" value={draft.from} onChange={event => setDraft({ ...draft, from: event.target.value })} /></label>
-      <label>To<input aria-label="Detected to" type="date" min="2000-01-01" max={maxTo} value={draft.to} onChange={event => setDraft({ ...draft, to: event.target.value })} /></label>
-      <Button type="submit">Apply filters</Button><Button variant="secondary" onClick={() => { setDraft({ status: 'ALL', priority: 'ALL', zoneId: '', from: '', to: '' }); setError(''); onApply({ status: 'ALL', page: 1, pageSize: query.pageSize }); }}>Clear filters</Button>
+      <label>Status<select aria-label="Event status" value={draft.status} onChange={event => change({ status: event.target.value })}><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="CLEARED">Cleared</option></select></label>
+      <label>Priority<select aria-label="Event priority" value={draft.priority} onChange={event => change({ priority: event.target.value })}><option value="ALL">All priorities</option><option value="WARNING">Warning</option><option value="CRITICAL">Critical</option></select></label>
+      <label className={s.zoneFilter}>Zone<select aria-label="Event zone" value={draft.zoneId} onChange={event => change({ zoneId: event.target.value })}><option value="">All zones</option>{draft.zoneId && !zones.some(zone => zone.zoneId === draft.zoneId) && <option value={draft.zoneId}>Selected zone</option>}{zones.map(zone => <option key={zone.zoneId} value={zone.zoneId}>{zone.name}{zone.status !== 'ACTIVE' ? ' (inactive)' : ''}</option>)}</select></label>
+      <label>From<input aria-label="Detected from" type="date" min="2000-01-01" value={draft.from} onChange={event => change({ from: event.target.value })} /></label>
+      <label>To<input aria-label="Detected to" type="date" min="2000-01-01" max={maxTo} value={draft.to} onChange={event => change({ to: event.target.value })} /></label>
+      {!instant && <Button type="submit">Apply filters</Button>}<Button variant="secondary" onClick={() => { setDraft({ status: 'ALL', priority: 'ALL', zoneId: '', from: '', to: '' }); setError(''); onApply({ status: 'ALL', page: 1, pageSize: query.pageSize }); }}>Clear filters</Button>
     </div>
     {error && <p className={s.error} role="alert">{error}</p>}
   </form>;
@@ -76,7 +83,7 @@ export default function OperationalEvents({ workspace = 'operator' }: { workspac
   const pageCount = visible ? Math.max(1, Math.ceil(visible.totalCount / visible.pageSize)) : 1;
   return <Layout workspace={workspace}><div className={s.workspace}><div ref={scroll} className={`${s.page} ${workspace === 'manager' ? s.managerPage : ''}`}>
     <Card>
-      <Filters key={search} query={query} zones={zones} maxTo={workspace === 'operator' ? MAX_TO_DATE : undefined} onApply={apply} />
+      <Filters instant={workspace === 'manager'} query={query} zones={zones} maxTo={workspace === 'operator' ? MAX_TO_DATE : undefined} onApply={apply} />
       {zoneError && !error && <div className={s.catalogError} role="alert">Zone choices unavailable. {zoneError}<Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>Retry zones</Button></div>}
     </Card>
     {error && <Card><p className={s.error} role="alert">{error} {workspace === 'operator' && data ? 'Showing the last successful result; it may be out of date.' : 'Figures are hidden until a successful refresh.'}</p><Button variant="secondary" onClick={refresh}>Retry events</Button></Card>}

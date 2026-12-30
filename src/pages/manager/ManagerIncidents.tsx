@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ApiError, apiFetch } from '../../api/client';
 import { DetailBack, DetailLink } from './DetailNavigation';
+import { FilterSearch } from './FilterSearch';
 import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { Dialog } from '../../components/Dialog';
 import { getIncidentEvidence, getIncident, listIncidents, type IncidentRow, type IncidentState } from '../../api/incidents';
@@ -196,7 +197,7 @@ export default function ManagerIncidents() {
   const location = useLocation();
   const legacyId = params.get('incidentId');
   if (legacyId) return <Navigate replace state={location.state} to={`/manager/incidents/${encodeURIComponent(legacyId)}`} />;
-  return <IncidentList key={location.search} />;
+  return <IncidentList />;
 }
 
 function IncidentList() {
@@ -206,8 +207,8 @@ function IncidentList() {
     return { state: state === 'open' || state === 'ended' ? state : 'all', zone: params.get('zone') ?? '',
       search: params.get('search') ?? '', from: params.get('from') ?? '', to: params.get('to') ?? '' };
   }, [params]);
-  const [draft, setDraft] = useState(filters);
-  const [filterError, setFilterError] = useState('');
+  const [draft, setDraft] = useState(filters), [applied, setApplied] = useState(filters);
+  if (applied !== filters) { setApplied(filters); setDraft(filters); }
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '', 10) || 1);
   function setPage(value: number) {
     const next = new URLSearchParams(params);
@@ -224,21 +225,24 @@ function IncidentList() {
   }), [data, filters]);
   const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages);
-  function apply(event: FormEvent) {
-    event.preventDefault();
-    if (draft.from && draft.to && draft.from > draft.to) { setFilterError('From date must not be later than To date.'); return; }
-    setFilterError('');
-    setParams(Object.fromEntries(Object.entries(draft).filter(([key, value]) => value !== emptyFilters[key as keyof Filters])));
+  const filterError = draft.from && draft.to && draft.from > draft.to ? 'From date must not be later than To date.' : '';
+  function change(patch: Partial<Filters>) {
+    const next = { ...draft, ...patch };
+    setDraft(next);
+    // A year is typed one digit at a time, so wait until it is complete.
+    if ((next.from && next.to && next.from > next.to) || [next.from, next.to].some(day => day && day < '2000-01-01')) return;
+    setParams(Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== emptyFilters[key as keyof Filters])),
+      { replace: patch.search !== undefined });
   }
   return <ManagerLayout title="Incidents"><div className={detail.workspace}>
     <div className={`${s.page} ${s.managerPage}`}>
-      <Card><form onSubmit={apply} className={s.filters} aria-label="Incident filters">
-        <label>Status<select value={draft.state} onChange={e => setDraft({ ...draft, state: e.target.value as IncidentState })}><option value="all">All statuses</option><option value="open">Open incidents</option><option value="ended">Closed or dismissed</option></select></label>
-        <label className={s.zoneFilter}>Zone<select value={draft.zone} onChange={e => setDraft({ ...draft, zone: e.target.value })}><option value="">All zones</option>{zones.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-        <label>Search<input type="search" placeholder="Title, type or zone" maxLength={200} value={draft.search} onChange={e => setDraft({ ...draft, search: e.target.value })} /></label>
-        <label>From<input type="date" value={draft.from} onChange={e => setDraft({ ...draft, from: e.target.value })} /></label>
-        <label>To<input type="date" value={draft.to} onChange={e => setDraft({ ...draft, to: e.target.value })} /></label>
-        <Button type="submit">Apply filters</Button><Button variant="secondary" onClick={() => { setDraft(emptyFilters); setParams({}); setFilterError(''); }}>Clear filters</Button>
+      <Card><form onSubmit={event => event.preventDefault()} className={s.filters} aria-label="Incident filters">
+        <label>Status<select value={draft.state} onChange={e => change({ state: e.target.value as IncidentState })}><option value="all">All statuses</option><option value="open">Open incidents</option><option value="ended">Closed or dismissed</option></select></label>
+        <label className={s.zoneFilter}>Zone<select value={draft.zone} onChange={e => change({ zone: e.target.value })}><option value="">All zones</option>{zones.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+        <label>Search<FilterSearch placeholder="Title, type or zone" value={draft.search} onChange={search => change({ search })} /></label>
+        <label>From<input type="date" value={draft.from} onChange={e => change({ from: e.target.value })} /></label>
+        <label>To<input type="date" value={draft.to} onChange={e => change({ to: e.target.value })} /></label>
+        <Button variant="secondary" onClick={() => { setDraft(emptyFilters); setParams({}); }}>Clear filters</Button>
       </form>{filterError && <p className={s.error} role="alert">{filterError}</p>}</Card>
       {error ? <Card><p className={s.error} role="alert">{error}</p><Button variant="secondary" onClick={refresh}>Retry incidents</Button></Card>
         : !data ? <p role="status" className={s.note}>Loading incidents…</p> : <Card>

@@ -1,7 +1,8 @@
-import { useCallback, useState, type FormEvent } from 'react';
+import { useCallback, useState } from 'react';
 import { DetailLink } from './DetailNavigation';
+import { FilterSearch } from './FilterSearch';
 import list from '../operator/OperationalEvents.module.css';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/client';
 import { listManagerTasks, taskStatuses, type ManagerTaskPage } from '../../api/tasks';
 import { ManagerLayout } from '../../components/ManagerLayout';
@@ -12,7 +13,6 @@ import s from './ManagerTasks.module.css';
 
 export default function ManagerTasks() {
   const [params, setParams] = useSearchParams();
-  const location = useLocation();
   const status = params.get('status') || 'ACTIVE', zoneId = params.get('zoneId') || '', search = params.get('search') || '';
   const requestedPage = Number(params.get('page') || 1);
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
@@ -24,11 +24,13 @@ export default function ManagerTasks() {
   }, [status, zoneId, search, page]);
   const { data, error, refresh } = useTaskPolling(load, false, true);
   const visible = error ? undefined : data;
+  const [zones, setZones] = useState<ManagerTaskPage['zones']>([]);
+  if (visible && visible.zones !== zones) setZones(visible.zones);
   const changePage = (value: number) => { const next = new URLSearchParams(params); next.set('page', String(value)); setParams(next); };
   return <ManagerLayout title="Tasks"><div className={`${list.page} ${list.managerPage}`}>
     <Card>
-      <Filters key={location.search} status={status} zoneId={zoneId} search={search} zones={visible?.zones ?? []}
-        onApply={next => setParams(next)} />
+      <Filters status={status} zoneId={zoneId} search={search} zones={zones}
+        onApply={(next, replace) => setParams(next, { replace })} />
     </Card>
     <Card>
       {error && <p role="alert" className={s.error}>{error} <Button variant="secondary" onClick={refresh}>Retry tasks</Button> <Button variant="secondary" onClick={() => setParams({})}>Reset filters</Button></p>}
@@ -60,24 +62,22 @@ export default function ManagerTasks() {
 }
 
 function Filters({ status, zoneId, search, zones, onApply }: { status: string; zoneId: string; search: string;
-  zones: ManagerTaskPage['zones']; onApply: (params: URLSearchParams) => void }) {
-  const [draftStatus, setStatus] = useState(status), [draftZone, setZone] = useState(zoneId), [draftSearch, setSearch] = useState(search);
-  function apply(event: FormEvent) {
-    event.preventDefault();
+  zones: ManagerTaskPage['zones']; onApply: (params: URLSearchParams, replace?: boolean) => void }) {
+  function change(patch: { status?: string; zoneId?: string; search?: string }) {
+    const value = { status, zoneId, search, ...patch };
     const next = new URLSearchParams();
-    if (draftStatus !== 'ACTIVE') next.set('status', draftStatus);
-    if (draftZone) next.set('zoneId', draftZone);
-    if (draftSearch.trim()) next.set('search', draftSearch.trim());
-    onApply(next);
+    if (value.status !== 'ACTIVE') next.set('status', value.status);
+    if (value.zoneId) next.set('zoneId', value.zoneId);
+    if (value.search) next.set('search', value.search);
+    onApply(next, patch.search !== undefined);
   }
-  return <form className={list.filters} onSubmit={apply} aria-label="Task filters">
-    <label>Status<select value={draftStatus} onChange={event => setStatus(event.target.value)}><option value="ACTIVE">Active tasks</option>
+  return <form className={list.filters} onSubmit={event => event.preventDefault()} aria-label="Task filters">
+    <label>Status<select value={status} onChange={event => change({ status: event.target.value })}><option value="ACTIVE">Active tasks</option>
       <option value="ALL">All tasks</option>{taskStatuses.map(value => <option key={value} value={value}>{labels[value]}</option>)}</select></label>
-    <label>Zone<select value={draftZone} onChange={event => setZone(event.target.value)}><option value="">All zones</option>
-      {draftZone && !zones.some(zone => zone.zoneId === draftZone) && <option value={draftZone}>Selected zone</option>}
+    <label>Zone<select value={zoneId} onChange={event => change({ zoneId: event.target.value })}><option value="">All zones</option>
+      {zoneId && !zones.some(zone => zone.zoneId === zoneId) && <option value={zoneId}>Selected zone</option>}
       {zones.map(zone => <option key={zone.zoneId} value={zone.zoneId}>{zone.name}</option>)}</select></label>
-    <label className={list.zoneFilter}>Search tasks<input type="search" maxLength={200} placeholder="Task title" value={draftSearch} onChange={event => setSearch(event.target.value)} /></label>
-    <Button type="submit">Apply filters</Button>
-    <Button variant="secondary" onClick={() => { setStatus('ACTIVE'); setZone(''); setSearch(''); onApply(new URLSearchParams()); }}>Clear filters</Button>
+    <label className={list.zoneFilter}>Search tasks<FilterSearch placeholder="Task title" value={search} onChange={value => change({ search: value })} /></label>
+    <Button variant="secondary" onClick={() => onApply(new URLSearchParams())}>Clear filters</Button>
   </form>;
 }

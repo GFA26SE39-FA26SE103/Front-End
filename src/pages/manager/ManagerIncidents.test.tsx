@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { mockNativeDialogs } from '../../test/dialog';
@@ -45,11 +45,11 @@ it('filters loaded incidents by zone and date, and can clear the filters', () =>
   show();
   expect(screen.getByRole('table', { name: 'Incident history' })).toHaveTextContent('Equipment fault');
   fireEvent.change(screen.getByLabelText('Zone'), { target: { value: 'zone-1' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
   expect(screen.getByRole('table')).not.toHaveTextContent('Equipment fault');
   fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-01-02' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
   expect(screen.getByText('No incidents match these filters.')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-01-01' } });
+  expect(screen.getByRole('alert')).toHaveTextContent('From date must not be later than To date.');
   fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
   expect(screen.getByRole('table')).toHaveTextContent('Equipment fault');
 });
@@ -84,7 +84,6 @@ it('keeps cancelled linked tasks visible on a dismissed incident', async () => {
   vi.mocked(getIncident).mockResolvedValue(mocks.rows[0]);
   show();
   fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'ended' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
   fireEvent.click(screen.getByRole('link', { name: 'View details for Spill' }));
   const panel = await screen.findByRole('region', { name: 'Incident details' });
   expect(await within(panel).findByText('Dismissed')).toBeInTheDocument();
@@ -102,10 +101,10 @@ it('opens the specific incident linked from recommendation evidence and can clos
 });
 
 it('restores the applied filters and second page after viewing an incident', async () => {
-  mocks.rows = Array.from({ length: 24 }, (_, i) => ({ ...mocks.rows[0], incidentId: String(i), title: 'Spill ' + i }));
+  mocks.rows = Array.from({ length: 24 }, (_, i) => ({ ...mocks.rows[0], incidentId: String(i), title: 'Spill ' + i })).concat({ ...mocks.rows[1], incidentId: 'other' });
   show();
   fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'Spill' } });
-  fireEvent.click(screen.getByText('Apply filters'));
+  await waitFor(() => expect(screen.getByText('24 matching incidents')).toBeInTheDocument());
   fireEvent.click(screen.getByText('Next'));
   fireEvent.click(screen.getByRole('link', { name: 'View details for Spill 20' }));
   expect(screen.queryByRole('table')).not.toBeInTheDocument();

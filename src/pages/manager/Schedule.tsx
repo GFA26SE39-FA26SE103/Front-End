@@ -242,7 +242,7 @@ export default function Schedule() {
                                       aria-label={[`View roster for ${shift.name} on ${dayLabel(day)}`, summary, gapCount > 0 && gapLabel, draftCount > 0 && draftLabel,
                                         overdue && 'Past deadline', ...missing.map(zone => zone.zoneName)].filter(Boolean).join(', ')}>
                                       <span className={s.slotSummaryLine}>
-                                        <strong>{summary}</strong><span aria-hidden="true">›</span>
+                                        <strong>{people.length} staff</strong><span aria-hidden="true">›</span>
                                       </span>
                                       {zoneCount > 0 && <span className={gapCount > 0 && !completed ? s.coveragePending : s.rosterCount}>{zoneCount - gapCount}/{zoneCount} zones covered</span>}
                                       {overdue && <strong className={s.missingZones}>Past deadline</strong>}

@@ -24,7 +24,10 @@ export function AnalyticsZones({ zones, traffic }: { zones: Zone[]; traffic?: Cu
   const [sort, setSort] = useState({ label: 'Incidents', descending: true });
   const column = columns.find(item => item.label === sort.label)!;
   const measured = new Map(traffic?.zones.map(zone => [zone.zoneId, zone]));
-  const rows = zones.map((zone): Row => ({ ...zone, traffic: measured.get(zone.zoneId) })).sort((a, b) => {
+  const all = zones.map((zone): Row => ({ ...zone, traffic: measured.get(zone.zoneId) }));
+  // A zone chosen in the filter always keeps its row; otherwise zones with nothing recorded are left out.
+  const rows = all.filter(({ summary, traffic: people }) => all.length === 1 || !!people?.figures.observedSeconds
+    || summary.events.total + summary.incidents.total + summary.tasks.total > 0).sort((a, b) => {
     const left = column.value(a), right = column.value(b);
     // Zones without a value stay last in either direction.
     if (left === null || right === null) return Number(left === null) - Number(right === null);
@@ -42,7 +45,7 @@ export function AnalyticsZones({ zones, traffic }: { zones: Zone[]; traffic?: Cu
       })}</tr></thead>
       <tbody>{rows.map(row => <tr key={row.zoneId}>{columns.map((item, index) => index === 0
         ? <th key={item.label} scope="row">{item.text(row)}</th> : <td key={item.label}>{item.text(row)}</td>)}</tr>)}
-        {rows.length === 0 && <tr><td colSpan={columns.length}>No zones are configured.</td></tr>}</tbody>
+        {rows.length === 0 && <tr><td colSpan={columns.length}>{zones.length ? 'No activity in this period.' : 'No zones are configured.'}</td></tr>}</tbody>
     </table></div>
   </Card>;
 }

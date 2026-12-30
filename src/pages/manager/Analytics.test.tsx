@@ -1,5 +1,6 @@
 import * as realtime from '../../realtime/operations';
 import Heatmap from './ActivityHeatmap';
+import { AnalyticsZones } from './AnalyticsZones';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -116,8 +117,12 @@ describe('Manager analytics', () => {
 
   it('moves between calendar periods and scopes drill-down to one date', async () => {
     render(<MemoryRouter><Heatmap /></MemoryRouter>);
-    expect(await screen.findByText('Week')).toHaveAttribute('aria-pressed','true');
-    expect(calls.some(c => c.url.searchParams.get('preset') === 'Week')).toBe(true);
+    // Same default period as the Dashboard preview, so both show the same totals.
+    expect(await screen.findByText('7 days')).toHaveAttribute('aria-pressed','true');
+    expect(calls[0].url.search).toBe('');
+    expect(screen.getByText(/31 Oct.*6 Nov 2026/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Week'));
+    await waitFor(() => expect(calls.some(c => c.url.searchParams.get('preset') === 'Week')).toBe(true));
     fireEvent.click(screen.getByLabelText('Previous week'));
     await screen.findByText(/26 Oct.*1 Nov 2026/);
     fireEvent.click(screen.getByLabelText('Next week'));
@@ -233,6 +238,18 @@ describe('Manager analytics', () => {
     empty = true;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('No data')).toBeInTheDocument();
+  });
+
+  it('leaves out zones with nothing recorded unless one is chosen', () => {
+    const all = summary();
+    const none = { ...all, events: { ...all.events, total: 0 }, incidents: { ...all.incidents, total: 0 }, tasks: { ...all.tasks, total: 0 } };
+    const quiet = { zoneId: 'stock', zoneName: 'Stockroom', summary: none }, busy = { zoneId: 'aisle', zoneName: 'Aisle', summary: all };
+    const page = render(<AnalyticsZones zones={[quiet, busy]} />);
+    expect(screen.getAllByRole('rowheader').map(cell => cell.textContent)).toEqual(['Aisle']);
+    page.rerender(<AnalyticsZones zones={[quiet]} />);
+    expect(screen.getByRole('rowheader', { name: 'Stockroom' })).toBeInTheDocument();
+    page.rerender(<AnalyticsZones zones={[quiet, { ...quiet, zoneId: 'break' }]} />);
+    expect(screen.getByText('No activity in this period.')).toBeInTheDocument();
   });
 
   it('puts zones with the most incidents first and sorts by any column with missing values last', async () => {

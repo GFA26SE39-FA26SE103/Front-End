@@ -57,7 +57,6 @@ it('applies filters before paging and preserves them when returning from task de
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'ALL');
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Zone' }), 'zone-1');
   await userEvent.type(screen.getByRole('searchbox', { name: 'Search tasks' }), 'Clear');
-  await userEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
   await waitFor(() => expect(calls.some(url => url.pathname === '/api/manager/tasks' && url.searchParams.get('status') === 'ALL'
     && url.searchParams.get('zoneId') === 'zone-1' && url.searchParams.get('search') === 'Clear')).toBe(true));
   await userEvent.click(await screen.findByRole('button', { name: 'Next' }));
