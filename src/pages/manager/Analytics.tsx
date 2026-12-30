@@ -12,6 +12,7 @@ import {
 import { ManagerLayout } from '../../components/ManagerLayout';
 import { Dialog } from '../../components/Dialog';
 import { Button, Card } from '../../components/ui';
+import { CustomerTraffic } from './CustomerTraffic';
 import s from './Analytics.module.css';
 import { observeRealtimeRefresh } from '../../realtime/refresh';
 
@@ -184,6 +185,8 @@ export default function Analytics() {
           </Card>
           <Card><h2>Task progress</h2><div className={s.statuses}>{entries.map(([status, count]) => <div key={status}><div className={s.statusLabel}><span>{statusLabels[status] ?? displayStatus(status)}</span><strong>{number(count)}</strong></div><div className={s.statusTrack}><div className={status === 'VERIFIED' ? s.verifiedBar : s.statusBar} style={{ width: `${summary.tasks.total ? count / summary.tasks.total * 100 : 0}%` }} /></div></div>)}</div></Card>
         </div>
+
+        <CustomerTraffic from={period.from} to={period.to} zoneId={period.zoneId} />
 
         <div><Link className={navigation.action} to={`/manager/recommendations?${new URLSearchParams({ from: period.from, to: period.to, ...(period.zoneId ? { zoneId: period.zoneId } : {}) })}`}>Find improvements →</Link></div>
 
