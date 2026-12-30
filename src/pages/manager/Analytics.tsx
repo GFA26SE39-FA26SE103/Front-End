@@ -1,5 +1,5 @@
 import { displayStatus } from '../../displayStatus';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import navigation from './DetailNavigation.module.css';
 import { ApiError } from '../../api/client';
@@ -12,14 +12,16 @@ import {
 import { ManagerLayout } from '../../components/ManagerLayout';
 import { Dialog } from '../../components/Dialog';
 import { Button, Card } from '../../components/ui';
+import { AnalyticsZones as ZoneTable } from './AnalyticsZones';
 import { CustomerTraffic } from './CustomerTraffic';
+import { useCustomerTraffic } from './useCustomerTraffic';
 import s from './Analytics.module.css';
 import { observeRealtimeRefresh } from '../../realtime/refresh';
 
 type Result = { key: string; data?: { overview: AnalyticsOverview; trends: AnalyticsTrends; zones: AnalyticsZones }; error?: string };
-type Draft = { from: string; to: string; zoneId: string };
+type Range = '7' | '14' | '30' | 'custom';
 type Metric = 'events' | 'incidents' | 'tasks';
-const metrics: Record<Metric, string> = { events: 'Events detected', incidents: 'Incidents', tasks: 'Tasks created' };
+const metrics: Record<Metric, string> = { events: 'Events', incidents: 'Incidents', tasks: 'Tasks' };
 const statusLabels: Record<string, string> = { OFFERED: 'Offered', ACCEPTED: 'Accepted', IN_PROGRESS: 'In progress', SUBMITTED: 'Awaiting verification', VERIFIED: 'Verified', CANCELLED: 'Cancelled' };
 const number = (value: number) => value.toLocaleString('en-GB');
 const percent = (value: number | null) => value === null ? '—' : `${value.toFixed(1)}%`;
@@ -45,23 +47,25 @@ function dayCount(from: string, to: string) {
   return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000 + 1;
 }
 
-function SlaCard({ title, value }: { title: string; value: AnalyticsSla }) {
-  return <section className={s.slaBlock} aria-label={title}>
-    <div className={s.sectionHeading}><h3>{title}</h3><strong>{percent(value.metPercent)}</strong></div>
-    <p className={s.muted}>{number(value.met)} met of {number(value.evaluated)} evaluated</p>
-    <dl className={s.slaCounts}>
-      <div><dt>Met</dt><dd className={s.good}>{number(value.met)}</dd></div>
-      <div><dt>Breached</dt><dd className={s.danger}>{number(value.breached)}</dd></div>
-      <div><dt>Pending</dt><dd>{number(value.pending)}</dd></div>
-      <div><dt>Unavailable</dt><dd>{number(value.unavailable)}</dd></div>
-    </dl>
-  </section>;
+function daysBefore(date: string, days: number) {
+  return new Date(Date.parse(`${date}T00:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
+}
+
+/** The SLA cells are omitted where no SLA applies. */
+function HandlingRow({ label, time, sla }: { label: string; time: AnalyticsDuration; sla?: AnalyticsSla }) {
+  return <tr><th scope="row">{label}</th>
+    <td title={`${number(time.samples)} ${time.samples === 1 ? 'sample' : 'samples'}`}>{duration(time)}</td>
+    {sla ? <><td title={`${number(sla.met)} of ${number(sla.evaluated)}`}>{percent(sla.metPercent)}</td>
+      <td className={sla.breached ? s.danger : undefined}>{number(sla.breached)}</td></> : <><td /><td /></>}
+  </tr>;
 }
 
 export default function Analytics() {
   const [query, setQuery] = useState<AnalyticsQuery>({});
   const [revision, setRevision] = useState(0);
-  const [draft, setDraft] = useState<Draft>({ from: '', to: '', zoneId: '' });
+  const [range, setRange] = useState<Range>('7');
+  const [dates, setDates] = useState({ from: '', to: '' });
+  const [today, setToday] = useState('');
   const [zoneOptions, setZoneOptions] = useState<{ zoneId: string; zoneName: string }[]>([]);
   const [result, setResult] = useState<Result | null>(null);
   const [validation, setValidation] = useState('');
@@ -72,7 +76,8 @@ export default function Analytics() {
   const [exportOpen, setExportOpen] = useState(false);
   const key = JSON.stringify([query, revision]);
   const loading = result?.key !== key;
-  const data = loading ? undefined : result?.data;
+  // Keep the last figures in place while a new selection loads; a failure still hides them.
+  const data = result?.data;
   const error = loading ? undefined : result?.error;
 
   useEffect(() => {
@@ -83,7 +88,7 @@ export default function Analytics() {
       if (controller.signal.aborted) return;
       setResult({ key, data: { overview, trends, zones } });
       if (!query.zoneId) setZoneOptions(zones.zones.map(({ zoneId, zoneName }) => ({ zoneId, zoneName })));
-      setDraft(current => ({ ...current, from: current.from || overview.period.from, to: current.to || overview.period.to }));
+      if (!query.to) setToday(overview.period.to);
     }).catch((reason: unknown) => {
       if (!controller.signal.aborted) {
         setResult({ key, error: errorMessage(reason) });
@@ -93,20 +98,32 @@ export default function Analytics() {
     return () => { stop(); controller.abort(); };
   }, [key, query]);
 
-  function apply(event: FormEvent) {
-    event.preventDefault();
-    const days = dayCount(draft.from, draft.to);
-    if (!Number.isFinite(days) || days < 1 || days > 93 || draft.from < '2000-01-01') {
-      setValidation('Choose a date range of 1–93 days, beginning in year 2000 or later.');
-      return;
-    }
+  function show(from: string, to: string) {
     setValidation('');
-    setQuery({ from: draft.from, to: draft.to, ...(draft.zoneId ? { zoneId: draft.zoneId } : {}) });
-    setRevision(value => value + 1);
+    setQuery(current => ({ ...(from ? { from, to } : {}), ...(current.zoneId ? { zoneId: current.zoneId } : {}) }));
+  }
+
+  function chooseRange(value: Range) {
+    setRange(value);
+    setValidation('');
+    if (value === 'custom') setDates({ from: period?.from ?? daysBefore(today, 6), to: period?.to ?? today });
+    else if (value === '7') show('', '');
+    else show(daysBefore(today, Number(value) - 1), today);
+  }
+
+  function chooseDates(next: { from: string; to: string }) {
+    setDates(next);
+    const days = dayCount(next.from, next.to);
+    if (Number.isFinite(days) && days >= 1 && days <= 93 && next.from >= '2000-01-01') show(next.from, next.to);
+    else setValidation('Choose a date range of 1–93 days, beginning in year 2000 or later.');
+  }
+
+  function chooseZone(zoneId: string) {
+    setQuery(current => ({ from: current.from, to: current.to, ...(zoneId ? { zoneId } : {}) }));
   }
 
   async function downloadReport() {
-    if (!period || exporting) return;
+    if (!period || loading || exporting) return;
     setExporting(true);
     setExportError('');
     try {
@@ -134,78 +151,82 @@ export default function Analytics() {
 
   const summary = data?.overview.summary;
   const period = data?.overview.period;
+  const traffic = useCustomerTraffic(period);
   const days = data?.trends.days ?? [];
   const maximum = Math.max(1, ...days.map(day => day.summary[metric].total));
   const hasTrend = days.some(day => day.summary[metric].total > 0);
   const entries = summary ? Object.entries(summary.tasks.byStatus) : [];
-  const selectedZone = zoneOptions.find(zone => zone.zoneId === query.zoneId)?.zoneName ?? 'All zones';
+  const selectedZone = zoneOptions.find(zone => zone.zoneId === period?.zoneId)?.zoneName ?? 'All zones';
   const empty = summary && summary.events.total === 0 && summary.incidents.recorded === 0 && summary.tasks.total === 0;
-  const eventFilters = period ? new URLSearchParams({ from: period.from, to: period.to, ...(period.zoneId ? { zoneId: period.zoneId } : {}) }) : null;
-  const filtersChanged = period && (draft.from !== period.from || draft.to !== period.to || draft.zoneId !== (period.zoneId ?? ''));
 
-  return <ManagerLayout title="Operational analytics" updatedAt={period?.generatedAt} timeZone={period?.timeZone}
-    actions={<Button disabled={!data || exporting} onClick={() => { setExportError(''); setExportOpen(true); }}>Export report</Button>}>
+  const scope = period ? new URLSearchParams({ from: period.from, to: period.to, ...(period.zoneId ? { zoneId: period.zoneId } : {}) }) : null;
+  const tickEvery = Math.ceil(days.length / 7);
+
+  return <ManagerLayout title="Operational analytics" updatedAt={period?.generatedAt} timeZone={period?.timeZone}>
     <div className={s.page}>
-      <Card>
-        <form onSubmit={apply} className={s.filters} aria-label="Analytics filters">
-          <label>From<input type="date" required min="2000-01-01" value={draft.from} onChange={event => setDraft(current => ({ ...current, from: event.target.value }))} /></label>
-          <label>To<input type="date" required min="2000-01-01" value={draft.to} onChange={event => setDraft(current => ({ ...current, to: event.target.value }))} /></label>
-          <label className={s.zoneFilter}>Zone<select value={draft.zoneId} onChange={event => setDraft(current => ({ ...current, zoneId: event.target.value }))}>
+      <div className={s.toolbar}>
+        <div className={s.filters} role="group" aria-label="Analytics filters">
+          <select aria-label="Period" value={range} disabled={!today} onChange={event => chooseRange(event.target.value as Range)}>
+            <option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option><option value="custom">Custom dates</option>
+          </select>
+          {range === 'custom' && <>
+            <input type="date" aria-label="From" min="2000-01-01" max={today} value={dates.from} onChange={event => chooseDates({ ...dates, from: event.target.value })} />
+            <input type="date" aria-label="To" min="2000-01-01" max={today} value={dates.to} onChange={event => chooseDates({ ...dates, to: event.target.value })} />
+          </>}
+          <select aria-label="Zone" value={query.zoneId ?? ''} onChange={event => chooseZone(event.target.value)}>
             <option value="">All zones</option>{zoneOptions.map(zone => <option key={zone.zoneId} value={zone.zoneId}>{zone.zoneName}</option>)}
-          </select></label>
-          <Button disabled={loading} type="submit">Apply filters</Button>
-        </form>
-        {validation && <p className={s.error} role="alert">{validation}</p>}
-        {period && <p className={s.appliedFilters} aria-label="Applied filters">Showing <strong>{periodLabel(period.from, period.to)}</strong> · {selectedZone}
-          {filtersChanged && <span className={s.pendingFilters}> · Changes not applied</span>}</p>}
-      </Card>
+          </select>
+        </div>
+        {scope && <div className={s.filters}>
+          <Link className={navigation.action} to={`/manager/recommendations?${scope}`}>Find improvements</Link>
+          <Button disabled={loading || exporting} onClick={() => { setExportError(''); setExportOpen(true); }}>Export report</Button>
+        </div>}
+      </div>
+      {validation && <p className={s.error} role="alert">{validation}</p>}
 
-      {loading && <Card><p className={s.loading} role="status">Loading analytics…</p></Card>}
-      {error && <Card><div className={s.errorPanel} role="alert"><div><h2>Analytics unavailable</h2><p>{error}</p><p>Figures are hidden until the data can be refreshed.</p></div><Button variant="secondary" onClick={() => setRevision(value => value + 1)}>Retry analytics</Button></div></Card>}
+      {loading && !data && <Card><p className={s.loading} role="status">Loading analytics…</p></Card>}
+      {error && <Card><div className={s.errorPanel} role="alert"><div><h2>Analytics unavailable</h2><p>{error}</p></div><Button variant="secondary" onClick={() => setRevision(value => value + 1)}>Retry analytics</Button></div></Card>}
 
-      {data && summary && period && <>
-        {empty && <p className={s.emptyNotice} role="status">No records in this period. Try a different date range or zone. Missing averages and SLA rates appear as —.</p>}
+      {data && summary && period && <div className={s.content} aria-busy={loading}>
+        {empty && <p className={s.emptyNotice} role="status">No events, incidents or tasks in this period.</p>}
         <div className={s.kpis}>
-          <Card className={s.kpi}><p>Events detected</p><strong><Link className={s.eventLink} to={`/manager/events?${eventFilters}`} aria-label={`View ${summary.events.total} events in this period`}>{number(summary.events.total)}</Link></strong></Card>
+          <Card className={s.kpi}><p>Events</p><strong><Link className={s.eventLink} to={`/manager/events?${scope}`} aria-label={`View ${summary.events.total} events in this period`}>{number(summary.events.total)}</Link></strong></Card>
           <Card className={s.kpi}><p>Incidents</p><strong>{number(summary.incidents.total)}</strong></Card>
-          <Card className={s.kpi}><p>Tasks created</p><strong>{number(summary.tasks.total)}</strong></Card>
-          <Card className={`${s.kpi} ${s.highlight}`}><p>Response SLA met</p><strong>{percent(summary.tasks.responseSla.metPercent)}</strong></Card>
+          <Card className={s.kpi}><p>Tasks</p><strong>{number(summary.tasks.total)}</strong></Card>
+          <Card className={s.kpi}><p>Response SLA met</p><strong>{percent(summary.tasks.responseSla.metPercent)}</strong></Card>
         </div>
 
-        <div className={s.visualRow}>
-          <Card className={s.trendCard}>
-            <div className={s.sectionHeading}><div><h2>Daily activity</h2></div><select aria-label="Trend metric" value={metric} onChange={event => setMetric(event.target.value as Metric)}>{Object.entries(metrics).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
-            {hasTrend ? <div className={s.chartScroll}><div className={s.chart} role="img" aria-label={`${metrics[metric]} by day. Highest daily count: ${maximum}. Full values are in the daily data table.`} style={{ minWidth: Math.max(360, days.length * 14) }}>
-              {days.map((day, index) => <div key={day.date} className={s.chartColumn} title={`${day.date}: ${day.summary[metric].total}`}>
-                <div className={s.barTrack}><div className={s.bar} style={{ height: `${100 * day.summary[metric].total / maximum}%` }} />{days.length <= 14 && <span>{number(day.summary[metric].total)}</span>}</div>
-                <span className={s.tick}>{index % Math.ceil(days.length / 7) === 0 || index === days.length - 1 ? dateLabel(day.date) : ''}</span>
-              </div>)}
-            </div></div> : <p className={s.chartEmpty}>No {metric === 'events' ? 'events detected' : metric === 'incidents' ? 'incidents' : 'tasks created'} in this period.</p>}
-            <details className={s.dailyData}><summary>View daily data</summary><div className={s.tableScroll}><table><caption>Daily records</caption><thead><tr><th scope="col">Date</th><th scope="col">Events</th><th scope="col">Incidents</th><th scope="col">Tasks</th></tr></thead><tbody>{days.map(day => <tr key={day.date}><th scope="row">{day.date}</th><td>{number(day.summary.events.total)}</td><td>{number(day.summary.incidents.total)}</td><td>{number(day.summary.tasks.total)}</td></tr>)}</tbody></table></div></details>
+        <div className={s.charts}>
+          <CustomerTraffic traffic={traffic} />
+          <Card>
+            <div className={s.sectionHeading}><h2>Daily activity</h2><select aria-label="Trend metric" value={metric} onChange={event => setMetric(event.target.value as Metric)}>{Object.entries(metrics).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+            {hasTrend ? <div className={s.chartScroll}><ol className={s.chart} aria-label={`${metrics[metric]} by day`} style={{ minWidth: days.length * 6, gap: days.length > 31 ? 2 : days.length > 14 ? 4 : 8 }}>
+              {days.map((day, index) => {
+                const label = `${dateLabel(day.date)}: ${number(day.summary[metric].total)}`;
+                return <li key={day.date} className={s.chartColumn} title={label} aria-label={label}>
+                  <div className={s.barTrack} aria-hidden="true"><div className={s.bar} style={{ height: `${100 * day.summary[metric].total / maximum}%` }} />{days.length <= 14 && <span style={{ bottom: `${100 * day.summary[metric].total / maximum}%` }}>{number(day.summary[metric].total)}</span>}</div>
+                  <span className={s.tick} aria-hidden="true">{index % tickEvery === 0 ? dateLabel(day.date) : ''}</span>
+                </li>;
+              })}
+            </ol></div> : <p className={s.chartEmpty}>No {metrics[metric].toLowerCase()} in this period</p>}
           </Card>
-          <Card><h2>Task progress</h2><div className={s.statuses}>{entries.map(([status, count]) => <div key={status}><div className={s.statusLabel}><span>{statusLabels[status] ?? displayStatus(status)}</span><strong>{number(count)}</strong></div><div className={s.statusTrack}><div className={status === 'VERIFIED' ? s.verifiedBar : s.statusBar} style={{ width: `${summary.tasks.total ? count / summary.tasks.total * 100 : 0}%` }} /></div></div>)}</div></Card>
         </div>
 
-        <CustomerTraffic from={period.from} to={period.to} zoneId={period.zoneId} />
+        <Card><h2>Team performance</h2><div className={s.team}>
+          <div className={s.statuses}>{entries.map(([status, count]) => <div key={status}><div className={s.statusLabel}><span>{statusLabels[status] ?? displayStatus(status)}</span><strong>{number(count)}</strong></div><div className={s.statusTrack}><div className={status === 'VERIFIED' ? s.verifiedBar : s.statusBar} style={{ width: `${summary.tasks.total ? count / summary.tasks.total * 100 : 0}%` }} /></div></div>)}</div>
+          <div className={s.teamTable}><table aria-label="Handling times">
+            <thead><tr><td /><th scope="col">Average time</th><th scope="col">SLA met</th><th scope="col">Late</th></tr></thead>
+            <tbody>
+              <HandlingRow label="Task response" time={summary.tasks.responseTime} sla={summary.tasks.responseSla} />
+              <HandlingRow label="Task completion" time={summary.tasks.completionTime} sla={summary.tasks.resolutionSla} />
+              <HandlingRow label="Event clearance" time={summary.events.clearTime} />
+              <HandlingRow label="Incident resolution" time={summary.incidents.resolutionTime} />
+            </tbody>
+          </table></div>
+        </div></Card>
 
-        <div><Link className={navigation.action} to={`/manager/recommendations?${new URLSearchParams({ from: period.from, to: period.to, ...(period.zoneId ? { zoneId: period.zoneId } : {}) })}`}>Find improvements →</Link></div>
-
-        <Card><div className={s.sectionHeading}><div><h2>Service levels</h2></div></div>
-          <div className={s.slaGrid}><SlaCard title="Response SLA" value={summary.tasks.responseSla} /><SlaCard title="Resolution SLA" value={summary.tasks.resolutionSla} /></div>
-          <details className={s.method}><summary>SLA calculation</summary>
-            <p>Met ÷ (Met + Breached). A dash means no tasks were evaluated.</p>
-          </details>
-        </Card>
-
-        <Card><h2>Average handling times</h2><div className={s.durations}>{([
-          ['Task response', summary.tasks.responseTime], ['Task completion', summary.tasks.completionTime],
-          ['Event clearance', summary.events.clearTime], ['Incident resolution', summary.incidents.resolutionTime],
-        ] as [string, AnalyticsDuration][]).map(([label, value]) => <div key={label}><p>{label}</p><strong>{duration(value)}</strong><span>{number(value.samples)} {value.samples === 1 ? 'sample' : 'samples'}</span></div>)}</div></Card>
-
-        <Card><div className={s.sectionHeading}><div><h2>Zone breakdown</h2></div><span className={s.muted}>{data.zones.zones.length} {data.zones.zones.length === 1 ? 'zone' : 'zones'}</span></div>
-          <div className={s.tableScroll}><table><caption className={s.srOnly}>Zone analytics</caption><thead><tr><th scope="col">Zone</th><th scope="col">Events</th><th scope="col">Active events</th><th scope="col">Incidents</th><th scope="col">Tasks</th><th scope="col">Verified</th><th scope="col">Response SLA</th></tr></thead><tbody>{data.zones.zones.map(zone => <tr key={zone.zoneId}><th scope="row">{zone.zoneName}</th><td>{number(zone.summary.events.total)}</td><td>{number(zone.summary.events.active)}</td><td>{number(zone.summary.incidents.total)}</td><td>{number(zone.summary.tasks.total)}</td><td>{number(zone.summary.tasks.byStatus.VERIFIED ?? 0)}</td><td>{percent(zone.summary.tasks.responseSla.metPercent)}</td></tr>)}{data.zones.zones.length === 0 && <tr><td colSpan={7}>No zones are configured.</td></tr>}</tbody></table></div>
-        </Card>
-      </>}
+        <ZoneTable zones={data.zones.zones} traffic={traffic.data} />
+      </div>}
       {exportOpen && period && <Dialog title="Export report" busy={exporting} onClose={() => setExportOpen(false)}>
         <div className={s.exportBody}>
           <p>{periodLabel(period.from, period.to)} · {selectedZone}</p>

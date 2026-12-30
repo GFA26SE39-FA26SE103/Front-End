@@ -24,9 +24,19 @@ Requests use the normal authenticated API client and identical applied `from`, `
 
 API types are in `src/api/analytics.ts`. KPI formulas and nullable duration/rate semantics follow the backend `docs/MANAGER_ANALYTICS_API.md` contract.
 
-## Customers & queues (2026-12-31)
+## Page layout (2026-12-31)
 
-`GET /api/manager/analytics/traffic?source=LIVE|RECORDED` with the applied dates/Zone (requires Backend with Database V32). The section loads separately, so a failure leaves the other figures visible. It shows average people (per zone when All zones is applied), average queue, busiest hour, a 24-hour chart and a Zone table, busiest first; Zones without measurements share one `No data` row. Live camera is the default; Demo video is a separate choice and is never added to it. Hours without measurements show `No data`, not zero.
+This supersedes the filter card, SLA, handling-time and Zone table descriptions below and the filter/export layout note above.
+
+1. **Toolbar:** Last 7/14/30 days or Custom dates, and Zone. A change applies at once; previous figures stay dimmed while it loads and are hidden if it fails. Last 7 days uses the server default; longer presets end on the store's current date. Find improvements and Export report sit on the right and use the loaded dates/Zone.
+2. **Figures:** Events, Incidents, Tasks, Response SLA met.
+3. **Customers by hour** and **Daily activity**, side by side. Exact values are in each bar's tooltip and accessible label.
+4. **Team performance:** current Task statuses, plus average time, SLA met and late count for Task response and completion. Event clearance and Incident resolution have average times only. Sample counts are tooltips.
+5. **Zones:** one table for customers, records and response SLA, most Incidents first. Any column can be sorted; zones without a value stay last.
+
+Pending/unavailable SLA counts, per-Zone active Events and verified Tasks, and the daily table are no longer on the page.
+
+`GET /api/manager/analytics/traffic?source=LIVE|RECORDED` (Backend with Database V32) loads separately, so a failure leaves the other figures visible. Live camera is the default; Demo video is a separate choice, never added to it, and also changes the Zones table's People, Queue and Busiest hour. Unmeasured hours have no bar and read `No data`, not zero.
 
 ## Visible behavior
 

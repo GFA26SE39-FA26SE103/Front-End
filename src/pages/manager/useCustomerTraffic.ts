@@ -1,0 +1,34 @@
+import { useEffect, useState } from 'react';
+import { ApiError } from '../../api/client';
+import { getCustomerTraffic, type AnalyticsPeriod, type CustomerTraffic, type TrafficSource } from '../../api/analytics';
+import { observeRealtimeRefresh } from '../../realtime/refresh';
+
+type Result = { key: string; data?: CustomerTraffic; error?: string };
+
+/** Loads apart from the other figures, so a failure here leaves them visible. */
+export function useCustomerTraffic(period?: AnalyticsPeriod) {
+  const [source, setSource] = useState<TrafficSource>('LIVE');
+  const [revision, setRevision] = useState(0);
+  const [result, setResult] = useState<Result | null>(null);
+  const { from, to, zoneId } = period ?? {};
+  const key = JSON.stringify([from, to, zoneId, source, revision]);
+  const current = result?.key === key ? result : null;
+
+  useEffect(() => {
+    if (!from || !to) return;
+    const controller = new AbortController();
+    const refresh = () => getCustomerTraffic({ from, to, ...(zoneId ? { zoneId } : {}) }, source, controller.signal).then(value => {
+      if (!controller.signal.aborted) setResult({ key, data: value });
+    }).catch((reason: unknown) => {
+      if (!controller.signal.aborted) setResult({ key, error: reason instanceof ApiError ? reason.message : 'Could not load customer data. Check your connection and try again.' });
+    });
+    const stop = observeRealtimeRefresh(refresh, ['manager'], 30000);
+    return () => { stop(); controller.abort(); };
+  }, [key, from, to, zoneId, source]);
+
+  return { source, setSource, data: current?.data, error: current?.error, retry: () => setRevision(value => value + 1) };
+}
+
+const clock = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
+export const hourRange = (hour: number | null) => hour === null ? '—' : `${clock(hour)}–${clock(hour + 1)}`;
+export const average = (value: number | null) => value === null ? '—' : value.toFixed(1);

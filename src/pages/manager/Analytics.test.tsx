@@ -18,6 +18,8 @@ const summary = (): AnalyticsSummary => ({
     resolutionSla: { evaluated: 3, met: 3, breached: 0, pending: 3, unavailable: 1, metPercent: 100 },
   },
 });
+/** Same zone with no records, to check sorting. */
+const quiet = (): AnalyticsSummary => { const value = summary(); value.incidents.total = 0; value.tasks.responseSla.metPercent = null; return value; };
 const period: AnalyticsPeriod = { from: '2026-10-31', to: '2026-11-06', timeZone: 'Asia/Ho_Chi_Minh',
   fromUtc: '2026-10-30T17:00:00Z', toUtcExclusive: '2026-11-06T17:00:00Z', generatedAt: '2026-11-06T07:00:00Z', zoneId: null };
 let empty = false;
@@ -70,8 +72,8 @@ beforeEach(() => {
     if (url.pathname.endsWith('/overview')) return json({ period: metadata, summary: stats });
     if (url.pathname.endsWith('/trends')) return json({ period: metadata, days: [{ date: metadata.from, summary: stats }] });
     if (url.pathname.endsWith('/zones')) return json({ period: metadata, zones: [
+      { zoneId: 'old-zone', zoneName: 'Old zone (inactive)', summary: quiet() },
       { zoneId: 'checkout', zoneName: 'Checkout', summary: stats },
-      { zoneId: 'old-zone', zoneName: 'Old zone (inactive)', summary: stats },
     ].filter(zone => !metadata.zoneId || zone.zoneId === metadata.zoneId) });
     if (url.pathname.endsWith('/export')) return new Response('report', { headers: { 'Content-Type': 'application/octet-stream' } });
     return json({}, 404);
@@ -84,6 +86,12 @@ afterEach(() => {
 });
 
 function show() { return render(<MemoryRouter><Analytics /></MemoryRouter>); }
+function choosePeriod(value: string) { fireEvent.change(screen.getByLabelText('Period'), { target: { value } }); }
+function chooseDates(from: string, to: string) {
+  choosePeriod('custom');
+  fireEvent.change(screen.getByLabelText('From'), { target: { value: from } });
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: to } });
+}
 
 describe('Manager analytics', () => {
   it('shows an empty grid and updates it on a SignalR event without changing the view', async () => {
@@ -155,14 +163,13 @@ describe('Manager analytics', () => {
     show();
     await screen.findByRole('heading', { name: 'Daily activity' });
     fireEvent.change(screen.getByLabelText('Zone'), { target: { value: 'checkout' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
     const link = await screen.findByRole('link', { name: /Find improvements/ });
     await waitFor(() => expect(link).toHaveAttribute('href', `/manager/recommendations?from=${period.from}&to=${period.to}&zoneId=checkout`));
     expect(screen.queryByRole('button', { name: 'Generate recommendations' })).not.toBeInTheDocument();
     expect(calls.every(call => !call.url.pathname.endsWith('/generate-historical'))).toBe(true);
   });
 
-  it('loads all three authenticated endpoints and presents real values, sample counts and accessible daily data', async () => {
+  it('loads all three authenticated endpoints and presents real values once', async () => {
     show();
     expect(screen.getByRole('status')).toHaveTextContent('Loading analytics');
     await screen.findByRole('heading', { name: 'Daily activity' });
@@ -170,22 +177,16 @@ describe('Manager analytics', () => {
     expect(within(screen.getByRole('banner')).getByText('Updated 6 Nov 2026, 14:00')).toBeInTheDocument();
     expect(screen.queryByText(/Asia\/Ho_Chi_Minh| UTC/)).not.toBeInTheDocument();
     expect(calls.every(call => call.headers.get('Authorization') === 'Bearer manager-token')).toBe(true);
-    expect(screen.getByLabelText('From')).toHaveValue(period.from);
-    expect(within(screen.getByRole('region', { name: 'Response SLA' })).getByText('83.3%')).toBeInTheDocument();
-    expect(screen.getByText('45 sec')).toBeInTheDocument();
-    expect(screen.getByText('6 samples')).toBeInTheDocument();
-    expect(screen.queryByText(/dismissed excluded/i)).not.toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'Incidents' })).toBeInTheDocument();
-    for (const label of ['Events detected', 'Incidents', 'Tasks created', 'Response SLA met']) {
-      const title = screen.getByText(label, { selector: 'p' });
-      expect(title.parentElement?.lastElementChild).toBe(title.nextElementSibling);
-    }
+    expect(screen.getByLabelText('Period')).toHaveDisplayValue('Last 7 days');
+    expect(screen.queryByLabelText('From')).not.toBeInTheDocument();
+    const times = within(screen.getByRole('table', { name: 'Handling times' }));
+    expect(times.getByRole('row', { name: 'Task response 45 sec 83.3% 1' })).toBeInTheDocument();
+    expect(times.getByRole('row', { name: 'Task completion 10.0 min 100.0% 0' })).toBeInTheDocument();
+    expect(times.getByRole('row', { name: /Event clearance 3.0 min/ })).toBeInTheDocument();
+    expect(times.getByRole('row', { name: /Incident resolution 20.0 min/ })).toBeInTheDocument();
+    expect(times.getByTitle('6 samples')).toHaveTextContent('45 sec');
     expect(screen.getByText('Incidents', { selector: 'p' }).nextElementSibling).toHaveTextContent(/^3$/);
-    fireEvent.click(screen.getByText('SLA calculation'));
-    expect(screen.getByText(/Met ÷/)).toBeVisible();
-    expect(screen.getByRole('table', { name: 'Zone analytics' })).toHaveTextContent('Old zone (inactive)');
-    fireEvent.click(screen.getByText('View daily data'));
-    expect(screen.getByRole('table', { name: /Daily records/ })).toHaveTextContent('2026-10-31');
+    expect(within(screen.getByRole('list', { name: 'Events by day' })).getByLabelText('31/10: 12')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Analytics' })).toHaveAttribute('href', '/manager/analytics');
     expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/manager/dashboard');
     expect(screen.getByRole('link', { name: 'View 12 events in this period' })).toHaveAttribute('href', '/manager/events?from=2026-10-31&to=2026-11-06');
@@ -194,18 +195,15 @@ describe('Manager analytics', () => {
   it('applies identical filters to overview, trends and zones and retains the full zone selector', async () => {
     show();
     await screen.findByRole('heading', { name: 'Daily activity' });
-    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-01' } });
-    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-04' } });
+    chooseDates('2026-11-01', '2026-11-04');
     fireEvent.change(screen.getByLabelText('Zone'), { target: { value: 'checkout' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
-    await screen.findByRole('heading', { name: 'Daily activity' });
+    await waitFor(() => expect(screen.getByRole('table', { name: 'Zones' })).not.toHaveTextContent('Old zone (inactive)'));
     const filtered = calls.slice(-3);
     expect(filtered).toHaveLength(3);
     for (const call of filtered) expect(Object.fromEntries(call.url.searchParams)).toEqual({ from: '2026-11-01', to: '2026-11-04', zoneId: 'checkout' });
     expect(screen.getByRole('option', { name: 'Old zone (inactive)' })).toBeInTheDocument();
-    expect(screen.getByRole('table', { name: 'Zone analytics' })).not.toHaveTextContent('Old zone (inactive)');
     fireEvent.change(screen.getByLabelText('Trend metric'), { target: { value: 'tasks' } });
-    expect(screen.getByRole('img', { name: /Tasks created by day/ })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Tasks by day' })).toBeInTheDocument();
   });
 
   it('shows customers and queues per source and never shows a missing hour as zero', async () => {
@@ -215,11 +213,13 @@ describe('Manager analytics', () => {
     expect(within(hours).getByLabelText('18:00–19:00: 8.4')).toBeInTheDocument();
     expect(within(hours).getByLabelText('09:00–10:00: 0.0')).toBeInTheDocument();
     expect(within(hours).getByLabelText('10:00–11:00: No data')).toBeInTheDocument();
-    expect(screen.getByText('Average people per zone')).toBeInTheDocument();
-    expect(within(screen.getByRole('table', { name: 'Customers by zone' })).getByRole('row', { name: /Aisle/ })).toHaveTextContent('No data');
+    const zones = within(screen.getByRole('table', { name: 'Zones' }));
+    expect(zones.getByRole('row', { name: 'Checkout 8.4 2.0 18:00–19:00 12 3 8 83.3%' })).toBeInTheDocument();
+    expect(zones.getByRole('row', { name: 'Old zone (inactive) — — — 12 0 8 —' })).toBeInTheDocument();
     expect(Object.fromEntries(trafficCalls[0].searchParams)).toEqual({ source: 'LIVE', from: period.from, to: period.to });
     fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'RECORDED' } });
     expect(await screen.findByLabelText('18:00–19:00: 5.0')).toBeInTheDocument();
+    expect(zones.getByRole('row', { name: /^Checkout 5.0 —/ })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Hourly metric'), { target: { value: 'averageQueue' } });
     expect(screen.getByLabelText('18:00–19:00: No data')).toBeInTheDocument();
   });
@@ -235,28 +235,51 @@ describe('Manager analytics', () => {
     expect(await screen.findByText('No data')).toBeInTheDocument();
   });
 
+  it('puts zones with the most incidents first and sorts by any column with missing values last', async () => {
+    show();
+    const table = within(await screen.findByRole('table', { name: 'Zones' }));
+    const order = () => table.getAllByRole('rowheader').map(cell => cell.textContent);
+    expect(order()).toEqual(['Checkout', 'Old zone (inactive)']);
+    expect(table.getByRole('columnheader', { name: 'Incidents' })).toHaveAttribute('aria-sort', 'descending');
+    fireEvent.click(table.getByRole('button', { name: 'Incidents' }));
+    expect(order()).toEqual(['Old zone (inactive)', 'Checkout']);
+    fireEvent.click(table.getByRole('button', { name: 'SLA met' }));
+    expect(order()).toEqual(['Checkout', 'Old zone (inactive)']);
+    fireEvent.click(table.getByRole('button', { name: 'SLA met' }));
+    expect(order()).toEqual(['Checkout', 'Old zone (inactive)']);
+  });
+
+  it('applies a preset period at once, ending today, and returns to the server default', async () => {
+    show(); await screen.findByRole('heading', { name: 'Daily activity' });
+    choosePeriod('30');
+    expect(screen.getByRole('heading', { name: 'Daily activity' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Export report' })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Export report' })).toBeEnabled());
+    expect(Object.fromEntries(calls.at(-1)!.url.searchParams)).toEqual({ from: '2026-10-08', to: '2026-11-06' });
+    choosePeriod('7');
+    await waitFor(() => expect(calls).toHaveLength(9));
+    expect(calls.at(-1)!.url.search).toBe('');
+  });
+
   it('validates reversed and oversized ranges without sending more requests', async () => {
     show(); await screen.findByRole('heading', { name: 'Daily activity' });
-    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-06' } });
-    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-01' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
+    choosePeriod('custom');
+    expect(screen.getByLabelText('From')).toHaveValue(period.from);
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-10-01' } });
     expect(screen.getByRole('alert')).toHaveTextContent('1–93 days');
-    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-01-01' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('1–93 days');
     expect(calls).toHaveLength(3);
+    choosePeriod('7');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('exports the applied period and zone in the selected format without replacing dashboard data', async () => {
     show(); await screen.findByRole('heading', { name: 'Daily activity' });
-    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-01' } });
-    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-04' } });
+    chooseDates('2026-11-01', '2026-11-04');
     fireEvent.change(screen.getByLabelText('Zone'), { target: { value: 'checkout' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
-    await waitFor(() => expect(calls).toHaveLength(6));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Export report' })).toBeEnabled());
-    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-02' } });
-    expect(screen.getByLabelText('Applied filters')).toHaveTextContent('Changes not applied');
-    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export report' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export report' }));
     expect(screen.getByRole('dialog', { name: 'Export report' })).toHaveTextContent('Checkout');
     fireEvent.change(screen.getByLabelText('Export format'), { target: { value: 'pdf' } });
     fireEvent.click(screen.getByRole('button', { name: 'Download' }));
@@ -280,32 +303,28 @@ describe('Manager analytics', () => {
     expect(downloaded).toHaveLength(0);
   });
 
-  it('keeps the applied period inside the filter card and lets Export be cancelled without a request', async () => {
+  it('lets Export be cancelled without a request', async () => {
     show(); await screen.findByRole('heading', { name: 'Daily activity' });
-    const applied = screen.getByLabelText('Applied filters');
-    expect(applied.closest('section')).toContainElement(screen.getByRole('form', { name: 'Analytics filters' }));
-    expect(applied).toHaveTextContent('Showing');
-    expect(applied).toHaveTextContent('All zones');
     expect(screen.queryByLabelText('Export format')).not.toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Export report' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export report' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(calls).toHaveLength(3);
     expect(downloaded).toHaveLength(0);
   });
 
-  it('reloads unchanged filters, hides figures on failure and restores them after retry succeeds', async () => {
+  it('hides figures on failure and restores them after retry succeeds', async () => {
     show(); await screen.findByRole('heading', { name: 'Daily activity' });
     fail = '/trends';
-    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
+    choosePeriod('14');
     await screen.findByRole('alert');
     expect(screen.queryByText('83.3%')).not.toBeInTheDocument();
-    expect(screen.queryByRole('table', { name: 'Zone analytics' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Zones' })).not.toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('temporarily unavailable');
     fail = '';
     fireEvent.click(screen.getByRole('button', { name: 'Retry analytics' }));
     await screen.findByRole('heading', { name: 'Daily activity' });
-    expect(within(screen.getByRole('region', { name: 'Response SLA' })).getByText('83.3%')).toBeInTheDocument();
+    expect(screen.getByText('Response SLA met').nextElementSibling).toHaveTextContent('83.3%');
   });
 
   it('distinguishes an empty cohort from unavailable averages and keeps a true zero-second sample', async () => {
@@ -315,13 +334,13 @@ describe('Manager analytics', () => {
       incidents: { recorded: 0, total: 0, open: 0, closed: 0, dismissed: 0, resolutionTime: unavailable },
       tasks: { total: 0, byStatus: { OFFERED: 0 }, responseTime: unavailable, completionTime: unavailable, responseSla: sla, resolutionSla: sla } };
     show();
-    await screen.findByText(/No records in this period/);
-    const response = screen.getByRole('region', { name: 'Response SLA' });
+    await screen.findByText(/No events, incidents or tasks/);
+    const response = screen.getByRole('row', { name: /Task response/ });
     expect(response).toHaveTextContent('—');
     expect(response).not.toHaveTextContent('0.0%');
-    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.getByText('No events in this period')).toBeInTheDocument();
     stats.tasks.responseTime = { samples: 1, averageSeconds: 0 };
-    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
+    choosePeriod('14');
     expect(await screen.findByText('0 sec')).toBeInTheDocument();
   });
 
