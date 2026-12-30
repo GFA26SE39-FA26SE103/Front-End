@@ -18,10 +18,18 @@ export type AnalyticsSummary = {
 export type AnalyticsOverview = { period: AnalyticsPeriod; summary: AnalyticsSummary };
 export type AnalyticsTrends = { period: AnalyticsPeriod; days: { date: string; summary: AnalyticsSummary }[] };
 export type AnalyticsZones = { period: AnalyticsPeriod; zones: { zoneId: string; zoneName: string; summary: AnalyticsSummary }[] };
+export type TrafficSource = 'LIVE' | 'RECORDED';
+/** Averages are null when nothing was measured; zero is a measured zero. */
+export type TrafficFigures = { observedSeconds: number; averagePeople: number | null; averageQueue: number | null };
+export type CustomerTraffic = {
+  period: AnalyticsPeriod; source: TrafficSource; summary: TrafficFigures; busiestHour: number | null;
+  hours: { hour: number; figures: TrafficFigures }[];
+  zones: { zoneId: string; zoneName: string; figures: TrafficFigures; busiestHour: number | null }[];
+};
 export type AnalyticsExportFormat = 'csv' | 'xlsx' | 'pdf';
 
-function read<T>(path: string, query: AnalyticsQuery, signal?: AbortSignal) {
-  const params = new URLSearchParams();
+function read<T>(path: string, query: AnalyticsQuery, signal?: AbortSignal, extra: Record<string, string> = {}) {
+  const params = new URLSearchParams(extra);
   if (query.from) params.set('from', query.from);
   if (query.to) params.set('to', query.to);
   if (query.zoneId) params.set('zoneId', query.zoneId);
@@ -31,6 +39,7 @@ function read<T>(path: string, query: AnalyticsQuery, signal?: AbortSignal) {
 export const getAnalyticsOverview = (query: AnalyticsQuery = {}, signal?: AbortSignal) => read<AnalyticsOverview>('overview', query, signal);
 export const getAnalyticsTrends = (query: AnalyticsQuery = {}, signal?: AbortSignal) => read<AnalyticsTrends>('trends', query, signal);
 export const getAnalyticsZones = (query: AnalyticsQuery = {}, signal?: AbortSignal) => read<AnalyticsZones>('zones', query, signal);
+export const getCustomerTraffic = (query: AnalyticsQuery, source: TrafficSource, signal?: AbortSignal) => read<CustomerTraffic>('traffic', query, signal, { source });
 
 export async function exportAnalyticsReport(query: AnalyticsQuery, format: AnalyticsExportFormat): Promise<{ blob: Blob; fileName: string }> {
   const params = new URLSearchParams({ format });

@@ -24,6 +24,7 @@ let empty = false;
 let fail: string;
 let stats: AnalyticsSummary;
 let calls: { url: URL; headers: Headers; signal: AbortSignal | null | undefined }[];
+let trafficCalls: URL[];
 let downloaded: { url: string; name: string }[];
 
 beforeEach(() => {
@@ -33,6 +34,7 @@ beforeEach(() => {
   fail = '';
   stats = summary();
   calls = [];
+  trafficCalls = [];
   downloaded = [];
   vi.stubGlobal('URL', class extends globalThis.URL {
     static createObjectURL = vi.fn(() => 'blob:analytics-report');
@@ -44,6 +46,16 @@ beforeEach(() => {
   saveSession({ accessToken: 'manager-token', expiresAt: '2099-01-01T00:00:00Z', user: { userId: 'manager', email: 'manager@test.example', fullName: 'Manager', roleId: 'mgr', role: 'MANAGER', status: 'ACTIVE' } }, true);
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = new URL(String(input));
+    if (url.pathname.endsWith('/traffic')) {
+      trafficCalls.push(url);
+      if (fail === '/traffic') return json({ detail: 'Customer data is temporarily unavailable.' }, 503);
+      const live = url.searchParams.get('source') === 'LIVE';
+      const none = { observedSeconds: 0, averagePeople: null, averageQueue: null };
+      const busy = { observedSeconds: 3600, averagePeople: live ? 8.4 : 5, averageQueue: live ? 2 : null };
+      return json({ period, source: url.searchParams.get('source'), summary: empty ? none : busy, busiestHour: empty ? null : 18,
+        hours: Array.from({ length: 24 }, (_, hour) => ({ hour, figures: empty ? none : hour === 18 ? busy : hour === 9 ? { observedSeconds: 60, averagePeople: 0, averageQueue: 0 } : none })),
+        zones: [{ zoneId: 'checkout', zoneName: 'Checkout', figures: empty ? none : busy, busiestHour: empty ? null : 18 }, { zoneId: 'aisle', zoneName: 'Aisle', figures: none, busiestHour: null }] });
+    }
     calls.push({ url, headers: new Headers(init?.headers), signal: init?.signal });
     if (fail && url.pathname.endsWith(fail)) return json({ detail: 'Analytics data is temporarily unavailable. Retry later.', code: 'ANALYTICS_UNAVAILABLE' }, 503);
     const metadata = { ...period, from: url.searchParams.get('from') || period.from, to: url.searchParams.get('to') || period.to, zoneId: url.searchParams.get('zoneId') };
@@ -194,6 +206,33 @@ describe('Manager analytics', () => {
     expect(screen.getByRole('table', { name: 'Zone analytics' })).not.toHaveTextContent('Old zone (inactive)');
     fireEvent.change(screen.getByLabelText('Trend metric'), { target: { value: 'tasks' } });
     expect(screen.getByRole('img', { name: /Tasks created by day/ })).toBeInTheDocument();
+  });
+
+  it('shows customers and queues per source and never shows a missing hour as zero', async () => {
+    show();
+    const hours = await screen.findByRole('list', { name: 'Average people by hour' });
+    expect(within(hours).getAllByRole('listitem')).toHaveLength(24);
+    expect(within(hours).getByLabelText('18:00–19:00: 8.4')).toBeInTheDocument();
+    expect(within(hours).getByLabelText('09:00–10:00: 0.0')).toBeInTheDocument();
+    expect(within(hours).getByLabelText('10:00–11:00: No data')).toBeInTheDocument();
+    expect(screen.getByText('Average people per zone')).toBeInTheDocument();
+    expect(within(screen.getByRole('table', { name: 'Customers by zone' })).getByRole('row', { name: /Aisle/ })).toHaveTextContent('No data');
+    expect(Object.fromEntries(trafficCalls[0].searchParams)).toEqual({ source: 'LIVE', from: period.from, to: period.to });
+    fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'RECORDED' } });
+    expect(await screen.findByLabelText('18:00–19:00: 5.0')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Hourly metric'), { target: { value: 'averageQueue' } });
+    expect(screen.getByLabelText('18:00–19:00: No data')).toBeInTheDocument();
+  });
+
+  it('keeps the other analytics visible when customer data fails, then retries', async () => {
+    fail = '/traffic';
+    show();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Customer data is temporarily unavailable.');
+    expect(screen.getByRole('heading', { name: 'Daily activity' })).toBeInTheDocument();
+    fail = '';
+    empty = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('No data')).toBeInTheDocument();
   });
 
   it('validates reversed and oversized ranges without sending more requests', async () => {

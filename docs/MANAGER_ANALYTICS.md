@@ -24,6 +24,10 @@ Requests use the normal authenticated API client and identical applied `from`, `
 
 API types are in `src/api/analytics.ts`. KPI formulas and nullable duration/rate semantics follow the backend `docs/MANAGER_ANALYTICS_API.md` contract.
 
+## Customers & queues (2026-12-31)
+
+`GET /api/manager/analytics/traffic?source=LIVE|RECORDED` with the applied dates/Zone (requires Backend with Database V32). The section loads separately, so a failure leaves the other figures visible. It shows average people (per zone when All zones is applied), average queue, busiest hour, a 24-hour chart and a Zone table, busiest first; Zones without measurements share one `No data` row. Live camera is the default; Demo video is a separate choice and is never added to it. Hours without measurements show `No data`, not zero.
+
 ## Visible behavior
 
 - Four top-level KPI cards: detected Event episodes, non-dismissed Incidents, created Tasks and response SLA compliance.
