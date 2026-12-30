@@ -44,7 +44,7 @@ export function CustomerTraffic({ from, to, zoneId }: { from: string; to: string
       <select aria-label="Source" value={source} onChange={event => setSource(event.target.value as TrafficSource)}>{Object.entries(sources).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
     </div>
     {!current && <p className={s.loading} role="status">Loading customers…</p>}
-    {current?.error && <div className={s.errorPanel} role="alert"><p>{current.error}</p><Button variant="secondary" onClick={() => setRevision(value => value + 1)}>Retry</Button></div>}
+    {current?.error && <div className={`${s.errorPanel} ${s.trafficError}`} role="alert"><p>{current.error}</p><Button variant="secondary" onClick={() => setRevision(value => value + 1)}>Retry</Button></div>}
     {data && data.summary.averagePeople === null && <p className={s.chartEmpty}>No data</p>}
     {data && data.summary.averagePeople !== null && <>
       <div className={s.trafficFigures}>
