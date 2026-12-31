@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ApiError } from '../../api/client';
-import { getCustomerTraffic, type AnalyticsPeriod, type CustomerTraffic, type TrafficSource } from '../../api/analytics';
+import { getCustomerTraffic, type CustomerTraffic, type TrafficSource } from '../../api/analytics';
 import { observeRealtimeRefresh } from '../../realtime/refresh';
 
 type Result = { key: string; data?: CustomerTraffic; error?: string };
 
 /** Loads apart from the other figures, so a failure here leaves them visible. */
-export function useCustomerTraffic(period?: AnalyticsPeriod) {
+export function useCustomerTraffic(period?: { from: string; to: string; zoneId?: string | null }) {
   const [source, setSource] = useState<TrafficSource>('LIVE');
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<Result | null>(null);

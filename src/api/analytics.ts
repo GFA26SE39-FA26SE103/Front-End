@@ -24,7 +24,11 @@ export type TrafficFigures = { observedSeconds: number; averagePeople: number | 
 export type CustomerTraffic = {
   period: AnalyticsPeriod; source: TrafficSource; summary: TrafficFigures; busiestHour: number | null;
   hours: { hour: number; figures: TrafficFigures }[];
-  zones: { zoneId: string; zoneName: string; figures: TrafficFigures; busiestHour: number | null }[];
+  zones: { zoneId: string; zoneName: string; figures: TrafficFigures; busiestHour: number | null; hours: { hour: number; figures: TrafficFigures }[] }[];
+};
+export type AnalyticsStaff = {
+  period: AnalyticsPeriod;
+  staff: { staffUserId: string; name: string; specialty: string | null; completedTasks: number; onTimePercent: number | null; responseTime: AnalyticsDuration }[];
 };
 export type AnalyticsExportFormat = 'csv' | 'xlsx' | 'pdf';
 
@@ -39,6 +43,7 @@ function read<T>(path: string, query: AnalyticsQuery, signal?: AbortSignal, extr
 export const getAnalyticsOverview = (query: AnalyticsQuery = {}, signal?: AbortSignal) => read<AnalyticsOverview>('overview', query, signal);
 export const getAnalyticsTrends = (query: AnalyticsQuery = {}, signal?: AbortSignal) => read<AnalyticsTrends>('trends', query, signal);
 export const getAnalyticsZones = (query: AnalyticsQuery = {}, signal?: AbortSignal) => read<AnalyticsZones>('zones', query, signal);
+export const getAnalyticsStaff = (query: AnalyticsQuery, signal?: AbortSignal) => read<AnalyticsStaff>('staff', query, signal);
 export const getCustomerTraffic = (query: AnalyticsQuery, source: TrafficSource, signal?: AbortSignal) => read<CustomerTraffic>('traffic', query, signal, { source });
 
 export async function exportAnalyticsReport(query: AnalyticsQuery, format: AnalyticsExportFormat): Promise<{ blob: Blob; fileName: string }> {

@@ -177,6 +177,19 @@
 .map button:enabled:hover {
   outline: 2px solid var(--color-text);
 }
+.averages i {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  border-radius: 5px;
+  font-style: normal;
+  font-weight: 600;
+  color: #171c25;
+  font-variant-numeric: tabular-nums;
+}
+.modes.measure {
+  margin-right: 0;
+}
 .legend {
   margin-top: 14px;
   gap: 4px;
@@ -232,6 +245,8 @@
 .map:has(img, canvas) button:disabled {
   opacity: .12;
 }
+.map .area button[data-measured] { opacity: .6; }
+.map .area button[data-measured] + span { color: #171c25; }
 .map .area button:enabled:is(:hover, :focus-visible) {
   opacity: .68;
 }

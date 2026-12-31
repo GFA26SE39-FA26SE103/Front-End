@@ -54,6 +54,9 @@
 .teamTable { overflow-x: auto; }
 .teamTable thead :is(td, th) { background: none; }
 .teamTable :is(td, thead th), .zones :is(td, thead th:not(:first-child)) { text-align: right; font-variant-numeric: tabular-nums; }
+.staff { max-height: 380px; overflow-y: auto; }
+.staff thead th { position: sticky; top: 0; }
+.page .staff :is(td, th):nth-child(2) { text-align: left; }
 .zones thead button { display: inline-flex; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .zones thead button:hover, .zones [aria-sort] button { color: var(--color-text); }
 .zones thead button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }

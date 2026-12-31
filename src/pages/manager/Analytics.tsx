@@ -14,6 +14,7 @@ import { Dialog } from '../../components/Dialog';
 import { Button, Card } from '../../components/ui';
 import { AnalyticsZones as ZoneTable } from './AnalyticsZones';
 import { CustomerTraffic } from './CustomerTraffic';
+import { StaffPerformance } from './StaffPerformance';
 import { useCustomerTraffic } from './useCustomerTraffic';
 import s from './Analytics.module.css';
 import { observeRealtimeRefresh } from '../../realtime/refresh';
@@ -224,6 +225,8 @@ export default function Analytics() {
             </tbody>
           </table></div>
         </div></Card>
+
+        <StaffPerformance period={period} duration={duration} />
 
         <ZoneTable zones={data.zones.zones} traffic={traffic.data} />
       </div>}

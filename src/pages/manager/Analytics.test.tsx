@@ -55,9 +55,16 @@ beforeEach(() => {
       const live = url.searchParams.get('source') === 'LIVE';
       const none = { observedSeconds: 0, averagePeople: null, averageQueue: null };
       const busy = { observedSeconds: 3600, averagePeople: live ? 8.4 : 5, averageQueue: live ? 2 : null };
-      return json({ period, source: url.searchParams.get('source'), summary: empty ? none : busy, busiestHour: empty ? null : 18,
-        hours: Array.from({ length: 24 }, (_, hour) => ({ hour, figures: empty ? none : hour === 18 ? busy : hour === 9 ? { observedSeconds: 60, averagePeople: 0, averageQueue: 0 } : none })),
-        zones: [{ zoneId: 'checkout', zoneName: 'Checkout', figures: empty ? none : busy, busiestHour: empty ? null : 18 }, { zoneId: 'aisle', zoneName: 'Aisle', figures: none, busiestHour: null }] });
+      const hours = Array.from({ length: 24 }, (_, hour) => ({ hour, figures: empty ? none : hour === 18 ? busy : hour === 9 ? { observedSeconds: 60, averagePeople: 0, averageQueue: 0 } : none }));
+      return json({ period, source: url.searchParams.get('source'), summary: empty ? none : busy, busiestHour: empty ? null : 18, hours,
+        zones: [{ zoneId: 'checkout', zoneName: 'Checkout', figures: empty ? none : busy, busiestHour: empty ? null : 18, hours }, { zoneId: 'aisle', zoneName: 'Aisle', figures: none, busiestHour: null, hours: hours.map(({ hour }) => ({ hour, figures: none })) }] });
+    }
+    if (url.pathname.endsWith('/staff')) {
+      if (fail === '/staff') return json({ detail: 'Staff data is temporarily unavailable.' }, 503);
+      return json({ period, staff: empty ? [] : [
+        { staffUserId: 'a', name: 'Cashier A', specialty: 'Cashier', completedTasks: 3, onTimePercent: 66.7, responseTime: { samples: 3, averageSeconds: 45 } },
+        { staffUserId: 'b', name: 'Floor Staff B', specialty: null, completedTasks: 0, onTimePercent: null, responseTime: { samples: 1, averageSeconds: 90 } },
+      ] });
     }
     calls.push({ url, headers: new Headers(init?.headers), signal: init?.signal });
     if (fail && url.pathname.endsWith(fail)) return json({ detail: 'Analytics data is temporarily unavailable. Retry later.', code: 'ANALYTICS_UNAVAILABLE' }, 503);
@@ -95,6 +102,45 @@ function chooseDates(from: string, to: string) {
 }
 
 describe('Manager analytics', () => {
+  it('lists staff by name with missing rates as a dash', async () => {
+    show();
+    const table = await screen.findByRole('table', { name: 'Staff performance' });
+    expect(within(table).getAllByRole('row').slice(1).map(row => row.textContent)).toEqual(['Cashier ACashier366.7%45 sec', 'Floor Staff B—0—1.5 min']);
+  });
+
+  it('keeps the other figures when staff data fails and retries it alone', async () => {
+    fail = '/staff';
+    show();
+    expect(await screen.findByText('Staff data is temporarily unavailable.')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Zones' })).toBeInTheDocument();
+    fail = '';
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('table', { name: 'Staff performance' })).toBeInTheDocument();
+  });
+
+  it('switches the heatmap to measured customers and queues without showing gaps as zero', async () => {
+    render(<MemoryRouter><Heatmap /></MemoryRouter>);
+    await screen.findByTitle('Checkout · 18:00–19:00 · 4 records');
+    expect(trafficCalls).toHaveLength(0);
+    fireEvent.click(screen.getByText('Day × Hour'));
+    fireEvent.click(screen.getByRole('button', { name: 'Customers' }));
+    expect(await screen.findByTitle('Checkout · 18:00–19:00 · 8.4 people on average')).toHaveTextContent('8.4');
+    expect(trafficCalls[0].searchParams.get('from')).toBe(period.from);
+    expect(screen.getByTitle('Checkout · 09:00–10:00 · 0.0 people on average')).toHaveTextContent('0.0');
+    expect(screen.getByTitle('Checkout · 10:00–11:00 · No data')).toHaveTextContent('');
+    expect(screen.queryByText('Day × Hour')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Queue' }));
+    expect(screen.getByTitle('Checkout · 18:00–19:00 · 2.0 waiting on average')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Floor map' }));
+    expect(screen.getByTitle('Checkout · 2.0 waiting on average')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Hour'), { target: { value: '10' } });
+    expect(screen.getByTitle('Checkout · No data')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'RECORDED' } });
+    expect(await screen.findByText('No data')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Records' }));
+    expect(screen.getByLabelText('Record type')).toBeInTheDocument();
+  });
+
   it('shows an empty grid and updates it on a SignalR event without changing the view', async () => {
     empty = true;
     const listeners = new Set<(event: realtime.RealtimeEvent) => void>();
