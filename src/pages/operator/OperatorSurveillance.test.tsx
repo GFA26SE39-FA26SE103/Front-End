@@ -3,7 +3,7 @@ import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { listCameras } from '../../api/cameras';
 import { loadStoreFloors } from './operatorData';
-import OperatorSurveillance, { gridColumns } from './OperatorSurveillance';
+import OperatorSurveillance, { gridColumns, HIDDEN_STREAM_MS } from './OperatorSurveillance';
 import { listIncidents, type IncidentRow } from '../../api/incidents';
 import { listOperationalEvents, type OperationalEvent } from '../../api/operationalEvents';
 const realtime = vi.hoisted(() => ({ listeners: new Set<(event: string) => void>() }));
@@ -15,7 +15,7 @@ vi.mock('../../api/cameras',()=>({listCameras:vi.fn()}));
 vi.mock('./operatorData',()=>({loadStoreFloors:vi.fn(),healthLabel:()=> 'Healthy',healthTone:()=> 'success',messageOf:()=> 'Could not refresh cameras.'}));
 vi.mock('../../components/OperatorLayout',()=>({OperatorLayout:({actions,children}:{actions?:React.ReactNode;children:React.ReactNode})=><div>{actions}{children}</div>}));
 const starts=vi.fn();
-vi.mock('../../components/CameraLivePreview',()=>({CameraLivePreview:({cameraId}:{cameraId:string})=>{starts(cameraId);return <div data-testid="camera-player">{cameraId}</div>;}}));
+vi.mock('../../components/CameraLivePreview',()=>({CameraLivePreview:({cameraId,enabled,onStateChange}:{cameraId:string;enabled:boolean;onStateChange?:(state:string)=>void})=>{starts(cameraId);return <div data-testid="camera-player" data-enabled={enabled} onDoubleClick={()=>onStateChange?.('error')}>{cameraId}</div>;}}));
 const camera=(id:number,status='ACTIVE')=>({cameraId:`camera-${id}`,floorId:'floor-1',code:`C${String(id).padStart(3,'0')}`,name:`Camera ${id}`,status,manufacturer:null,model:null,serialNumber:null,installedAt:null,warrantyExpiresAt:null,mapX:null,mapY:null,mapRotationDeg:null,healthStatus:'HEALTHY',lastSeenAt:null});
 const incident: IncidentRow = { incidentId: 'incident-1', title: 'Spill', description: null, sourceType: 'AI_DETECTION', incidentTypeCode: 'SPILL', incidentTypeName: 'Spill',
  zoneId: 'zone-1', zoneName: 'Aisle', status: 'OPEN', statusReason: null, createdAt: '', updatedAt: '', closedAt: null, mitigatedAt: null,
@@ -60,6 +60,35 @@ describe('Surveillance',()=>{
   render(<MemoryRouter><OperatorSurveillance /></MemoryRouter>);
   expect(await screen.findByRole('link', { name: '200 open incidents' })).toBeInTheDocument();
   expect(screen.getByText(/Camera markers may be incomplete/)).toBeInTheDocument();
+ });
+ it('keeps streams through a short tab switch, stops them later and restarts only a dropped one', async () => {
+  vi.mocked(listCameras).mockResolvedValue([camera(1), camera(2)]);
+  render(<MemoryRouter><OperatorSurveillance /></MemoryRouter>);
+  await waitFor(() => expect(screen.getAllByTestId('camera-player')).toHaveLength(2));
+  const players = screen.getAllByTestId('camera-player');
+  let hidden = false;
+  const spy = vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+  const show = (visible: boolean) => { hidden = !visible; fireEvent(document, new Event('visibilitychange')); };
+  vi.useFakeTimers();
+  try {
+   show(false);
+   act(() => { vi.advanceTimersByTime(HIDDEN_STREAM_MS - 1000); });
+   expect(players[0]).toHaveAttribute('data-enabled', 'true');
+   show(true);
+   act(() => { vi.advanceTimersByTime(2000); });
+   expect(screen.getAllByTestId('camera-player')).toEqual(players);
+   expect(players[0]).toHaveAttribute('data-enabled', 'true');
+   show(false);
+   act(() => { vi.advanceTimersByTime(HIDDEN_STREAM_MS); });
+   expect(players[0]).toHaveAttribute('data-enabled', 'false');
+   show(true);
+   expect(players[0]).toHaveAttribute('data-enabled', 'true');
+   fireEvent.doubleClick(players[0]);
+   show(false);
+   show(true);
+   expect(screen.getAllByTestId('camera-player')[0]).not.toBe(players[0]);
+   expect(screen.getAllByTestId('camera-player')[1]).toBe(players[1]);
+  } finally { vi.useRealTimers(); spy.mockRestore(); }
  });
  it('refreshes activity from push without replacing the existing video player', async () => {
   vi.mocked(listCameras).mockResolvedValue([camera(1), camera(2)]);

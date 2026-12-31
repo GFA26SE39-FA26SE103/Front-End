@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { DetailLink } from '../manager/DetailNavigation';
 import { listCameras, type CameraRecord } from '../../api/cameras';
@@ -7,7 +7,7 @@ import { listOperationalEvents } from '../../api/operationalEvents';
 import type { FloorRecord } from '../../api/floors';
 import { CAMERA_HEALTH_POLL_MS } from '../../api/setup';
 import { OperatorLayout } from '../../components/OperatorLayout';
-import { CameraLivePreview } from '../../components/CameraLivePreview';
+import { CameraLivePreview, type CameraLiveViewState } from '../../components/CameraLivePreview';
 import { Button, Chip } from '../../components/ui';
 import { cameraName, cameraCode } from '../../components/cameraIdentity';
 import { healthLabel, healthTone, loadStoreFloors, messageOf } from './operatorData';
@@ -15,6 +15,8 @@ import { useTaskPolling } from './useTaskPolling';
 import s from './OperatorSurveillance.module.css';
 
 export const CAMERAS_PER_PAGE = 12;
+/** Streams keep running this long in a hidden tab, so a short tab switch does not reconnect every camera. */
+export const HIDDEN_STREAM_MS = 5 * 60_000;
 // Existing API ceilings: no per-camera activity requests or unbounded page walks.
 const ACTIVITY_LIST_LIMIT = 200;
 const EVENT_PAGE_SIZE = 100;
@@ -44,10 +46,22 @@ export default function OperatorSurveillance() {
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const [visible, setVisible] = useState(!document.hidden);
+  const streams = useRef(new Map<string, CameraLiveViewState>());
+  const [restarts, setRestarts] = useState<Record<string, number>>({});
   useEffect(()=>{
-    const change=()=>setVisible(!document.hidden);
+    let timer:number|undefined;
+    const change=()=>{
+      window.clearTimeout(timer);
+      if(document.hidden){timer=window.setTimeout(()=>{if(document.hidden)setVisible(false);},HIDDEN_STREAM_MS);return;}
+      setVisible(true);
+      // A stream that dropped while the tab was hidden does not recover by itself: start it again.
+      const dropped=[...streams.current].filter(([,state])=>state==='error'||state==='unauthorized'||state==='reconnecting').map(([id])=>id);
+      if(!dropped.length)return;
+      dropped.forEach(id=>streams.current.delete(id));
+      setRestarts(current=>({...current,...Object.fromEntries(dropped.map(id=>[id,(current[id]??0)+1]))}));
+    };
     document.addEventListener('visibilitychange',change);
-    return ()=>document.removeEventListener('visibilitychange',change);
+    return ()=>{window.clearTimeout(timer);document.removeEventListener('visibilitychange',change);};
   },[]);
   useEffect(()=>{
     const controller=new AbortController();
@@ -132,7 +146,7 @@ export default function OperatorSurveillance() {
             <Chip tone="danger">{incidentActivity.count} open incident{incidentActivity.count === 1 ? '' : 's'}</Chip>
           </DetailLink>}
         </div>}
-        <div className={s.player}><CameraLivePreview cameraId={camera.cameraId} enabled={visible} pollInterval={2000}/>{expanded!==camera.cameraId&&<button type="button" className={s.openTile} aria-label={`View ${cameraName(camera)}`} onClick={()=>setZoom(camera.cameraId)}/>}</div>
+        <div className={s.player}><CameraLivePreview key={restarts[camera.cameraId]??0} cameraId={camera.cameraId} enabled={visible} pollInterval={2000} onStateChange={state=>{streams.current.set(camera.cameraId,state);}}/>{expanded!==camera.cameraId&&<button type="button" className={s.openTile} aria-label={`View ${cameraName(camera)}`} onClick={()=>setZoom(camera.cameraId)}/>}</div>
       </section>;})}
     </div>
     {expanded && <div className={s.backdrop} data-testid="camera-backdrop" aria-hidden onClick={()=>setZoom(null)}/>}

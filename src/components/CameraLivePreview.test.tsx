@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCameraPreview, prepareCameraPlayback } from '../api/cameras';
 import { CameraLivePreview } from './CameraLivePreview';
@@ -47,12 +47,25 @@ describe('CameraLivePreview WebRTC', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it('creates a WHEP session and reports live only after a media track arrives', async () => {
+  /** jsdom decodes nothing, so stand in for the first picture. */
+  async function firstPicture() {
+    await waitFor(() => expect(peer.setRemoteDescription).toHaveBeenCalled());
+    const video = screen.getByLabelText('Live camera preview');
+    Object.defineProperty(video, 'videoWidth', { configurable: true, value: 1280 });
+    fireEvent.loadedData(video);
+  }
+
+  it('creates a WHEP session and reports live only once a picture is shown', async () => {
     const onStateChange = vi.fn();
     render(<CameraLivePreview cameraId="camera-1" enabled whepUrl="https://stream.example.test/iphone/whep" onStateChange={onStateChange} />);
 
     expect(screen.getByText('Connecting to camera…')).toBeInTheDocument();
-    expect(await screen.findByText('WEBRTC · LIVE')).toBeInTheDocument();
+    await waitFor(() => expect(peer.setRemoteDescription).toHaveBeenCalled());
+    fireEvent.loadedData(screen.getByLabelText('Live camera preview'));
+    expect(screen.getByText('Connecting to camera…')).toBeInTheDocument();
+    expect(onStateChange).not.toHaveBeenCalledWith('live', undefined);
+    await firstPicture();
+    expect(screen.getByText('WEBRTC · LIVE')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('https://stream.example.test/iphone/whep', expect.objectContaining({
       method: 'POST',
       body: 'offer-sdp',
@@ -65,6 +78,7 @@ describe('CameraLivePreview WebRTC', () => {
 
     render(<CameraLivePreview cameraId="camera-1" enabled />);
 
+    await firstPicture();
     expect(await screen.findByText('WEBRTC · LIVE')).toBeInTheDocument();
     expect(prepareCameraPlayback).toHaveBeenCalledWith('camera-1', expect.any(AbortSignal));
     expect(fetchMock).toHaveBeenCalledWith('https://stream.example.test/cam-camera-1/whep', expect.objectContaining({ method: 'POST' }));
@@ -91,8 +105,20 @@ describe('CameraLivePreview WebRTC', () => {
     expect(screen.queryByLabelText('Recorded video preview')).not.toBeInTheDocument();
   });
 
+  it('returns to live when an interrupted connection recovers', async () => {
+    render(<CameraLivePreview cameraId="camera-1" enabled whepUrl="https://stream.example.test/iphone/whep" />);
+    await firstPicture();
+    const change = (state: RTCPeerConnectionState) => act(() => { peer.connectionState = state; peer.onconnectionstatechange?.(); });
+    change('disconnected');
+    expect(screen.getByText('Camera stream interrupted · reconnecting…')).toBeInTheDocument();
+    change('connected');
+    expect(screen.getByText('WEBRTC · LIVE')).toBeInTheDocument();
+    expect(screen.queryByText('Camera stream interrupted · reconnecting…')).toBeNull();
+  });
+
   it('closes both the peer and WHEP session when preview stops', async () => {
     const { rerender } = render(<CameraLivePreview cameraId="camera-1" enabled whepUrl="https://stream.example.test/iphone/whep" />);
+    await firstPicture();
     await screen.findByText('WEBRTC · LIVE');
 
     rerender(<CameraLivePreview cameraId="camera-1" enabled={false} whepUrl="https://stream.example.test/iphone/whep" />);

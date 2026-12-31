@@ -119,6 +119,16 @@ function WebRtcLivePreview({ enabled, whepUrl, onStateChange }: CameraLivePrevie
       onStateChangeRef.current?.(next, error);
     };
 
+    // The track arrives before any picture does, so wait for a decoded frame before calling it live.
+    let hasPicture = false;
+    const showPicture = () => {
+      if (hasPicture || !video || video.videoWidth === 0) return;
+      hasPicture = true;
+      updateState('live');
+    };
+    const pictureEvents = ['loadeddata', 'resize', 'playing'] as const;
+    pictureEvents.forEach((name) => video?.addEventListener(name, showPicture));
+
     updateState('starting');
     peer.addTransceiver('video', { direction: 'recvonly' });
     peer.addTransceiver('audio', { direction: 'recvonly' });
@@ -126,7 +136,6 @@ function WebRtcLivePreview({ enabled, whepUrl, onStateChange }: CameraLivePrevie
       if (!active || !video) return;
       video.srcObject = event.streams[0] ?? new MediaStream([event.track]);
       void video.play().catch(() => undefined);
-      updateState('live');
     };
     peer.onconnectionstatechange = () => {
       if (!active) return;
@@ -134,6 +143,8 @@ function WebRtcLivePreview({ enabled, whepUrl, onStateChange }: CameraLivePrevie
         updateState('error', new ApiError(503, 'WEBRTC_CONNECTION_FAILED', 'The WebRTC media connection failed.'));
       } else if (peer.connectionState === 'disconnected') {
         updateState('reconnecting');
+      } else if (peer.connectionState === 'connected' && hasPicture) {
+        updateState('live');
       }
     };
 
@@ -183,6 +194,7 @@ function WebRtcLivePreview({ enabled, whepUrl, onStateChange }: CameraLivePrevie
       active = false;
       controller.abort();
       peer.close();
+      pictureEvents.forEach((name) => video?.removeEventListener(name, showPicture));
       if (video) video.srcObject = null;
       if (sessionUrl) {
         const headers = new Headers();
