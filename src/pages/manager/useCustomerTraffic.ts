@@ -42,6 +42,8 @@ export const trafficValue = (figures: TrafficFigures | undefined, metric: Traffi
   }
   return figures?.[metric] ?? null;
 };
+/** People are shown whole; a small average must not read as an empty Zone. */
 export const trafficText = (value: number | null, metric: TrafficFigure) => value === null ? '—'
+  : metric === 'averagePeople' ? value > 0 && value < 0.5 ? 'Under 1' : Math.round(value).toLocaleString('en-GB')
   : metric === 'leftQueue' ? value.toLocaleString('en-GB')
     : metric === 'density' ? value.toFixed(2) : value.toFixed(1) + (metric === 'longestWait' || metric === 'averageWait' ? ' min' : '');

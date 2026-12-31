@@ -1,3 +1,4 @@
+import { trafficText } from './useCustomerTraffic';
 import * as realtime from '../../realtime/operations';
 import Heatmap from './ActivityHeatmap';
 import { AnalyticsZones } from './AnalyticsZones';
@@ -106,6 +107,12 @@ function chooseDates(from: string, to: string) {
 }
 
 describe('Manager analytics', () => {
+  it('shows whole people without turning a small average into zero', () => {
+    expect([0, 0.3, 0.5, 6.4, 6.96, 10.5].map(value => trafficText(value, 'averagePeople'))).toEqual(['0', 'Under 1', '1', '6', '7', '11']);
+    expect(trafficText(2.4, 'averageQueue')).toBe('2.4');
+    expect(trafficText(null, 'averagePeople')).toBe('—');
+  });
+
   it('lists staff by name with missing rates as a dash', async () => {
     show();
     const table = await screen.findByRole('table', { name: 'Staff performance' });
@@ -128,16 +135,16 @@ describe('Manager analytics', () => {
     expect(trafficCalls).toHaveLength(0);
     viewBy('Day');
     fireEvent.click(screen.getByRole('button', { name: 'Customers' }));
-    expect(await screen.findByLabelText('Checkout · 18:00–19:00 · 8.4 people on average')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Checkout · 18:00–19:00 · 8 people on average')).toBeInTheDocument();
     expect(trafficCalls[0].searchParams.get('from')).toBe(period.from);
-    expect(screen.getByLabelText('Checkout · 09:00–10:00 · 0.0 people on average')).toBeInTheDocument();
+    expect(screen.getByLabelText('Checkout · 09:00–10:00 · 0 people on average')).toBeInTheDocument();
     expect(screen.getByLabelText('Checkout · 10:00–11:00 · No data')).toBeInTheDocument();
-    const busy = screen.getByLabelText('Checkout · 18:00–19:00 · 8.4 people on average');
+    const busy = screen.getByLabelText('Checkout · 18:00–19:00 · 8 people on average');
     expect(busy).toBeEmptyDOMElement();
     fireEvent.mouseOver(busy);
-    expect(screen.getByText('Checkout · 18:00–19:00 · 8.4 people on average')).toBeInTheDocument();
+    expect(screen.getByText('Checkout · 18:00–19:00 · 8 people on average')).toBeInTheDocument();
     fireEvent.mouseLeave(busy.closest('[class*=matrix]')!);
-    expect(screen.queryByText('Checkout · 18:00–19:00 · 8.4 people on average')).toBeNull();
+    expect(screen.queryByText('Checkout · 18:00–19:00 · 8 people on average')).toBeNull();
     expect(within(screen.getByRole('group', { name: 'View by' })).queryByText('Day')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Queue' }));
     expect(screen.getByLabelText('Checkout · 18:00–19:00 · 2.0 waiting on average')).toBeInTheDocument();
@@ -291,11 +298,11 @@ describe('Manager analytics', () => {
     show();
     const hours = await screen.findByRole('list', { name: 'Average people by hour' });
     expect(within(hours).getAllByRole('listitem')).toHaveLength(24);
-    expect(within(hours).getByLabelText('18:00–19:00: 8.4')).toBeInTheDocument();
-    expect(within(hours).getByLabelText('09:00–10:00: 0.0')).toBeInTheDocument();
+    expect(within(hours).getByLabelText('18:00–19:00: 8')).toBeInTheDocument();
+    expect(within(hours).getByLabelText('09:00–10:00: 0')).toBeInTheDocument();
     expect(within(hours).getByLabelText('10:00–11:00: No data')).toBeInTheDocument();
     const zones = within(screen.getByRole('table', { name: 'Zones' }));
-    expect(zones.getByRole('row', { name: 'Checkout 8.4 0.84 2.0 1.5 min 4.5 min 2 18:00–19:00 12 3 8 83.3%' })).toBeInTheDocument();
+    expect(zones.getByRole('row', { name: 'Checkout 8 0.84 2.0 1.5 min 4.5 min 2 18:00–19:00 12 3 8 83.3%' })).toBeInTheDocument();
     expect(zones.getByRole('row', { name: 'Old zone (inactive) — — — — — — — 12 0 8 —' })).toBeInTheDocument();
     expect(Object.fromEntries(trafficCalls[0].searchParams)).toEqual({ source: 'LIVE', from: period.from, to: period.to });
     fireEvent.change(screen.getByLabelText('Hourly metric'), { target: { value: 'longestWait' } });
@@ -305,8 +312,8 @@ describe('Manager analytics', () => {
     expect(screen.getByLabelText('09:00–10:00: No data')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Hourly metric'), { target: { value: 'averagePeople' } });
     fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'RECORDED' } });
-    expect(await screen.findByLabelText('18:00–19:00: 5.0')).toBeInTheDocument();
-    expect(zones.getByRole('row', { name: /^Checkout 5.0 —/ })).toBeInTheDocument();
+    expect(await screen.findByLabelText('18:00–19:00: 5')).toBeInTheDocument();
+    expect(zones.getByRole('row', { name: /^Checkout 5 —/ })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Hourly metric'), { target: { value: 'averageQueue' } });
     expect(screen.getByLabelText('18:00–19:00: No data')).toBeInTheDocument();
   });

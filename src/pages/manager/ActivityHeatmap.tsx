@@ -127,7 +127,7 @@ function heatScale(from: string, to: string) {
 type Measure = 'records' | TrafficMetric;
 const measures: Record<Measure, string> = { records: 'Issues', averagePeople: 'Customers', density: 'Density', averageQueue: 'Queue', longestWait: 'Wait' };
 const customerScales = {
-  averagePeople: { unit: 'people on average', starts: [0, 4, 7, 10], labels: ['Under 4', '4–6.9', '7–9.9', '10+'] },
+  averagePeople: { unit: 'people on average', starts: [0, 4, 7, 10], labels: ['Under 4', '4–6', '7–9', '10+'] },
   density: { unit: 'people/m²', starts: [0, 0.25, 0.5, 1], labels: ['Under 0.25/m²', '0.25–0.49/m²', '0.5–0.99/m²', '1+/m²'] },
   averageQueue: { unit: 'waiting on average', starts: [0, 2, 4, 6], labels: ['Under 2', '2–3.9', '4–5.9', '6+'] },
   longestWait: { unit: 'longest wait', starts: [0, 2, 4, 6], labels: ['Under 2 min', '2–3.9 min', '4–5.9 min', '6+ min'] },
@@ -441,11 +441,17 @@ function CustomerHeatmap({ traffic, measure, zones, floor, hour }: {
   const rows = zones.filter((z) => measured.has(z.zoneId)).sort((a, b) => value(b) - value(a));
   const shown = shownHours(hours.filter((h) => rows.some((z) => trafficValue(measured.get(z.zoneId)!.hours[h].figures, measure) !== null)));
   if (!rows.length) return <p role="status">{measure === 'density' && data.zones.some((z) => z.figures.averagePeople !== null) ? 'No zone area entered' : 'No data'}</p>;
+  // People are coloured by the whole number shown, so a square always matches the legend.
+  const level = (value: number) => {
+    const compared = measure === 'averagePeople' ? Math.round(value) : value;
+    return scale[starts.filter((start) => compared >= start).length - 1].background;
+  };
+  const shownUnit = (value: number) => measure === 'averagePeople' && value > 0 && value < 1.5 ? 'person on average' : unit;
   const cell = (name: string, value: number | null) => ({
     measured: value !== null,
     text: value === null ? '' : trafficText(value, measure).replace(' min', ''),
-    title: name + ' · ' + (value === null ? 'No data' : trafficText(value, measure) + ' ' + unit),
-    background: value === null ? levels[0] : scale[starts.filter((start) => value >= start).length - 1].background,
+    title: name + ' · ' + (value === null ? 'No data' : trafficText(value, measure) + ' ' + shownUnit(value)),
+    background: value === null ? levels[0] : level(value),
   });
   return (
     <>
