@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -257,7 +257,7 @@ describe('OperatorFloorMap', () => {
     expect(within(cameras).queryByText('CAM-02')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Inspect camera CAM-01' }));
-    const popup = screen.getByRole('dialog', { name: 'Camera CAM-01' });
+    const popup = screen.getByLabelText('Camera CAM-01');
     expect(within(popup).getByText('Checkout')).toBeInTheDocument();
     expect(within(popup).queryByRole('button', { name: 'Open live' })).not.toBeInTheDocument();
     expect(within(popup).queryByText(/Latest snapshot/)).not.toBeInTheDocument();
@@ -277,16 +277,22 @@ describe('OperatorFloorMap', () => {
     vi.mocked(listCameras).mockResolvedValue([{ ...camera('iphone', 'IPHONE-13', 'OFFLINE'), mapX: null, mapY: null }]);
     if (!hasMap) vi.mocked(listFloors).mockResolvedValue([{ ...floor, mapAssetUrl: null }]);
     renderManagerPage('/manager/floor-map?floor=floor-1&camera=iphone');
-    const popup = await screen.findByRole('dialog', { name: 'Camera IPHONE-13' });
-    expect(within(popup).getByText('Not placed')).toBeInTheDocument();
-    expect(within(popup).getByText('Offline')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Inspect camera IPHONE-13 details' })).toHaveAttribute('aria-pressed', 'true');
+    const card = await screen.findByRole('button', { name: 'Inspect camera IPHONE-13 details' });
+    await waitFor(() => expect(card).toHaveAttribute('aria-expanded', 'true'));
+    expect(within(card).getByText('Offline')).toBeInTheDocument();
+    expect(within(card).getByText('Not placed on floor plan')).toBeInTheDocument();
+    // The details open inside the camera's own card, without a second heading.
+    const facts = screen.getByLabelText('Camera IPHONE-13');
+    expect(card.parentElement).toContainElement(facts);
+    expect(within(facts).getByText('Last seen')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(getCameraPreview).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Open live' })).not.toBeInTheDocument();
-    await user.click(within(popup).getByRole('button', { name: 'Close camera details' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Inspect camera IPHONE-13 details' }));
-    expect(screen.getByRole('dialog', { name: 'Camera IPHONE-13' })).toBeInTheDocument();
+    await user.click(card);
+    expect(card).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByLabelText('Camera IPHONE-13')).not.toBeInTheDocument();
+    await user.click(card);
+    expect(screen.getByLabelText('Camera IPHONE-13')).toBeInTheDocument();
   });
 
   it('reports a missing or other-floor camera target instead of selecting an unrelated camera', async () => {

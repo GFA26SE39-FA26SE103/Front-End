@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getCameraPreview, listCameras, type CameraRecord } from '../../api/cameras';
 import type { FloorRecord, ZoneRecord } from '../../api/floors';
@@ -212,16 +212,20 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
         {workspace === 'manager' && <section className={s.zoneCameraSection} aria-label="Cameras on this floor">
           <Overline>CAMERA STATUS</Overline>
           <div className={s.zoneCameraList}>
-            {details.cameras.map(camera => <button key={camera.cameraId} className={s.zoneCameraRow}
-              aria-label={`Inspect camera ${camera.code} details`} aria-pressed={selectedCameraId === camera.cameraId}
-              onClick={() => { setSelectedZoneId(null); setSelectedCameraId(camera.cameraId); }}>
+            {details.cameras.map(camera => {
+              const open = selectedCameraId === camera.cameraId;
+              return <div key={camera.cameraId} className={`${s.cameraCard} ${open ? s.cameraOpen : ''}`}>
+              <button className={s.zoneCameraRow}
+              aria-label={`Inspect camera ${camera.code} details`} aria-expanded={open} aria-controls={open ? `camera-${camera.cameraId}` : undefined}
+              onClick={() => { setSelectedZoneId(null); setSelectedCameraId(open ? null : camera.cameraId); }}>
               <span><strong>{cameraName(camera)}</strong>{cameraCode(camera) && <small>{cameraCode(camera)}</small>}
                 {(camera.mapX === null || camera.mapY === null) && <small>Not placed on floor plan</small>}</span>
               <Chip tone={healthTone(camera)} pill>{healthLabel(camera)}</Chip>
-            </button>)}
+              </button>
+              {open && <CameraFacts camera={camera} zones={zonesForCamera(camera.cameraId, details)} />}
+            </div>;})}
             {!loading && !details.cameras.length && <p className={s.muted}>No cameras on this floor.</p>}
           </div>
-          {selectedCamera && <ManagerCameraPopup camera={selectedCamera} zones={zonesForCamera(selectedCamera.cameraId, details)} onClose={() => setSelectedCameraId(null)} />}
           {!loading && selectedCameraId && !selectedCamera && <p role="status" className={s.muted}>Camera not found on this floor.</p>}
         </section>}
         {workspace !== 'manager' && selectedCamera && <CameraPopup
@@ -322,23 +326,15 @@ const levelText = (level?: keyof typeof CROWD_LEVEL_LABEL | null) => (level ? CR
 const densityText = (zone: ZoneRecord, density?: number | null) =>
   typeof density === 'number' ? formatDensity(density) : zone.areaM2 ? '—' : 'No zone area entered';
 
-function ManagerCameraPopup({ camera, zones, onClose }: { camera: CameraRecord; zones: ZoneRecord[]; onClose: () => void }) {
+function CameraFacts({ camera, zones }: { camera: CameraRecord; zones: ZoneRecord[] }) {
+  const facts = useRef<HTMLDListElement>(null);
+  // The camera may have been picked on the map or from the Dashboard, with its card out of sight.
+  useEffect(() => facts.current?.parentElement?.scrollIntoView?.({ block: 'nearest' }), []);
   return (
-    <div className={s.popup} role="dialog" aria-label={`Camera ${camera.code}`}>
-      <div className={s.popupHead}>
-        <div>
-          <strong>{cameraName(camera)}</strong>
-          {cameraCode(camera) && <small>{cameraCode(camera)}</small>}
-        </div>
-        <Chip tone={healthTone(camera)} pill>{healthLabel(camera)}</Chip>
-        <button className={s.close} aria-label="Close camera details" onClick={onClose}>×</button>
-      </div>
-      <dl className={s.facts}>
-        <dt>Zones</dt><dd>{zones.length ? zones.map((zone) => zone.name).join(', ') : 'Not mapped'}</dd>
-        <dt>Last seen</dt><dd>{formatSeen(camera.lastSeenAt)}</dd>
-        <dt>Floor plan</dt><dd>{camera.mapX === null || camera.mapY === null ? 'Not placed' : 'Placed'}</dd>
-      </dl>
-    </div>
+    <dl ref={facts} className={s.facts} id={`camera-${camera.cameraId}`} aria-label={`Camera ${camera.code}`}>
+      <dt>Zones</dt><dd>{zones.length ? zones.map((zone) => zone.name).join(', ') : 'Not mapped'}</dd>
+      <dt>Last seen</dt><dd>{formatSeen(camera.lastSeenAt)}</dd>
+    </dl>
   );
 }
 
