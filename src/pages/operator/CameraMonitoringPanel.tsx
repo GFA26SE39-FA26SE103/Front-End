@@ -33,6 +33,10 @@ const seconds = (value: number) => (value / 1000).toFixed(1).replace(/\.0$/, '')
 const date = (value: string) => new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short' });
 const time = (value: string) => new Date(value).toLocaleTimeString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
 const slaTone = (priority: string | null): Tone => priority === 'CRITICAL' ? 'danger' : priority === 'HIGH' ? 'warning' : priority === 'MEDIUM' ? 'primary' : 'neutral';
+const waitText = (value: number) => {
+  const total = Math.round(value);
+  return total < 60 ? `${total} s` : `${Math.floor(total / 60)} min ${total % 60} s`;
+};
 const levelLabel = (level?: string | null) => level === 'CRITICAL' ? 'Critical' : level === 'WARNING' ? 'Warning' : level ?? 'Below thresholds';
 const levelTone = (level?: string | null): Tone => level === 'CRITICAL' ? 'danger' : level === 'WARNING' ? 'warning' : 'neutral';
 const unitLabel = (unit: string | null) => unit === 'PEOPLE' ? 'people' : unit;
@@ -94,6 +98,12 @@ export function CameraMonitoringPanel({ state, workspace = 'admin', eventsBase, 
           {zoneNote && <p>{zoneNote}</p>}
           {count != null && zone.areaM2 != null && zone.rules.some(rule => rule.mode === 'CROWD_DENSITY')
             && <p className={s.muted}>{count} {count === 1 ? 'person' : 'people'} in {zone.areaM2} m²</p>}
+          {zone.finishedWaits != null && <div className={s.runtimeRule}>
+            <div className={s.cardHead}><strong>Average wait, last 15 min</strong>
+              <span className={s.levelLine}>{zone.averageWaitSeconds == null ? 'No finished waits'
+                : `${waitText(zone.averageWaitSeconds)} · ${zone.finishedWaits} ${zone.finishedWaits === 1 ? 'customer' : 'customers'}`}</span>
+            </div>
+          </div>}
           {zone.rules.map(rule => {
             if (hazardModes.has(rule.mode)) {
               const detectorLive = live && zone.configurationStatus === 'ACTIVE';

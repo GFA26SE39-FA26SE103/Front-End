@@ -4,9 +4,9 @@ import { Button, Card } from '../../components/ui';
 import { hourRange, trafficText, trafficValue, type useCustomerTraffic } from './useCustomerTraffic';
 import s from './Analytics.module.css';
 
-type Metric = 'averagePeople' | 'averageQueue' | 'longestWait';
+type Metric = 'averagePeople' | 'averageQueue' | 'averageWait' | 'longestWait' | 'leftQueue';
 const sources: Record<TrafficSource, string> = { LIVE: 'Live camera', RECORDED: 'Demo video' };
-const metrics: Record<Metric, string> = { averagePeople: 'Average people', averageQueue: 'Average queue', longestWait: 'Longest wait' };
+const metrics: Record<Metric, string> = { averagePeople: 'Average people', averageQueue: 'Average queue', averageWait: 'Average wait', longestWait: 'Longest wait', leftQueue: 'Left queue' };
 
 export function CustomerTraffic({ traffic }: { traffic: ReturnType<typeof useCustomerTraffic> }) {
   const [metric, setMetric] = useState<Metric>('averagePeople');

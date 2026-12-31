@@ -20,7 +20,9 @@ export type AnalyticsTrends = { period: AnalyticsPeriod; days: { date: string; s
 export type AnalyticsZones = { period: AnalyticsPeriod; zones: { zoneId: string; zoneName: string; summary: AnalyticsSummary }[] };
 export type TrafficSource = 'LIVE' | 'RECORDED';
 /** Null when nothing was measured; zero is a measured zero. Density is people per m², for single zones with an area only. */
-export type TrafficFigures = { observedSeconds: number; averagePeople: number | null; averageQueue: number | null; longestWaitSeconds: number | null; density: number | null };
+export type TrafficFigures = { observedSeconds: number; averagePeople: number | null; averageQueue: number | null; longestWaitSeconds: number | null; density: number | null;
+  /** From people followed from the lane to the cashier; absent on a Backend or Database without finished waits. */
+  averageWaitSeconds?: number | null; finishedWaits?: number | null; leftQueue?: number | null; lostByCamera?: number | null };
 export type CustomerTraffic = {
   period: AnalyticsPeriod; source: TrafficSource; summary: TrafficFigures; busiestHour: number | null;
   hours: { hour: number; figures: TrafficFigures }[];

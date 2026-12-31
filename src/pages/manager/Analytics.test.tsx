@@ -56,7 +56,8 @@ beforeEach(() => {
       if (fail === '/traffic') return json({ detail: 'Customer data is temporarily unavailable.' }, 503);
       const live = url.searchParams.get('source') === 'LIVE';
       const none = { observedSeconds: 0, averagePeople: null, averageQueue: null, longestWaitSeconds: null, density: null };
-      const busy = { observedSeconds: 3600, averagePeople: live ? 8.4 : 5, averageQueue: live ? 2 : null, longestWaitSeconds: live ? 270 : null, density: live ? 0.84 : null };
+      const busy = { observedSeconds: 3600, averagePeople: live ? 8.4 : 5, averageQueue: live ? 2 : null, longestWaitSeconds: live ? 270 : null, density: live ? 0.84 : null,
+        ...(live && { averageWaitSeconds: 90, finishedWaits: 4, leftQueue: 2, lostByCamera: 1 }) };
       const hours = Array.from({ length: 24 }, (_, hour) => ({ hour, figures: empty ? none : hour === 18 ? busy : hour === 9 ? { observedSeconds: 60, averagePeople: 0, averageQueue: 0, longestWaitSeconds: 0, density: 0 } : none }));
       return json({ period, source: url.searchParams.get('source'), summary: empty ? none : busy, busiestHour: empty ? null : 18, hours,
         zones: [{ zoneId: 'checkout', zoneName: 'Checkout', figures: empty ? none : busy, busiestHour: empty ? null : 18, hours }, { zoneId: 'aisle', zoneName: 'Aisle', figures: none, busiestHour: null, hours: hours.map(({ hour }) => ({ hour, figures: none })) }] });
@@ -288,11 +289,14 @@ describe('Manager analytics', () => {
     expect(within(hours).getByLabelText('09:00–10:00: 0.0')).toBeInTheDocument();
     expect(within(hours).getByLabelText('10:00–11:00: No data')).toBeInTheDocument();
     const zones = within(screen.getByRole('table', { name: 'Zones' }));
-    expect(zones.getByRole('row', { name: 'Checkout 8.4 0.84 2.0 4.5 min 18:00–19:00 12 3 8 83.3%' })).toBeInTheDocument();
-    expect(zones.getByRole('row', { name: 'Old zone (inactive) — — — — — 12 0 8 —' })).toBeInTheDocument();
+    expect(zones.getByRole('row', { name: 'Checkout 8.4 0.84 2.0 1.5 min 4.5 min 2 18:00–19:00 12 3 8 83.3%' })).toBeInTheDocument();
+    expect(zones.getByRole('row', { name: 'Old zone (inactive) — — — — — — — 12 0 8 —' })).toBeInTheDocument();
     expect(Object.fromEntries(trafficCalls[0].searchParams)).toEqual({ source: 'LIVE', from: period.from, to: period.to });
     fireEvent.change(screen.getByLabelText('Hourly metric'), { target: { value: 'longestWait' } });
     expect(screen.getByLabelText('18:00–19:00: 4.5 min')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Hourly metric'), { target: { value: 'averageWait' } });
+    expect(screen.getByLabelText('18:00–19:00: 1.5 min')).toBeInTheDocument();
+    expect(screen.getByLabelText('09:00–10:00: No data')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Hourly metric'), { target: { value: 'averagePeople' } });
     fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'RECORDED' } });
     expect(await screen.findByLabelText('18:00–19:00: 5.0')).toBeInTheDocument();

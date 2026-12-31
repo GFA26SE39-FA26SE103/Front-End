@@ -14,6 +14,8 @@ export type MonitoringZoneRuntime = {
   zoneId: string; zoneName: string; configId: string | null; configVersion: string | null;
   configurationStatus: string; confidence: number; peopleCount: number | null; queueCount: number | null;
   lanePeopleCount?: number | null;
+  /** Finished checkout waits of the last 15 minutes. Null when not measured. */
+  averageWaitSeconds?: number | null; finishedWaits?: number | null;
   areaM2?: number | null;
   rules: MonitoringRuleRuntime[]; issueCode: string | null;
 };

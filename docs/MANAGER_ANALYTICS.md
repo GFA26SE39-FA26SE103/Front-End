@@ -39,7 +39,7 @@ Manager pages (2026-12-31): Dashboard puts open work before the heatmap and show
 
 Pending/unavailable SLA counts, per-Zone active Events and verified Tasks, and the daily table are no longer on the page.
 
-`GET /api/manager/analytics/traffic?source=LIVE|RECORDED` (Backend with Database V33) loads separately, so a failure leaves the other figures visible. Live camera is the default; Demo video is a separate choice, never added to it, and also changes the Zones table's People, People/m², Queue, Longest wait and Busiest hour. Unmeasured hours have no bar and read `No data`, not zero.
+`GET /api/manager/analytics/traffic?source=LIVE|RECORDED` (Backend with Database V33; Average wait and Left queue need V35) loads separately, so a failure leaves the other figures visible. Live camera is the default; Demo video is a separate choice, never added to it, and also changes the Zones table's People, People/m², Queue, Average wait, Longest wait, Left queue and Busiest hour. Unmeasured hours have no bar and read `No data`, not zero.
 
 ## Visible behavior
 

@@ -32,10 +32,16 @@ export function useCustomerTraffic(period?: { from: string; to: string; zoneId?:
 const clock = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 export const hourRange = (hour: number | null) => hour === null ? '—' : `${clock(hour)}–${clock(hour + 1)}`;
 export type TrafficMetric = 'averagePeople' | 'density' | 'averageQueue' | 'longestWait';
+/** The heatmap has no scale for finished waits, so they are separate from its metrics. */
+export type TrafficFigure = TrafficMetric | 'averageWait' | 'leftQueue';
 /** Waits are shown in minutes. */
-export const trafficValue = (figures: TrafficFigures | undefined, metric: TrafficMetric) => {
-  const value = metric === 'longestWait' ? figures?.longestWaitSeconds : figures?.[metric];
-  return value == null ? null : metric === 'longestWait' ? Math.round(value / 6) / 10 : value;
+export const trafficValue = (figures: TrafficFigures | undefined, metric: TrafficFigure) => {
+  if (metric === 'longestWait' || metric === 'averageWait') {
+    const seconds = metric === 'longestWait' ? figures?.longestWaitSeconds : figures?.averageWaitSeconds;
+    return seconds == null ? null : Math.round(seconds / 6) / 10;
+  }
+  return figures?.[metric] ?? null;
 };
-export const trafficText = (value: number | null, metric: TrafficMetric) => value === null ? '—'
-  : metric === 'density' ? value.toFixed(2) : value.toFixed(1) + (metric === 'longestWait' ? ' min' : '');
+export const trafficText = (value: number | null, metric: TrafficFigure) => value === null ? '—'
+  : metric === 'leftQueue' ? value.toLocaleString('en-GB')
+    : metric === 'density' ? value.toFixed(2) : value.toFixed(1) + (metric === 'longestWait' || metric === 'averageWait' ? ' min' : '');

@@ -14,7 +14,9 @@ const columns: Column[] = [
   { label: 'People', value: row => trafficValue(row.traffic?.figures, 'averagePeople'), text: row => trafficText(trafficValue(row.traffic?.figures, 'averagePeople'), 'averagePeople') },
   { label: 'People/m²', value: row => trafficValue(row.traffic?.figures, 'density'), text: row => trafficText(trafficValue(row.traffic?.figures, 'density'), 'density') },
   { label: 'Queue', value: row => trafficValue(row.traffic?.figures, 'averageQueue'), text: row => trafficText(trafficValue(row.traffic?.figures, 'averageQueue'), 'averageQueue') },
+  { label: 'Average wait', value: row => trafficValue(row.traffic?.figures, 'averageWait'), text: row => trafficText(trafficValue(row.traffic?.figures, 'averageWait'), 'averageWait') },
   { label: 'Longest wait', value: row => trafficValue(row.traffic?.figures, 'longestWait'), text: row => trafficText(trafficValue(row.traffic?.figures, 'longestWait'), 'longestWait') },
+  { label: 'Left queue', value: row => trafficValue(row.traffic?.figures, 'leftQueue'), text: row => trafficText(trafficValue(row.traffic?.figures, 'leftQueue'), 'leftQueue') },
   { label: 'Busiest hour', value: row => row.traffic?.busiestHour ?? null, text: row => hourRange(row.traffic?.busiestHour ?? null) },
   { label: 'Events', value: row => row.summary.events.total, text: row => count(row.summary.events.total) },
   { label: 'Incidents', value: row => row.summary.incidents.total, text: row => count(row.summary.incidents.total) },
@@ -28,7 +30,7 @@ export function AnalyticsZones({ zones, traffic }: { zones: Zone[]; traffic?: Cu
   const measured = new Map(traffic?.zones.map(zone => [zone.zoneId, zone]));
   const all = zones.map((zone): Row => ({ ...zone, traffic: measured.get(zone.zoneId) }));
   // A zone chosen in the filter always keeps its row; otherwise zones with nothing recorded are left out.
-  const rows = all.filter(({ summary, traffic: people }) => all.length === 1 || !!people?.figures.observedSeconds
+  const rows = all.filter(({ summary, traffic: people }) => all.length === 1 || !!people?.figures.observedSeconds || people?.figures.finishedWaits != null
     || summary.events.total + summary.incidents.total + summary.tasks.total > 0).sort((a, b) => {
     const left = column.value(a), right = column.value(b);
     // Zones without a value stay last in either direction.

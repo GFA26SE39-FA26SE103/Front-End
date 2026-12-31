@@ -31,6 +31,7 @@ export type CheckoutRuntime = {
   queueCount: number | null; staffedCounterCount: number | null; queuePerStaffedCounter: number | null;
   noStaffedCapacity: boolean; counters: CheckoutCounterRuntime[];
   maxWaitSeconds?: number | null;
+  averageWaitSeconds?: number | null; finishedWaits?: number | null;
 };
 
 export type CheckoutCounterRequest = {

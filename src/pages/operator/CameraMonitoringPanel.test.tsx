@@ -41,6 +41,17 @@ describe('live monitoring and incidents', () => {
     expect(screen.queryByText('Hazard detected')).not.toBeInTheDocument();
   });
 
+  it('shows the average wait only where finished waits are measured', () => {
+    const zone = state.runtime!.zones[0];
+    const panel = (waits: object) => <CameraMonitoringPanel workspace="operator" state={{ ...state, runtime: { ...state.runtime!, zones: [{ ...zone, ...waits }] } }} />;
+    const { rerender } = render(panel({ averageWaitSeconds: 95, finishedWaits: 4 }));
+    expect(screen.getByText('1 min 35 s · 4 customers')).toBeVisible();
+    rerender(panel({ averageWaitSeconds: null, finishedWaits: 0 }));
+    expect(screen.getByText('No finished waits')).toBeVisible();
+    rerender(panel({ averageWaitSeconds: null, finishedWaits: null }));
+    expect(screen.queryByText('Average wait, last 15 min')).toBeNull();
+  });
+
   it('does not show all clear before events have loaded', () => {
     render(<CameraMonitoringPanel workspace="operator" state={{ ...state, loading: true, events: null }} />);
     expect(screen.getByText('Loading events…')).toBeInTheDocument();
