@@ -295,6 +295,21 @@ describe('OperatorFloorMap', () => {
     expect(screen.getByLabelText('Camera IPHONE-13')).toBeInTheDocument();
   });
 
+  it('opens and closes a camera repeatedly when the browser returns a promise from scrolling', async () => {
+    const user = userEvent.setup();
+    // Newer browsers return a promise here; an effect must not hand it to React as its cleanup.
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = vi.fn(() => Promise.resolve()) as unknown as typeof original;
+    try {
+      renderManagerPage();
+      const card = await screen.findByRole('button', { name: 'Inspect camera CAM-01 details' });
+      for (let i = 0; i < 6; i += 1) await user.click(card);
+      expect(screen.getByRole('button', { name: 'Inspect camera CAM-01 details' })).toHaveAttribute('aria-expanded', 'false');
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('reports a missing or other-floor camera target instead of selecting an unrelated camera', async () => {
     renderManagerPage('/manager/floor-map?floor=floor-1&camera=other-floor-camera');
     expect(await screen.findByText('Camera not found on this floor.')).toBeInTheDocument();

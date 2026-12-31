@@ -329,7 +329,7 @@ const densityText = (zone: ZoneRecord, density?: number | null) =>
 function CameraFacts({ camera, zones }: { camera: CameraRecord; zones: ZoneRecord[] }) {
   const facts = useRef<HTMLDListElement>(null);
   // The camera may have been picked on the map or from the Dashboard, with its card out of sight.
-  useEffect(() => facts.current?.parentElement?.scrollIntoView?.({ block: 'nearest' }), []);
+  useEffect(() => { facts.current?.parentElement?.scrollIntoView?.({ block: 'nearest' }); }, []);
   return (
     <dl ref={facts} className={s.facts} id={`camera-${camera.cameraId}`} aria-label={`Camera ${camera.code}`}>
       <dt>Zones</dt><dd>{zones.length ? zones.map((zone) => zone.name).join(', ') : 'Not mapped'}</dd>
