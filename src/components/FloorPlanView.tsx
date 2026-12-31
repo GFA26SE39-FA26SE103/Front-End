@@ -3,6 +3,7 @@ import type { CameraRecord } from '../api/cameras';
 import type { ZoneRecord } from '../api/floors';
 import { PdfPage } from './FloorPlanSurface';
 import type { Tone } from './ui';
+import { ZoneHeatCounts, ZoneHeatLayer, type ZoneHeatMap } from './ZoneHeat';
 import s from './FloorPlanView.module.css';
 
 export type FloorPlanViewProps = {
@@ -22,6 +23,8 @@ export type FloorPlanViewProps = {
   cameraPopup?: ReactNode;
   /** Minimap mode: smaller, no labels, not interactive. */
   compact?: boolean;
+  /** Heatmap mode: colours Zones by crowd density instead of zoneTone. */
+  heat?: ZoneHeatMap;
 };
 
 const placed = (camera: CameraRecord) => camera.mapX !== null && camera.mapY !== null;
@@ -41,6 +44,7 @@ export function FloorPlanView({
   onClearSelection,
   cameraPopup,
   compact = false,
+  heat,
 }: FloorPlanViewProps) {
   const [hoveredZoneId, setHoveredZoneId] = useState<string | null>(null);
   const selected = cameras.find((camera) => camera.cameraId === selectedCameraId && placed(camera));
@@ -62,8 +66,9 @@ export function FloorPlanView({
           : <img className={s.map} src={mapUrl} alt="Floor plan" draggable={false} />}
 
         <svg className={s.zones} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+          {heat && <ZoneHeatLayer zones={zones} heat={heat} />}
           {zones.map((zone) => {
-            const tone = zoneTone(zone);
+            const tone = heat ? 'neutral' : zoneTone(zone);
             const dimmed = highlightedZoneIds && highlightedZoneIds.size > 0 && !highlightedZoneIds.has(zone.zoneId);
             return (
               <polygon
@@ -78,6 +83,8 @@ export function FloorPlanView({
             );
           })}
         </svg>
+
+        {heat && <ZoneHeatCounts zones={zones} heat={heat} />}
 
         {!compact && zones.map((zone) => {
           const box = bounds(zone);

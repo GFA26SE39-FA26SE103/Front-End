@@ -1,0 +1,35 @@
+/* Same scale as the Manager heatmap. */
+.layer, .count, .swatch {
+  --heat-low: #86dab0;
+  --heat-medium: #f6d46f;
+  --heat-high: #ff9955;
+  --heat-very-high: #f35e60;
+}
+.layer { pointer-events: none; }
+.stop-LOW { stop-color: var(--heat-low); }
+.stop-MEDIUM { stop-color: var(--heat-medium); }
+.stop-HIGH { stop-color: var(--heat-high); }
+.stop-VERY_HIGH { stop-color: var(--heat-very-high); }
+
+.count {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  min-width: 26px;
+  padding: 5px 7px;
+  border-radius: 13px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 1px 4px #0003;
+  font: 700 14px/1.15 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  pointer-events: none;
+}
+.noData { color: var(--color-text-muted); font-weight: 500; }
+
+.swatch { flex: 0 0 10px; width: 10px; height: 10px; border-radius: 2px; background: var(--color-text-dim); }
+.swatch-LOW { background: var(--heat-low); }
+.swatch-MEDIUM { background: var(--heat-medium); }
+.swatch-HIGH { background: var(--heat-high); }
+.swatch-VERY_HIGH { background: var(--heat-very-high); }

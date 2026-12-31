@@ -4,6 +4,7 @@ import { useConfirm } from '../components/ConfirmDialog';
 import { getNotificationSettings, updateNotificationSettings, type NotificationSettings } from '../api/notifications';
 import { AdminLayout } from '../components/AdminLayout';
 import { Button, Card, CardHeader, Callout, Toggle } from '../components/ui';
+import CrowdHeatmapSettingsCard from './CrowdHeatmapSettingsCard';
 import RecommendationSettingsCard from './RecommendationSettingsCard';
 import s from './NotificationCenter.module.css';
 
@@ -19,6 +20,7 @@ export default function GlobalSettings() {
   const navigate = useNavigate();
   const { confirm, confirmDialog } = useConfirm();
   const [aiDirty, setAiDirty] = useState(false);
+  const [heatmapDirty, setHeatmapDirty] = useState(false);
   const [saved, setSaved] = useState<NotificationSettings | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
@@ -50,7 +52,7 @@ export default function GlobalSettings() {
   const dirty = useMemo(() => saved && draft ? JSON.stringify(draftOf(saved)) !== JSON.stringify(draft) : false, [saved, draft]);
 
   useEffect(() => {
-    if (!dirty && !aiDirty) return;
+    if (!dirty && !aiDirty && !heatmapDirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
     const intercept = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -60,13 +62,13 @@ export default function GlobalSettings() {
       if (target.origin !== window.location.origin || target.pathname + target.search === window.location.pathname + window.location.search) return;
       event.preventDefault();
       event.stopPropagation();
-      void confirm({ title: 'Discard changes?', message: 'Notification or AI settings have unsaved changes.', confirmLabel: 'Discard changes', cancelLabel: 'Keep editing' })
+      void confirm({ title: 'Discard changes?', message: 'Notification, heatmap or AI settings have unsaved changes.', confirmLabel: 'Discard changes', cancelLabel: 'Keep editing' })
         .then(discard => { if (discard) navigate(target.pathname + target.search + target.hash); });
     };
     window.addEventListener('beforeunload', warn);
     document.addEventListener('click', intercept, true);
     return () => { window.removeEventListener('beforeunload', warn); document.removeEventListener('click', intercept, true); };
-  }, [dirty, aiDirty, confirm, navigate]);
+  }, [dirty, aiDirty, heatmapDirty, confirm, navigate]);
 
   const save = async () => {
     if (!saved || !draft || busy) return;
@@ -126,6 +128,7 @@ export default function GlobalSettings() {
             </div>
           )}
         </Card>
+        <CrowdHeatmapSettingsCard onDirtyChange={setHeatmapDirty} />
         <RecommendationSettingsCard onDirtyChange={setAiDirty} />
       </div>
       {confirmDialog}

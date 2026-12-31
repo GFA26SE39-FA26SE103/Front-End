@@ -8,6 +8,7 @@ import GlobalSettings from './GlobalSettings';
 const ai = { revision: 'r1', model: null, defaultModel: 'gpt-5-mini', reasoningEffort: null, keySource: 'default',
   hasDefaultKey: true, models: { 'gpt-5-mini': ['low', 'medium', 'high'], 'gpt-4.1-mini': [] } };
 const settings = { pushEnabled: false, taskOfferPushEnabled: true, taskUpdatePushEnabled: true, shiftSwapPushEnabled: true, pushConfigured: true, updatedAt: '2026-10-28T08:00:00Z' };
+const heatmap = { values: { windowSeconds: 60, mediumDensity: 0.25, highDensity: 0.5, veryHighDensity: 1 }, updatedAt: '2026-12-31T08:00:00Z' };
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 
 describe('Global notification settings', () => {
@@ -18,6 +19,7 @@ describe('Global notification settings', () => {
   it('loads effective values, keeps categories while master is off, and saves a typed policy', async () => {
     const calls: { method: string; body?: Record<string, unknown> }[] = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      if (String(_input).endsWith('/settings/crowd-heatmap')) return json(heatmap);
       if (String(_input).endsWith('/recommendations/models')) return json(['gpt-5-mini']);
       if (String(_input).endsWith('/settings/recommendations')) return json(ai);
       const method = init?.method ?? 'GET';
@@ -39,7 +41,7 @@ describe('Global notification settings', () => {
 
   it('explains why push controls are unavailable when FCM is not configured', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async input =>
-      json(String(input).endsWith('/recommendations/models') ? ['gpt-5-mini'] : String(input).endsWith('/settings/recommendations') ? ai : { ...settings, pushConfigured: false }));
+      json(String(input).endsWith('/settings/crowd-heatmap') ? heatmap : String(input).endsWith('/recommendations/models') ? ['gpt-5-mini'] : String(input).endsWith('/settings/recommendations') ? ai : { ...settings, pushConfigured: false }));
     render(<MemoryRouter><GlobalSettings /></MemoryRouter>);
 
     expect(await screen.findByText(/Mobile push unavailable/i)).toBeInTheDocument();
@@ -49,6 +51,7 @@ describe('Global notification settings', () => {
   it('keeps the AI draft when notifications save and protects both cards on reload', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
+      if (url.endsWith('/settings/crowd-heatmap')) return json(heatmap);
       if (url.endsWith('/recommendations/models')) return json(['gpt-5-mini']);
       if (url.endsWith('/settings/recommendations')) return json(ai);
       return json(init?.method === 'PUT' ? { ...settings, pushEnabled: true } : settings);
@@ -72,6 +75,7 @@ describe('Global notification settings', () => {
 
   it('keeps notification edits after a failed save', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/settings/crowd-heatmap')) return json(heatmap);
       if (String(input).endsWith('/recommendations/models')) return json(['gpt-5-mini']);
       if (String(input).endsWith('/settings/recommendations')) return json(ai);
       return init?.method === 'PUT' ? json({ message: 'Save failed' }, 500) : json(settings);

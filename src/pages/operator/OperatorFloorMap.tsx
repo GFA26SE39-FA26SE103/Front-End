@@ -8,7 +8,9 @@ import { FloorPlanView } from '../../components/FloorPlanView';
 import { ManagerLayout } from '../../components/ManagerLayout';
 import { cameraName, cameraCode } from '../../components/cameraIdentity';
 import { OperatorLayout } from '../../components/OperatorLayout';
-import { Button, Chip, Overline } from '../../components/ui';
+import { ZoneHeatSwatch } from '../../components/ZoneHeat';
+import { Button, Chip, Overline, Segmented } from '../../components/ui';
+import { CROWD_LEVEL_LABEL, crowdRanges, crowdSummary, formatDensity, formatWindow, useCrowdHeatmap } from './crowdHeat';
 import {
   COVERAGE,
   camerasForZone,
@@ -52,6 +54,16 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
   const details = loaded?.floorId === selectedFloorId ? loaded.details : emptyDetails;
   const loading = floors === null || (selectedFloorId !== null && loaded?.floorId !== selectedFloorId && !error);
   const map = useFloorMap(selectedFloor);
+  // The Manager has the historical heatmap; live counts are for Operator and Admin only.
+  const canShowHeat = workspace !== 'manager';
+  const view = canShowHeat && params.get('view') === 'heatmap' ? 'heatmap' : 'coverage';
+  const crowd = useCrowdHeatmap(selectedFloorId, view === 'heatmap');
+  const heat = useMemo(() => (view === 'heatmap' ? new Map((crowd?.data?.zones ?? []).map((zone) => [zone.zoneId, zone])) : undefined), [crowd, view]);
+  const setView = (next: 'coverage' | 'heatmap') => setParams((current) => {
+    const query = new URLSearchParams(current);
+    if (next === 'heatmap') query.set('view', next); else query.delete('view');
+    return query;
+  }, { replace: true });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -132,18 +144,21 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
         <label>Floor
           <select value={selectedFloorId ?? ''} disabled={!floors?.length} onChange={event => {
             setSelectedZoneId(null);
-            setParams({ floor: event.target.value });
+            setParams(view === 'heatmap' ? { floor: event.target.value, view } : { floor: event.target.value });
           }}>
             {!floors?.length && <option value="">{loading ? 'Loading floors…' : 'No floors configured'}</option>}
             {(floors ?? []).map(floor => <option key={floor.floorId} value={floor.floorId}>{floor.name || `Floor ${floor.floorNumber}`}</option>)}
           </select>
         </label>
+        {canShowHeat && <Segmented value={view} onChange={setView}
+          options={[{ value: 'coverage', label: 'Coverage' }, { value: 'heatmap', label: 'Heatmap' }]} />}
       </header>
       <div className={s.mapWorkspace}>
       <section className={s.center}>
         <div className={s.board}>
           {error && <p className={s.error} role="alert">{error}</p>}
           {details.checkoutCoverageUnavailable && <p className={s.error} role="status">Checkout camera coverage could not be loaded.</p>}
+          {crowd?.error && <p className={s.error} role="alert">{crowd.error}</p>}
           {map.status === 'ready' ? (
             <FloorPlanView
               mapUrl={map.url}
@@ -151,6 +166,7 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
               zones={details.zones}
               cameras={details.cameras}
               zoneTone={zoneTone}
+              heat={heat}
               cameraTone={healthTone}
               selectedCameraId={selectedCameraId}
               selectedZoneId={selectedZoneId}
@@ -175,14 +191,21 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
           )}
           {unplaced > 0 && <p className={s.muted}>{unplaced} camera{unplaced === 1 ? ' is' : 's are'} not placed on the floor plan yet.</p>}
         </div>
-        <div className={s.coverageLegend}>
+        {view === 'heatmap' ? <div className={s.coverageLegend}>
+          <span>People/m²{crowd?.data?.settings && ` · ${formatWindow(crowd.data.settings.windowSeconds)} average`}</span>
+          <ul className={s.legend} aria-label="Heatmap legend">
+            {crowd?.data?.settings && crowdRanges(crowd.data.settings).map(({ level, label }) => <li key={level}><ZoneHeatSwatch level={level} />{label}</li>)}
+            {crowd?.data && !crowd.data.settings && <li>Heatmap colors are not configured</li>}
+            <li><ZoneHeatSwatch level={null} />No data</li>
+          </ul>
+        </div> : <div className={s.coverageLegend}>
           <span>Camera coverage</span>
           <ul className={s.legend} aria-label="Camera coverage legend">
             {([['covered', 'All cameras online'], ['degraded', 'Some cameras unavailable'], ['offline', 'No cameras online'], ['uncovered', 'No camera mapped']] as const).map(([status, label]) => (
               <li key={status}><span aria-hidden="true" className={`${s.swatch} ${s[`swatch-${COVERAGE[status].tone}`]}`} />{label}</li>
             ))}
           </ul>
-        </div>
+        </div>}
       </section>
 
       <aside className={s.right}>
@@ -208,6 +231,15 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
           onClose={() => setSelectedCameraId(null)}
         />}
 
+        {selectedZone && heat && <section className={s.zoneCameraSection} aria-label="Crowd in selected zone">
+          <Overline>CROWD</Overline>
+          <dl className={s.facts}>
+            <dt>People now</dt><dd>{heat.get(selectedZone.zoneId)?.peopleCount ?? 'No data'}</dd>
+            <dt>Average</dt><dd>{heat.get(selectedZone.zoneId)?.averagePeople?.toFixed(1) ?? '—'}</dd>
+            <dt>Density</dt><dd>{densityText(selectedZone, heat.get(selectedZone.zoneId)?.density)}</dd>
+            <dt>Level</dt><dd>{levelText(heat.get(selectedZone.zoneId)?.level)}</dd>
+          </dl>
+        </section>}
         {selectedZone && <section className={s.zoneCameraSection} aria-label="Cameras in selected zone">
             <Overline>CAMERAS IN ZONE</Overline>
             {selectedZone ? (
@@ -241,7 +273,7 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
             return (
               <button
                 key={zone.zoneId}
-                className={`${s.zoneCard} ${s[`zone-${meta.tone}`]} ${active ? s.zoneActive : ''}`}
+                className={`${s.zoneCard} ${heat ? '' : s[`zone-${meta.tone}`]} ${active ? s.zoneActive : ''}`}
                 aria-pressed={active}
                 onClick={() => {
                   setSelectedCameraId(null);
@@ -251,7 +283,9 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
                 <span className={s.zoneHead}>
                   <strong>{zone.name}</strong>
                 </span>
-                {zone.status === 'ACTIVE' && info?.onlineCount
+                {heat && zone.status === 'ACTIVE'
+                  ? <span className={s.zoneMeta}>{crowdSummary(heat.get(zone.zoneId))}</span>
+                  : zone.status === 'ACTIVE' && info?.onlineCount
                   ? <span className={s.zoneMeta}>{info.onlineCount} {info.onlineCount === 1 ? 'camera' : 'cameras'} online</span>
                   : <span className={s.zoneMeta}>{meta.label}</span>}
               </button>
@@ -283,6 +317,10 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
 
   return <OperatorLayout title="Floor map">{content}</OperatorLayout>;
 }
+
+const levelText = (level?: keyof typeof CROWD_LEVEL_LABEL | null) => (level ? CROWD_LEVEL_LABEL[level] : '—');
+const densityText = (zone: ZoneRecord, density?: number | null) =>
+  typeof density === 'number' ? formatDensity(density) : zone.areaM2 ? '—' : 'No zone area entered';
 
 function ManagerCameraPopup({ camera, zones, onClose }: { camera: CameraRecord; zones: ZoneRecord[]; onClose: () => void }) {
   return (

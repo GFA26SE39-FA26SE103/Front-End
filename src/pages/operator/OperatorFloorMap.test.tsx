@@ -2,6 +2,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getCrowdHeatmap } from '../../api/crowdHeatmap';
 import { getCameraPreview, listCameraMappings, listCameras } from '../../api/cameras';
 import { listCheckoutCounters, listCounterCheckoutMappings } from '../../api/checkout';
 import { getFloorMap, listFloors, listSupermarkets, listZones } from '../../api/floors';
@@ -12,6 +13,8 @@ vi.mock('../../api/cameras', () => ({
   listCameraMappings: vi.fn(),
   listCameras: vi.fn(),
 }));
+
+vi.mock('../../api/crowdHeatmap', () => ({ getCrowdHeatmap: vi.fn() }));
 
 vi.mock('../../api/checkout', () => ({
   listCheckoutCounters: vi.fn(),
@@ -93,23 +96,70 @@ const renderManagerPage = (path = '/manager/floor-map') => render(
   </MemoryRouter>,
 );
 
-describe('OperatorFloorMap', () => {
-  beforeEach(() => {
-    vi.mocked(listCheckoutCounters).mockResolvedValue([]);
-    vi.mocked(listCounterCheckoutMappings).mockResolvedValue([]);
-    vi.mocked(listSupermarkets).mockResolvedValue([{ supermarketId: 'store-1', code: 'STORE', name: 'Central store', address: null, status: 'ACTIVE' }]);
-    vi.mocked(listFloors).mockResolvedValue([floor]);
-    vi.mocked(listZones).mockResolvedValue([zone('zone-a', 'Checkout', 0.1), zone('zone-b', 'Entrance', 0.4), zone('zone-c', 'Aisles', 0.7)]);
-    vi.mocked(listCameras).mockResolvedValue([camera('cam-1', 'CAM-01', 'ONLINE'), camera('cam-2', 'CAM-02', 'OFFLINE')]);
-    vi.mocked(listCameraMappings).mockImplementation(async (cameraId) => cameraId === 'cam-1'
-      ? [{ cameraZoneId: 'm1', cameraId: 'cam-1', zoneId: 'zone-a', roiPolygon: [], status: 'ACTIVE' }]
-      : [{ cameraZoneId: 'm2', cameraId: 'cam-2', zoneId: 'zone-b', roiPolygon: [], status: 'ACTIVE' }]);
-    vi.mocked(getFloorMap).mockResolvedValue(new Blob(['map'], { type: 'image/png' }));
-    vi.mocked(getCameraPreview).mockResolvedValue(new Blob(['frame'], { type: 'image/jpeg' }));
-    URL.createObjectURL = vi.fn(() => 'blob:test');
-    URL.revokeObjectURL = vi.fn();
+const heatSettings = { windowSeconds: 60, mediumDensity: 0.25, highDensity: 0.5, veryHighDensity: 1 };
+const heatZones = [
+  { zoneId: 'zone-a', peopleCount: 6, averagePeople: 5.4, density: 0.54, level: 'HIGH' as const },
+  { zoneId: 'zone-b', peopleCount: 1, averagePeople: 1, density: null, level: null },
+  { zoneId: 'zone-c', peopleCount: null, averagePeople: null, density: null, level: null },
+];
+
+beforeEach(() => {
+  vi.mocked(listCheckoutCounters).mockResolvedValue([]);
+  vi.mocked(listCounterCheckoutMappings).mockResolvedValue([]);
+  vi.mocked(listSupermarkets).mockResolvedValue([{ supermarketId: 'store-1', code: 'STORE', name: 'Central store', address: null, status: 'ACTIVE' }]);
+  vi.mocked(listFloors).mockResolvedValue([floor]);
+  vi.mocked(listZones).mockResolvedValue([zone('zone-a', 'Checkout', 0.1), zone('zone-b', 'Entrance', 0.4), zone('zone-c', 'Aisles', 0.7)]);
+  vi.mocked(listCameras).mockResolvedValue([camera('cam-1', 'CAM-01', 'ONLINE'), camera('cam-2', 'CAM-02', 'OFFLINE')]);
+  vi.mocked(listCameraMappings).mockImplementation(async (cameraId) => cameraId === 'cam-1'
+    ? [{ cameraZoneId: 'm1', cameraId: 'cam-1', zoneId: 'zone-a', roiPolygon: [], status: 'ACTIVE' }]
+    : [{ cameraZoneId: 'm2', cameraId: 'cam-2', zoneId: 'zone-b', roiPolygon: [], status: 'ACTIVE' }]);
+  vi.mocked(getFloorMap).mockResolvedValue(new Blob(['map'], { type: 'image/png' }));
+  vi.mocked(getCameraPreview).mockResolvedValue(new Blob(['frame'], { type: 'image/jpeg' }));
+  URL.createObjectURL = vi.fn(() => 'blob:test');
+  URL.revokeObjectURL = vi.fn();
+});
+
+describe('OperatorFloorMap heatmap', () => {
+  it('colours measured Zones and never shows a missing signal as zero', async () => {
+    vi.mocked(getCrowdHeatmap).mockResolvedValue({ generatedAt: '', settings: heatSettings, zones: heatZones });
+    renderPage();
+    await userEvent.click(await screen.findByRole('tab', { name: 'Heatmap' }));
+    expect(await screen.findByRole('img', { name: 'Checkout: 6 people' })).toHaveTextContent('6');
+    expect(screen.getByRole('img', { name: 'Entrance: 1 person' })).toBeVisible();
+    expect(screen.getByRole('img', { name: 'Aisles: No data' })).toHaveTextContent('–');
+    expect([...document.querySelectorAll('[data-heat-level]')].map((node) => node.getAttribute('data-heat-level'))).toEqual(['HIGH']);
+    const legend = screen.getByRole('list', { name: 'Heatmap legend' });
+    expect(within(legend).getByText('High ≥ 0.50')).toBeVisible();
+    expect(screen.getByText('People/m² · 1 min average')).toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', { name: /6 people · High/ }));
+    const crowd = screen.getByRole('region', { name: 'Crowd in selected zone' });
+    expect(within(crowd).getByText('0.54 people/m²')).toBeVisible();
+    expect(within(crowd).getByText('5.4')).toBeVisible();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Coverage' }));
+    expect(screen.queryByRole('img', { name: 'Checkout: 6 people' })).toBeNull();
+    expect(screen.getByRole('list', { name: 'Camera coverage legend' })).toBeVisible();
   });
 
+  it('hides old counts when the heatmap cannot be read', async () => {
+    vi.mocked(getCrowdHeatmap).mockRejectedValue(new Error('Heatmap offline.'));
+    renderPage();
+    await userEvent.click(await screen.findByRole('tab', { name: 'Heatmap' }));
+    expect(await screen.findByText('Heatmap offline.')).toBeVisible();
+    expect(screen.getByRole('img', { name: 'Checkout: No data' })).toBeVisible();
+  });
+
+  it('is not offered to the Manager', async () => {
+    vi.mocked(getCrowdHeatmap).mockReset();
+    renderManagerPage('/manager/floor-map?view=heatmap');
+    expect(await screen.findByRole('list', { name: 'Camera coverage legend' })).toBeVisible();
+    expect(screen.queryByRole('tab', { name: 'Heatmap' })).toBeNull();
+    expect(getCrowdHeatmap).not.toHaveBeenCalled();
+  });
+});
+
+describe('OperatorFloorMap', () => {
   it('shows the floor plan and derives each zone status from its mapped cameras', async () => {
     renderPage();
 
