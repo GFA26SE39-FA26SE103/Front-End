@@ -250,51 +250,26 @@ it('routes the camera event and missing staff incident policy to their own SLA t
   expect(screen.queryByRole('heading', { name: 'Checkout Capacity Issue' })).not.toBeInTheDocument();
 });
 
-it('creates an inactive event type and edits its measurement through the event catalogue API', async () => {
-  const created: OperationalEventType = { ...eventType, eventTypeId: 'event-custom', code: 'CUSTOM_TYPE',
-    name: 'Custom event', measurementType: 'CROWD_DENSITY', status: 'INACTIVE' };
-  const edited: OperationalEventType = { ...created, name: 'New name', description: 'Details', measurementType: 'QUEUE_LENGTH' };
-  fetchEventApi.mockResolvedValueOnce(Response.json([]))
-    .mockResolvedValueOnce(Response.json(created)).mockResolvedValueOnce(Response.json(edited));
+it('edits an event type without exposing its code or measurement', async () => {
+  const edited: OperationalEventType = { ...eventType, name: 'New name', description: 'Details' };
+  fetchEventApi.mockResolvedValueOnce(Response.json([eventType])).mockResolvedValueOnce(Response.json(edited));
   render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
-  const add = screen.getByRole('button', { name: 'Add operational event type' });
-  await waitFor(() => expect(add).toBeEnabled());
-  fireEvent.click(add);
-  const create = within(screen.getByRole('dialog', { name: 'Add operational event type' }));
-  fireEvent.change(create.getByLabelText('Code'), { target: { value: 'custom type' } });
-  fireEvent.change(create.getByLabelText('Name'), { target: { value: created.name } });
-  fireEvent.change(create.getByLabelText('Measurement type'), { target: { value: 'crowd_density' } });
-  expect(create.queryByLabelText('Require before photo')).not.toBeInTheDocument();
-  fireEvent.click(await create.findByRole('checkbox', { name: /Check aisle/ }));
-  expect(create.queryByText('Old task')).not.toBeInTheDocument();
-  fireEvent.click(create.getByRole('button', { name: 'Create operational event type' }));
-
-  const edit = await screen.findByRole('button', { name: 'Edit Custom event' });
-  expect(screen.getByRole('cell', { name: 'Inactive' })).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Activate Custom event' })).toBeVisible();
-  expect(endpoint(fetchEventApi.mock.calls[1][0])).toBe(eventPath);
-  expect(fetchEventApi.mock.calls[1][1]?.method).toBe('POST');
-  const { eventTypeId: id, ...createPayload } = created;
-  expect(JSON.parse(String(fetchEventApi.mock.calls[1][1]?.body))).toEqual(createPayload);
-  fireEvent.click(edit);
+  fireEvent.click(await screen.findByRole('button', { name: `Edit ${eventType.name}` }));
+  expect(screen.queryByRole('button', { name: /^Add/ })).not.toBeInTheDocument();
   const form = within(screen.getByRole('dialog', { name: 'Edit operational event type' }));
-  expect(form.getByLabelText('Code')).toHaveAttribute('readonly');
+  for (const label of ['Code', 'Measurement type', 'Require before photo']) expect(form.queryByLabelText(label)).not.toBeInTheDocument();
+  expect(form.getByText('Edit task mapping from type details.')).toBeInTheDocument();
   fireEvent.change(form.getByLabelText('Name'), { target: { value: edited.name } });
   fireEvent.change(form.getByLabelText('Description'), { target: { value: 'Details' } });
-  expect(mappingWrite).toHaveBeenCalledWith(eventPath + '/event-custom/task-types', ['custom']);
-  expect(form.queryByRole('checkbox', { name: /Check aisle/ })).not.toBeInTheDocument();
-  expect(form.getByText('Edit task mapping from type details.')).toBeInTheDocument();
-  fireEvent.change(form.getByLabelText('Measurement type'), { target: { value: edited.measurementType } });
   fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
 
   expect(await screen.findByRole('button', { name: 'Edit New name' })).toBeVisible();
-  expect(mappingWrite).toHaveBeenLastCalledWith(eventPath + '/event-custom/task-types', ['custom']);
-  expect(endpoint(fetchEventApi.mock.calls[2][0])).toBe(`${eventPath}/${id}`);
-  expect(fetchEventApi.mock.calls[2][1]?.method).toBe('PUT');
-  expect(JSON.parse(String(fetchEventApi.mock.calls[2][1]?.body))).toEqual({
-    name: edited.name, description: edited.description, measurementType: edited.measurementType, status: 'INACTIVE',
+  expect(endpoint(fetchEventApi.mock.calls[1][0])).toBe(`${eventPath}/${eventType.eventTypeId}`);
+  expect(fetchEventApi.mock.calls[1][1]?.method).toBe('PUT');
+  expect(JSON.parse(String(fetchEventApi.mock.calls[1][1]?.body))).toEqual({
+    name: edited.name, description: edited.description, measurementType: eventType.measurementType, status: 'ACTIVE',
   });
-  expect(createIncidentType).not.toHaveBeenCalled();
+  expect(mappingWrite).not.toHaveBeenCalled();
   expect(updateIncidentType).not.toHaveBeenCalled();
 });
 
@@ -303,7 +278,6 @@ it('keeps staff incident types available when the backend lacks the operational 
   fetchEventApi.mockResolvedValueOnce(new Response(null, { status: 404 }));
   render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
   expect(await screen.findByRole('alert')).toHaveTextContent('currently unavailable');
-  expect(screen.getByRole('button', { name: 'Add operational event type' })).toBeDisabled();
   expect(screen.queryByRole('button', { name: /^Checkout Capacity Issue/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: 'Staff incident types' }));
   expect(await screen.findByRole('button', { name: 'Edit Other Operational Issue' })).toBeVisible();
@@ -355,6 +329,7 @@ it('adds and edits a staff incident type through the catalogue actions', async (
   fireEvent.change(create.getByLabelText('Code'), { target: { value: 'other operational issue' } });
   fireEvent.change(create.getByLabelText('Name'), { target: { value: staffType.name } });
   fireEvent.click(await create.findByRole('checkbox', { name: /Check aisle/ }));
+  expect(create.queryByText('Old task')).not.toBeInTheDocument();
   fireEvent.click(create.getByRole('button', { name: 'Create incident type' }));
 
   const edit = await screen.findByRole('button', { name: `Edit ${staffType.name}` });
