@@ -103,11 +103,12 @@ export default function OperatorSurveillance() {
     window.addEventListener('keydown',close);
     return ()=>window.removeEventListener('keydown',close);
   },[expanded]);
-  return <OperatorLayout title="Surveillance"><div className={s.workspace}>
+  return <OperatorLayout title="Surveillance" actions={<div className={s.filter}>
+    {cameras.length > 0 && <span>{filtered.length} active camera{filtered.length === 1 ? '' : 's'}</span>}
+    <select aria-label="Floor" value={floor} onChange={e=>changeView(e.target.value,0)}><option value="">All floors</option>{floors.map(f=><option key={f.floorId} value={f.floorId}>{f.name}</option>)}</select>
+  </div>}><div className={s.workspace}>
     {activityFailures.length > 0 && <p role="alert" className={s.activityNote}>Activity unavailable: {activityFailures.join(', ')}. <Button variant="secondary" onClick={() => { events.refresh(); incidents.refresh(); }}>Retry activity</Button></p>}
-    {!events.data && !events.error && <p role="status" className={s.activityNote}>Loading camera activity…</p>}
     {incompleteMarkers && <p className={s.activityNote}>Camera markers may be incomplete: based on the latest {EVENT_PAGE_SIZE} active events and {ACTIVITY_LIST_LIMIT} open incidents.</p>}
-    <div className={s.toolbar}><label>Floor <select value={floor} onChange={e=>changeView(e.target.value,0)}><option value="">All floors</option>{floors.map(f=><option key={f.floorId} value={f.floorId}>{f.name}</option>)}</select></label><span>{filtered.length} active cameras</span></div>
     {error&&<div role="alert">{error} <Button variant="secondary" onClick={()=>setRetry(n=>n+1)}>Retry</Button></div>}
     {loading&&!cameras.length?<p role="status">Loading cameras…</p>:!filtered.length?<p role="status">No active cameras{floor?' on this floor':''}.</p>:null}
     <div className={s.grid} style={{gridTemplateColumns:`repeat(${gridColumns(displayed.length)}, minmax(0, 1fr))`}}>

@@ -13,7 +13,7 @@ vi.mock('../../api/incidents', () => ({ listIncidents: vi.fn() }));
 vi.mock('../../api/operationalEvents', () => ({ listOperationalEvents: vi.fn() }));
 vi.mock('../../api/cameras',()=>({listCameras:vi.fn()}));
 vi.mock('./operatorData',()=>({loadStoreFloors:vi.fn(),healthLabel:()=> 'Healthy',healthTone:()=> 'success',messageOf:()=> 'Could not refresh cameras.'}));
-vi.mock('../../components/OperatorLayout',()=>({OperatorLayout:({children}:{children:React.ReactNode})=><div>{children}</div>}));
+vi.mock('../../components/OperatorLayout',()=>({OperatorLayout:({actions,children}:{actions?:React.ReactNode;children:React.ReactNode})=><div>{actions}{children}</div>}));
 const starts=vi.fn();
 vi.mock('../../components/CameraLivePreview',()=>({CameraLivePreview:({cameraId}:{cameraId:string})=>{starts(cameraId);return <div data-testid="camera-player">{cameraId}</div>;}}));
 const camera=(id:number,status='ACTIVE')=>({cameraId:`camera-${id}`,floorId:'floor-1',code:`C${String(id).padStart(3,'0')}`,name:`Camera ${id}`,status,manufacturer:null,model:null,serialNumber:null,installedAt:null,warrantyExpiresAt:null,mapX:null,mapY:null,mapRotationDeg:null,healthStatus:'HEALTHY',lastSeenAt:null});

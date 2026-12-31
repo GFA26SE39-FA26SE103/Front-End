@@ -18,7 +18,7 @@ const NAV = [
   { to: '/operator/notifications', label: 'Notifications', icon: 'nav-bell', activeIcon: 'nav-bell-active' },
 ];
 
-export function OperatorLayout({ title, subtitle, children, updatedAt, timeZone }: { title: string; subtitle?: string; children: ReactNode } & PageSnapshotProps) {
+export function OperatorLayout({ title, subtitle, actions, children, updatedAt, timeZone }: { title: string; subtitle?: string; actions?: ReactNode; children: ReactNode } & PageSnapshotProps) {
   return (
     <div className={a.shell}>
       <nav className={a.nav} aria-label="Operator">
@@ -52,6 +52,7 @@ export function OperatorLayout({ title, subtitle, children, updatedAt, timeZone 
             {subtitle && <p className={a.subtitle}>{subtitle}</p>}
           </div>
           <div style={{ flex: 1 }} />
+          {actions}
           <PageUpdatedAt updatedAt={updatedAt} timeZone={timeZone} />
           <ThemeToggle />
         </header>
