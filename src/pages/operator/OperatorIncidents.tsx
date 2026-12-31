@@ -103,15 +103,12 @@ function IncidentPage({ id }: { id: string }) {
   const { data, error, checkedAt, refresh } = useTaskPolling(load, confirm, 'incidents');
   return <OperatorLayout title="Incident details" updatedAt={error ? undefined : checkedAt?.toISOString()}>
     <div ref={scroll} className={list.page}>
-      <div className={list.heading}>
-        <DetailBack fallback="/operator/incidents" />
-        {data?.isOpen && !dismissed && loadSession()?.user.role === 'OPERATOR' &&
-          <Button variant="dangerGhost" disabled={!!error} onClick={() => setConfirm(true)}>Dismiss</Button>}
-      </div>
+      <div><DetailBack fallback="/operator/incidents" /></div>
       {error && <p role="alert" className={s.error}>{error}{data ? ' Showing the last successful result; dismissal is disabled until refreshed.' : ''} <Button variant="secondary" onClick={refresh}>Retry detail</Button></p>}
-      {data && <div className={`${detail.panel} ${s.incidentPanel}`}><div className={`${detail.grid} ${s.incidentDetail}`} role="region" aria-label="Incident details">
-        <IncidentSections incident={data} workspace="operator" />
-      </div></div>}
+      {data && <div className={detail.panel} role="region" aria-label="Incident details">
+        <IncidentSections incident={data} workspace="operator" action={data.isOpen && !dismissed && loadSession()?.user.role === 'OPERATOR' &&
+          <Button variant="dangerGhost" disabled={!!error} onClick={() => setConfirm(true)}>Dismiss</Button>} />
+      </div>}
       {!data && !error && <p role="status">Loading incident…</p>}
       {dismissed && <p role="status" className={s.success}>Incident dismissed. The reason is recorded in the audit log.</p>}
       {confirm && data && <DismissDialog incident={data} onStale={refresh} onClose={() => setConfirm(false)} onDone={() => {

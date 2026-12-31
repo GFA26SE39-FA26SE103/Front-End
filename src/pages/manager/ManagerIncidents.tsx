@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ApiError, apiFetch } from '../../api/client';
 import { DetailBack, DetailLink } from './DetailNavigation';
 import { FilterSearch } from './FilterSearch';
@@ -35,8 +35,8 @@ function Status({ status }: { status: string }) {
   return <Chip tone={status === 'CLOSED' || status === 'VERIFIED' ? 'success' : ['DISMISSED', 'CANCELLED'].includes(status) ? 'neutral' : 'warning'}>{label(status)}</Chip>;
 }
 
-function EvidenceMedia({ url, incidentId, label, audio, retryable = false }: {
-  url?: string; incidentId?: string; label: string; audio?: boolean; retryable?: boolean;
+function EvidenceMedia({ url, incidentId, label, audio, retryable = false, full = false }: {
+  url?: string; incidentId?: string; label: string; audio?: boolean; retryable?: boolean; full?: boolean;
 }) {
   const [src, setSrc] = useState('');
   const [failed, setFailed] = useState(false);
@@ -64,7 +64,7 @@ function EvidenceMedia({ url, incidentId, label, audio, retryable = false }: {
   if (audio) return <audio controls aria-label={label} src={src} onError={() => setFailed(true)} />;
   return <>
     <button className={detail.thumbnail} onClick={() => setOpen(true)} aria-label={`Enlarge ${label}`}>
-      <img className={detail.photo} src={src} alt={label} onError={() => setFailed(true)} />
+      <img className={full ? detail.frame : detail.photo} src={src} alt={label} onError={() => setFailed(true)} />
     </button>
     {open && <Dialog title={label} className={detail.preview} busy={false} onClose={() => setOpen(false)}>
       <img src={src} alt={label} onError={retryable ? () => setFailed(true) : undefined} />
@@ -87,10 +87,10 @@ function StaffReport({ reportId, compact = false }: { reportId: string; compact?
     {error ? <><p className={s.error} role="alert">{error}</p><Button variant="secondary" onClick={() => { setError(''); setAttempt(n => n + 1); }}>Retry report</Button></>
       : !report ? <p className={s.note} role="status">Loading staff report…</p> : <>
         {!compact && <><strong>{report.title}</strong>{report.description && <p>{report.description}</p>}</>}
-        {report.locationDescription && <dl className={s.facts}><div><dt>Location</dt><dd>{report.locationDescription}</dd></div></dl>}
+        {report.locationDescription && <dl className={detail.facts}><div><dt>Location</dt><dd>{report.locationDescription}</dd></div></dl>}
         {!compact && <h3 className={detail.evidence}>Evidence</h3>}
         {report.photos.length > 0 && <div className={detail.photos}>{report.photos.map((photo, index) =>
-          <EvidenceMedia retryable={compact} key={photo.mediaId + photo.imageUrl} label={`Staff report photo ${index + 1}`} url={photo.imageUrl} />)}</div>}
+          <EvidenceMedia full={report.photos.length === 1} retryable={compact} key={photo.mediaId + photo.imageUrl} label={`Staff report photo ${index + 1}`} url={photo.imageUrl} />)}</div>}
         {report.voiceNote && <EvidenceMedia retryable={compact} key={report.voiceNote.imageUrl} audio label="Voice note" url={report.voiceNote.imageUrl} />}
         {!report.photos.length && !report.voiceNote && <p className={s.note}>No evidence attached.</p>}
         {compact && <details><summary>Report details</summary><strong>{report.title}</strong>{report.description && <p>{report.description}</p>}</details>}
@@ -116,79 +116,66 @@ function IncidentDetail({ id }: { id: string }) {
       .catch(reason => { if (!controller.signal.aborted) setError(problem(reason)); });
     return () => controller.abort();
   }, [id, attempt]);
-  return <div className={detail.grid} role="region" aria-label="Incident details">
+  return <div className={detail.panel} role="region" aria-label="Incident details">
     {error ? <><p className={s.error} role="alert">{error}</p><Button variant="secondary" onClick={() => { setError(''); setAttempt(n => n + 1); }}>Retry detail</Button></>
       : !incident ? <p className={s.note} role="status">Loading incident…</p> : <IncidentSections incident={incident} workspace="manager" />}
   </div>;
 }
 
-export function IncidentSections({ incident, workspace }: { incident: IncidentRow; workspace: 'manager' | 'operator' }) {
-  const evidence = (incident.staffReportId ? <StaffReport key={incident.staffReportId} reportId={incident.staffReportId} compact={workspace === 'operator'} /> : (
-          <section className={detail.section}>
-            <h3>{incident.detection ? 'Detection evidence' : 'Evidence'}</h3>
-            {incident.detection && <dl className={s.facts}>
-              <div><dt>Camera</dt><dd>{workspace === 'operator'
-                ? <DetailLink to={`/operator/cameras/${encodeURIComponent(incident.detection.cameraId)}`}>Open monitoring · {incident.detection.cameraName || 'Camera'}</DetailLink>
-                : incident.detection.cameraName}</dd></div>
-              <div><dt>Detected</dt><dd>{date(incident.detection.detectedAt)}</dd></div>
-              {incident.detection.endedAt && <div><dt>Recovered</dt><dd>{date(incident.detection.endedAt)}</dd></div>}
-            </dl>}
-            {incident.detection?.hasEvidence
-              ? <EvidenceMedia incidentId={incident.incidentId} label={incident.detection.method === 'SPILL' || incident.detection.method === 'OBSTRUCTION' ? 'Detection frame' : 'Fall detection frame'} />
-              : <p className={s.note}>No evidence attached.</p>}
-          </section>
-        ));
-  if (workspace === 'operator') return <>
-    <section className={detail.section}>
-      <h2 className={detail.title}>{incident.title}</h2>
-      <div className={s.badges}><Status status={incident.status} />{incident.slaPriorityCode && <Chip tone="neutral">{incident.slaPriorityCode}</Chip>}</div>
-      {incident.description && <p>{incident.description}</p>}
-      <dl className={s.facts}><div><dt>Incident type</dt><dd>{incident.incidentTypeName ?? '—'}</dd></div><div><dt>Zone</dt><dd>{incident.zoneName}</dd></div></dl>
-      {incident.statusReason && <p className={s.note}>{incident.status === 'CLOSED' && incident.statusReason === 'ALL_MANDATORY_TASKS_VERIFIED'
-        ? 'Closed automatically after all required tasks were verified.' : incident.status === 'DISMISSED' ? `Dismissal reason: ${incident.statusReason}` : incident.statusReason}</p>}
-    </section>
-    <section className={detail.section}>
-      <h3>Linked tasks</h3>
-      {incident.mandatoryTasks > 0 && <p className={s.note}>Required tasks verified: {incident.verifiedMandatoryTasks}/{incident.mandatoryTasks}</p>}
-      {incident.isOpen && incident.mandatoryTasks > 0 && <p className={s.note}>Closes automatically when all required tasks are verified.</p>}
-      {incident.tasks.length ? <div className={s.tableWrap}><table className={s.table} aria-label="Linked tasks">
-        <thead><tr><th scope="col">Task</th><th scope="col">Requirement</th><th scope="col">Status</th><th scope="col">Staff</th><th scope="col">Actions</th></tr></thead>
-        <tbody>{incident.tasks.map(task => <tr key={task.taskId}><th scope="row"><DetailLink to={`/operator/tasks/${encodeURIComponent(task.taskId)}`}>{task.title}</DetailLink></th>
-          <td>{task.isMandatory ? 'Required' : 'Optional'}</td><td><Status status={task.status} /></td><td>{task.assigneeName ?? 'Unassigned'}</td>
-          <td><DetailLink to={`/operator/tasks/${encodeURIComponent(task.taskId)}`}>Open task</DetailLink></td></tr>)}</tbody>
-      </table></div> : incident.isOpen ? <div role="status">
-        <strong>Needs attention · No linked tasks</strong>
-        <p className={s.note}>Arrange a response and ask an administrator to check task mapping and SLA.</p>
-        <DetailLink to="/operator/tasks">Open tasks</DetailLink>
-      </div> : <p className={s.note}>No linked tasks.</p>}
-    </section>
-    {evidence}
-    <section className={detail.section}><h3>SLA &amp; timeline</h3><dl className={s.facts}>
-      <div><dt>Created</dt><dd>{date(incident.createdAt)}</dd></div><div><dt>Resolve by</dt><dd>{date(incident.resolutionDeadlineAt)}</dd></div>
-      {incident.closedAt && <div><dt>{incident.status === 'DISMISSED' ? 'Dismissed at' : 'Closed at'}</dt><dd>{date(incident.closedAt)}</dd></div>}
-    </dl></section>
-  </>;
+export function IncidentSections({ incident, workspace, action }: { incident: IncidentRow; workspace: 'manager' | 'operator'; action?: ReactNode }) {
+  const { detection } = incident;
+  const operator = workspace === 'operator';
+  // An AI title already names the type and Zone, and its description repeats both.
+  const missing = [incident.incidentTypeName, incident.zoneName].filter(value => value && !incident.title.toLowerCase().includes(value.toLowerCase()));
+  const camera = detection && (operator
+    ? <DetailLink to={`/operator/cameras/${encodeURIComponent(detection.cameraId)}`}>Open camera · {detection.cameraName || 'Camera'}</DetailLink>
+    : detection.cameraName);
+  const evidence = incident.staffReportId ? <StaffReport key={incident.staffReportId} reportId={incident.staffReportId} compact={operator} />
+    : detection?.hasEvidence ? <section className={detail.section}>
+      <div className={detail.sectionHead}><h3>Detection evidence</h3>{camera}</div>
+      <EvidenceMedia full incidentId={incident.incidentId} label={detection.method === 'SPILL' || detection.method === 'OBSTRUCTION' ? 'Detection frame' : 'Fall detection frame'} />
+    </section> : null;
   return <>
-      <div className={detail.summary}>
-        <section className={detail.section}><h2 className={detail.title}>{incident.title}</h2><div className={s.badges}><Status status={incident.status} />{incident.slaPriorityCode && <Chip tone="neutral">SLA {incident.slaPriorityCode}</Chip>}</div>
-          {incident.description && <p>{incident.description}</p>}
-          <dl className={s.facts}>
-            <div><dt>Incident type</dt><dd>{incident.incidentTypeName ?? '—'}</dd></div><div><dt>Zone</dt><dd>{incident.zoneName}</dd></div>
-          </dl>{incident.statusReason && <p className={s.note}>{incident.statusReason}</p>}
-          <h3 className={detail.evidence}>{incident.tasks.length === 1 ? 'Linked task' : 'Linked tasks'}</h3>
-          {incident.tasks.length ? <ul className={detail.tasks}>{incident.tasks.map(task => <li key={task.taskId}><DetailLink to={`/${workspace}/tasks/${encodeURIComponent(task.taskId)}`}>{task.title}</DetailLink><Status status={task.status} />
-          </li>)}</ul> : <p className={s.note}>No linked tasks.</p>}
-        </section>
+    <section className={`${detail.section} ${detail.header}`}>
+      <div className={detail.headline}>
+        <h2 className={detail.title}>{incident.title}</h2>
+        <div className={detail.badges}><Status status={incident.status} />{incident.slaPriorityCode && <Chip tone="neutral">{incident.slaPriorityCode}</Chip>}
+          {missing.length > 0 && <span className={detail.muted}>{missing.join(' · ')}</span>}</div>
+        {incident.description && !detection && <p>{incident.description}</p>}
+        {incident.statusReason && <p className={detail.muted}>{incident.status === 'CLOSED' && incident.statusReason === 'ALL_MANDATORY_TASKS_VERIFIED'
+          ? 'Closed automatically after all required tasks were verified.' : incident.status === 'DISMISSED' ? `Dismissal reason: ${incident.statusReason}` : incident.statusReason}</p>}
+      </div>
+      {action}
+    </section>
+    <div className={evidence ? detail.columns : detail.even}>
+      {evidence}
+      <div className={detail.side}>
         <section className={detail.section}>
-          <h3>SLA &amp; timeline</h3>
-          <dl className={s.facts}>
-            <div><dt>Created</dt><dd>{date(incident.createdAt)}</dd></div><div><dt>Resolve by</dt><dd>{date(incident.resolutionDeadlineAt)}</dd></div>
+          <h3>Timeline</h3>
+          <dl className={detail.facts}>
+            <div><dt>{detection ? 'Detected' : 'Reported'}</dt><dd>{date(detection?.detectedAt ?? incident.createdAt)}</dd></div>
+            {detection?.endedAt && <div><dt>Recovered</dt><dd>{date(detection.endedAt)}</dd></div>}
+            <div><dt>Resolve by</dt><dd>{date(incident.resolutionDeadlineAt)}</dd></div>
             {incident.closedAt && <div><dt>{incident.status === 'DISMISSED' ? 'Dismissed at' : 'Closed at'}</dt><dd>{date(incident.closedAt)}</dd></div>}
+            {detection && !evidence && <div><dt>Camera</dt><dd>{camera}</dd></div>}
           </dl>
         </section>
+        <section className={detail.section}>
+          <div className={detail.sectionHead}><h3>Linked tasks</h3>
+            {incident.mandatoryTasks > 0 && <span className={detail.muted}>{incident.verifiedMandatoryTasks}/{incident.mandatoryTasks} verified</span>}</div>
+          {incident.tasks.length ? <ul className={detail.tasks}>{incident.tasks.map(task => <li key={task.taskId}>
+            <DetailLink className={detail.task} to={`/${workspace}/tasks/${encodeURIComponent(task.taskId)}`}>
+              <strong>{task.title}</strong>
+              <span className={detail.badges}><Status status={task.status} /><span className={detail.muted}>{task.assigneeName ?? 'Unassigned'}{task.isMandatory ? '' : ' · Optional'}</span></span>
+            </DetailLink>
+          </li>)}</ul> : operator && incident.isOpen ? <div role="status">
+            <strong>Needs attention · No linked tasks</strong>
+            <p className={detail.muted}>Arrange a response and ask an administrator to check task mapping and SLA.</p>
+            <DetailLink to="/operator/tasks">Open tasks</DetailLink>
+          </div> : <p className={detail.muted}>No linked tasks.</p>}
+        </section>
       </div>
-        {evidence}
-
+    </div>
   </>;
 }
 

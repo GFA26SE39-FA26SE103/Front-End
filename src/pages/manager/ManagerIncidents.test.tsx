@@ -88,7 +88,7 @@ it('keeps cancelled linked tasks visible on a dismissed incident', async () => {
   const panel = await screen.findByRole('region', { name: 'Incident details' });
   expect(await within(panel).findByText('Dismissed')).toBeInTheDocument();
   expect(within(panel).getByText('Cancelled')).toBeInTheDocument();
-  expect(within(panel).getByRole('link', { name: 'Cancelled cleanup' })).toHaveAttribute('href', '/manager/tasks/cancelled-task');
+  expect(within(panel).getByRole('link', { name: /Cancelled cleanup/ })).toHaveAttribute('href', '/manager/tasks/cancelled-task');
 });
 
 it('opens the specific incident linked from recommendation evidence and can close it', async () => {

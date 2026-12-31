@@ -57,12 +57,9 @@
 .photoPlaceholder { display: grid; place-items: center; color: var(--color-text-muted); font-size: 12px; }
 .photo figcaption { color: var(--color-text-muted); font-size: 11.5px; }
 
-.incidentPanel { width: 100%; }
-
 .rowActions { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 
 .stack summary { cursor: pointer; font-size: 13px; font-weight: 600; }
 .tools { justify-content: flex-start; }
 .tools button[aria-pressed="true"] { border-color: var(--color-primary); color: var(--color-primary); }
 
-.incidentDetail { grid-template-columns: minmax(0, 1fr); }

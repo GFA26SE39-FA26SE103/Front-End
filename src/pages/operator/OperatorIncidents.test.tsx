@@ -37,7 +37,7 @@ describe('Operator incident board', () => {
     render(<MemoryRouter initialEntries={['/operator/incidents/inc-1']}><Routes><Route path="/operator/incidents/:incidentId" element={<OperatorIncidentDetail />} /></Routes></MemoryRouter>);
     expect(await screen.findByText('Needs attention · No linked tasks')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Open tasks' })).toHaveAttribute('href', '/operator/tasks');
-    expect(screen.queryByText(/Required tasks verified: 0\/0/)).not.toBeInTheDocument();
+    expect(screen.queryByText('0/0 verified')).not.toBeInTheDocument();
     expect(screen.queryByText('Missing SLA')).not.toBeInTheDocument();
   });
 
@@ -100,17 +100,16 @@ describe('Operator incident board', () => {
     </MemoryRouter>);
     await user.click(await screen.findByRole('link', { name: /View details for Fallen/ }));
     expect(await screen.findByRole('img', { name: 'Fall detection frame' })).toHaveAttribute('src', 'blob:evidence');
-    expect(screen.getByRole('link', { name: 'Open monitoring · Aisle Cam' })).toHaveAttribute('href', '/operator/cameras/cam-7');
-    expect(screen.getByRole('link', { name: 'Respond to Fallen Person' })).toHaveAttribute('href', '/operator/tasks/task-16');
-    expect(screen.getByText('Required tasks verified: 0/1')).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Open task' })).toHaveAttribute('href', '/operator/tasks/task-16');
+    expect(screen.getByRole('link', { name: 'Open camera · Aisle Cam' })).toHaveAttribute('href', '/operator/cameras/cam-7');
+    expect(screen.getByRole('link', { name: /Respond to Fallen Person.*Unassigned/ })).toHaveAttribute('href', '/operator/tasks/task-16');
+    expect(screen.getByText('0/1 verified')).toBeVisible();
     expect(screen.queryByText('Closed at')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Enlarge Fall detection frame' }));
     expect(within(screen.getByRole('dialog')).getByRole('img')).toHaveAttribute('src', 'blob:evidence');
     expect(getIncidentEvidence).toHaveBeenCalledWith('inc-3', expect.any(AbortSignal));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close dialog' }));
     expect(screen.getByRole('button', { name: 'Dismiss' })).toBeEnabled();
-    expect(screen.getByRole('link', { name: 'Open monitoring · Aisle Cam' })).toHaveAttribute('href', '/operator/cameras/cam-7');
+    expect(screen.getByRole('link', { name: 'Open camera · Aisle Cam' })).toHaveAttribute('href', '/operator/cameras/cam-7');
     await user.click(screen.getByRole('link', { name: /Back to incidents/ }));
     expect(await screen.findByText('Page 2 of 2')).toBeInTheDocument();
     expect(screen.getByLabelText('Zone')).toHaveDisplayValue('Beverage Aisle');
@@ -123,6 +122,14 @@ describe('Operator incident board', () => {
     render(<MemoryRouter initialEntries={['/operator/incidents/inc-3']}><Routes><Route path="/operator/incidents/:incidentId" element={<OperatorIncidentDetail />} /></Routes></MemoryRouter>);
     expect(await screen.findByRole('img', { name: 'Detection frame' })).toHaveAttribute('src', 'blob:hazard-evidence');
     expect(screen.queryByRole('img', { name: 'Fall detection frame' })).not.toBeInTheDocument();
+  });
+
+  it('names the camera and skips the evidence card when an AI incident has no picture', async () => {
+    vi.mocked(getIncident).mockResolvedValue({ ...fallen, description: 'Aisle Cam detected a fall.', detection: { ...fallen.detection!, hasEvidence: false } });
+    render(<MemoryRouter initialEntries={['/operator/incidents/inc-3']}><Routes><Route path="/operator/incidents/:incidentId" element={<OperatorIncidentDetail />} /></Routes></MemoryRouter>);
+    expect(await screen.findByRole('link', { name: 'Open camera · Aisle Cam' })).toHaveAttribute('href', '/operator/cameras/cam-7');
+    expect(screen.queryByRole('heading', { name: 'Detection evidence' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Aisle Cam detected a fall.')).not.toBeInTheDocument();
   });
 
   it('requires a reason before dismissing an open incident', async () => {
@@ -173,7 +180,7 @@ describe('Operator incident board', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('Showing the last successful result');
       expect(screen.getByRole('heading', { name: open.title })).toBeVisible();
       expect(screen.getByRole('button', { name: 'Dismiss' })).toBeDisabled();
-      expect(screen.getByRole('link', { name: 'Open task' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /Clean spill/ })).toBeInTheDocument();
     } finally { vi.useRealTimers(); }
   });
   it('reserves detection metadata and evidence for details', async () => {
