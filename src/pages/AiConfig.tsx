@@ -3,7 +3,7 @@ import { listTaskTypes, type TaskType } from '../api/taskTypes';
 import { displayStatus } from '../displayStatus';
 import { ConfigFreshnessNotice } from '../realtime/ConfigFreshnessNotice';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AnnotatedPreview } from '../components/AnnotatedPreview';
 import { AdminLayout } from '../components/AdminLayout';
 import { getSetupOverview } from '../api/setup';
@@ -41,6 +41,11 @@ const inputRule = (r: MonitoringRule): RuleInput => ({ ...r, thresholdUnit: r.th
   clearDurationSec: r.clearDurationSec == null ? '' : String(r.clearDurationSec),
   warningExitThreshold: r.warningExitThreshold == null ? '' : String(r.warningExitThreshold),
   criticalExitThreshold: r.criticalExitThreshold == null ? '' : String(r.criticalExitThreshold) });
+/** Congestion is measured in people per m². A rule saved in people needs new thresholds, never a silent conversion. */
+const countBased = (r: Pick<MonitoringRule, 'eventCode' | 'thresholdUnit'>) => r.eventCode === 'CONGESTION' && r.thresholdUnit === 'PEOPLE';
+const editRule = (r: MonitoringRule): RuleInput => countBased(r)
+  ? { ...inputRule(r), thresholdUnit: 'PEOPLE_PER_M2', warningThreshold: '', criticalThreshold: '', warningExitThreshold: '', criticalExitThreshold: '' }
+  : inputRule(r);
 /** Shows "≥ enter" and, when a dead band is configured, "held until < exit". */
 const band = (enter: number | null, exit: number | null | undefined, unit: string) => `≥ ${enter}${exit != null && exit !== enter ? ` · held until < ${exit}` : ''} ${unit}`;
 const message = (e: unknown) => e instanceof ApiError && e.code === 'CONFIGURATION_CHANGED' ? 'Configuration changed. Refresh the page and try again.' : e instanceof Error ? e.message : 'The request could not be completed.';
@@ -296,7 +301,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
 
   const fillForm = (saved: MonitoringConfiguration | null) => {
     setName(saved?.name ?? 'Zone monitoring'); setConfidence(String(saved?.confidenceThreshold ?? .5));
-    setRules(saved?.rules.map(inputRule) ?? []); setDirty(false); setRulesMissing(false); setShowRequiredThresholds(false);
+    setRules(saved?.rules.map(editRule) ?? []); setDirty(false); setRulesMissing(false); setShowRequiredThresholds(false);
   };
   useEffect(() => {
     const controller = new AbortController();
@@ -315,9 +320,9 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
   const active = config?.status === 'ACTIVE';
   const showForm = editing && !active && !loadFailed;
   const locked = loading || busy || active;
-  const needsPeopleCount = (rule: MonitoringRule) => rule.enabled && ruleMode(rule, types) === 'CROWD_DENSITY';
+  const needsDensity = (rule: MonitoringRule) => rule.enabled && countBased(rule);
   const incidentBlocked = config?.rules.some(r => { const t = findType(r, types); return isIncident(r) && r.enabled && (!t || t.status !== 'ACTIVE' || !t.supported || !incidentCodes.has(t.code)); }) ?? false;
-  const densityBlocked = config?.rules.some(needsPeopleCount) ?? false;
+  const congestionBlocked = config?.rules.some(needsDensity) ?? false;
   const needsThresholdUpdate = config?.rules.some(rule => rule.enabled && Object.keys(validateThresholds(inputRule(rule)).errors).length > 0) ?? false;
   const available = types.filter(t => !rules.some(r => ruleKey(r) === t.eventTypeId));
   const ruleChoices = available.flatMap<{ value: string; label: string; type: RuleType; measurement?: MeasurementOption; unavailableReason?: string }>(type => {
@@ -332,8 +337,8 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
     if (type.status !== 'ACTIVE') return [];
     if (type.code === 'CONGESTION') {
       if (zone.zoneType === 'CHECKOUT') return [];
-      const measurement = type.measurementOptions?.find(option => option.mode === 'PEOPLE_COUNT' && option.supported);
-      return measurement ? [{ value: `${type.eventTypeId}:PEOPLE_COUNT`, label: type.name, type, measurement }] : [];
+      const measurement = type.measurementOptions?.find(option => option.mode === 'CROWD_DENSITY' && option.supported);
+      return measurement ? [{ value: `${type.eventTypeId}:CROWD_DENSITY`, label: type.name, type, measurement }] : [];
     }
     const supported = type.supported && type.measurementType === 'QUEUE_LENGTH';
     return supported ? [{ value: type.eventTypeId, label: type.name, type }] : [];
@@ -406,9 +411,6 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
           if (bounds && (sustain < bounds[0] || sustain > bounds[1])) throw new Error(label + ': sustain time must be between ' + bounds[0] + ' and ' + bounds[1] + ' seconds.');
           return { outcomeType: 'INCIDENT' as const, incidentTypeId: r.incidentTypeId, warningThreshold: null, criticalThreshold: null, thresholdUnit: null, warningExitThreshold: null, criticalExitThreshold: null, sustainSec: sustain, cooldownSec: seconds(r.cooldownSec, label + ' cooldown'), ...(clear !== undefined ? { clearDurationSec: clear } : {}), enabled: r.enabled, parametersJson: JSON.stringify(parameters) };
         }
-        if (r.enabled && ruleMode(r, types) === 'CROWD_DENSITY') {
-          throw new Error('Replace density-based rules with people-count rules before saving.');
-        }
         const { warning, critical, warningExit, criticalExit, errors } = validateThresholds(r);
         if (warning === null || critical === null || warningExit === null || criticalExit === null || Object.keys(errors).length) {
           throw new Error(label + ': check the threshold fields.');
@@ -437,7 +439,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
   }
   async function changeActive(value: boolean) {
     const version = value ? review?.configuration.updatedAt : config?.updatedAt;
-    if (!version || (value && (!review?.canActivate || dirty || densityBlocked || incidentBlocked || needsThresholdUpdate))) return;
+    if (!version || (value && (!review?.canActivate || dirty || congestionBlocked || incidentBlocked || needsThresholdUpdate))) return;
     await operation(async () => {
       const saved = await setMonitoringActive(zoneId, value, version);
       if (mounted.current) { apply(saved); setReview(null); setNotice(value ? 'Configuration activated. Monitoring worker requested; check live monitoring status to confirm it is running.' : 'Monitoring deactivated. Edit and save a new Draft before reactivation.'); }
@@ -514,7 +516,9 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
             <div><dt>Last saved</dt><dd>{formatTime(config.updatedAt)}</dd></div>
           </dl>
           {incidentBlocked && <p className={s.missingBox}>Disable inactive or unsupported incident rules before activation. Type availability for staff reports is separate from this rule’s Enabled setting.</p>}
-          {densityBlocked && <p className={s.missingBox}>{active ? 'This density trigger is still active. Deactivate and replace it with a people-count rule.' : 'Replace the density trigger with a people-count rule before activation.'}</p>}
+          {congestionBlocked && <p className={s.missingBox}>Congestion is measured in people/m². {active ? 'Deactivate, then edit' : 'Edit'} the configuration to set new thresholds.</p>}
+          {!active && !review && zone.areaM2 == null && config.rules.some(rule => rule.enabled && rule.eventCode === 'CONGESTION')
+            && <p className={s.missingBox}>Congestion needs the zone area. <Link to={`/admin/store-layout?floorId=${encodeURIComponent(zone.floorId)}&zoneId=${encodeURIComponent(zoneId)}`}>Enter it in Store layout</Link></p>}
           {!active && needsThresholdUpdate && <p className={s.missingBox}>Edit and save valid Warning and Critical thresholds before activation.</p>}
           <h3 className={s.section}>Monitoring rules</h3>
           {config.rules.length ? <div className={s.ruleTable} role="table" aria-label="Monitoring rules">
@@ -525,7 +529,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
               <span role="cell">{isIncident(r) ? 'Not applicable' : band(r.criticalThreshold, r.criticalExitThreshold, unitName(r.thresholdUnit))}</span>
               <span role="cell">{r.sustainSec}s</span>
               <span role="cell">{r.cooldownSec}s</span>
-              <span role="cell"><Chip tone={needsPeopleCount(r) ? 'warning' : r.enabled && active ? 'success' : 'neutral'}>{needsPeopleCount(r) ? 'Density-based trigger' : r.enabled ? active ? 'Enabled' : 'Enabled when active' : 'Disabled'}</Chip></span>
+              <span role="cell"><Chip tone={needsDensity(r) ? 'warning' : r.enabled && active ? 'success' : 'neutral'}>{needsDensity(r) ? 'Needs update' : r.enabled ? active ? 'Enabled' : 'Enabled when active' : 'Disabled'}</Chip></span>
               <div role="cell">{r.ruleId && !isIncident(r) && <>
                 <Button variant="secondary" disabled={busy} aria-haspopup="dialog"
                   aria-label={`Manage response policy for ${ruleName(r, types)}`} onClick={() => setPolicyRuleId(r.ruleId!)}>Edit responses</Button>
@@ -576,15 +580,13 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
           const checkoutMode = isCheckoutMode(mode);
           const supported = incident ? !!t?.supported && incidentCodes.has(t.code) : checkoutMode
             ? zone.zoneType === 'CHECKOUT' && !!t?.supported
-            : mode !== 'CROWD_DENSITY' && !!t?.measurementOptions?.some(option => option.mode === mode && option.supported);
+            : !!t?.measurementOptions?.some(option => option.mode === mode && option.supported);
           const parameters = incident || mode === 'CHECKOUT_CAPACITY' ? checkoutParameters(r) : {};
           const savedRule = config?.rules.find(saved => ruleKey(saved) === ruleKey(r));
           const referenceChanged = Number(parameters.referenceVersion ?? 0) !== Number(savedRule ? checkoutParameters(savedRule).referenceVersion ?? 0 : 0);
           return <section key={ruleKey(r)} className={s.rule}>
             <div className={s.head}><h3>{label}</h3><Button variant="secondary" className={s.deleteButton} disabled={locked} onClick={() => setRuleToRemove(r)}>Remove {label}</Button></div>
-            {mode === 'CROWD_DENSITY' && <strong>Density-based trigger</strong>}
-            {mode === 'CROWD_DENSITY' && <p className={s.missingBox}>Remove this rule and add Congestion using people count.</p>}
-            {!supported && mode !== 'CROWD_DENSITY' && <p className={s.help}>This measurement mode is unavailable.</p>}
+            {!supported && <p className={s.help}>This measurement mode is unavailable.</p>}
             {!supported && checkoutMode && zone.zoneType !== 'CHECKOUT' && <p className={s.help}>{label} only applies to checkout zones. Use Overcrowding / Congestion for other areas.</p>}
             {!supported && t?.unsupportedReason && <p className={s.help}>{t.unsupportedReason}</p>}
             {!incident && <div className={s.thresholdPairs}>
@@ -611,7 +613,7 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
             </div>}
             <fieldset disabled={locked} className={s.fields}>
               <label className={s.field}>Sustain time (seconds)<input aria-label={label + ' sustain time'} type="number" min={sustainBounds?.[0] ?? 0} max={sustainBounds?.[1] ?? 2147483647} step="1" value={r.sustainSec} onChange={e => changeRule(ruleKey(r), { sustainSec: e.target.value })} /></label>
-              {(incident || mode === 'CROWD_DENSITY' || mode === 'PEOPLE_COUNT' || checkoutMode) && supported && <label className={s.field}>Clear duration (seconds)
+              {(incident || mode === 'CROWD_DENSITY' || checkoutMode) && supported && <label className={s.field}>Clear duration (seconds)
                 <input aria-label={label + ' clear duration'} type="number" min="1" max={incident ? 600 : 86400} step="1" value={r.clearDurationSec}
                   onChange={e => changeRule(ruleKey(r), { clearDurationSec: e.target.value })} />
               </label>}
@@ -680,13 +682,13 @@ function ZoneConfig({ zone, floorName, types, editing, onOpen, onBack, onChanged
 
     {review && !showForm && <section className={`${s.panel} ${s.review}`} id="configuration-review" aria-labelledby="configuration-review-title">
       <h2 tabIndex={-1} className={s.title} id="configuration-review-title">Review & activate</h2>
-      {!active && <Chip tone={review.canActivate && !dirty && !densityBlocked && !incidentBlocked && !needsThresholdUpdate ? 'success' : 'warning'}>{dirty ? 'Not checked' : review.canActivate && !densityBlocked && !incidentBlocked && !needsThresholdUpdate ? 'Ready to activate' : 'Needs setup'}</Chip>}
+      {!active && <Chip tone={review.canActivate && !dirty && !congestionBlocked && !incidentBlocked && !needsThresholdUpdate ? 'success' : 'warning'}>{dirty ? 'Not checked' : review.canActivate && !congestionBlocked && !incidentBlocked && !needsThresholdUpdate ? 'Ready to activate' : 'Needs setup'}</Chip>}
       <h3>Mapped cameras & camera ROI</h3>
       {review.cameras.some(camera => camera.sourceType === 'RECORDED') && <Chip tone="warning">Recorded test footage</Chip>}
       <p className={s.help}><a href={`/admin/store-layout?floorId=${encodeURIComponent(zone.floorId)}&zoneId=${encodeURIComponent(zoneId)}&from=monitoring${review.cameras.length === 1 ? `&cameraId=${encodeURIComponent(review.cameras[0].cameraId)}` : ''}`}>Review or edit camera ROI in Store layout</a></p>
       <ZonePreview key={zoneId} review={review} busy={busy} />
       {reviewMessages(review).map(message => <p key={message} className={s.error}>{message}</p>)}
-      <Button disabled={busy || dirty || active || !review.canActivate || densityBlocked || incidentBlocked || needsThresholdUpdate} onClick={() => void changeActive(true)}>Activate configuration</Button>
+      <Button disabled={busy || dirty || active || !review.canActivate || congestionBlocked || incidentBlocked || needsThresholdUpdate} onClick={() => void changeActive(true)}>Activate configuration</Button>
     </section>}
     {showForm && ruleToRemove && <Dialog title="Remove monitoring rule?" busy={false} onClose={() => setRuleToRemove(null)}>
       <p className={s.alertBox}>{rules.length === 1
