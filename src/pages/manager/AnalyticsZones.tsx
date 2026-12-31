@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { AnalyticsZones as Zones, CustomerTraffic } from '../../api/analytics';
 import { Card } from '../../components/ui';
-import { average, hourRange } from './useCustomerTraffic';
+import { hourRange, trafficText, trafficValue } from './useCustomerTraffic';
 import s from './Analytics.module.css';
 
 type Zone = Zones['zones'][number];
@@ -11,8 +11,10 @@ const count = (value: number) => value.toLocaleString('en-GB');
 const percent = (value: number | null) => value === null ? '—' : `${value.toFixed(1)}%`;
 const columns: Column[] = [
   { label: 'Zone', value: row => row.zoneName, text: row => row.zoneName },
-  { label: 'People', value: row => row.traffic?.figures.averagePeople ?? null, text: row => average(row.traffic?.figures.averagePeople ?? null) },
-  { label: 'Queue', value: row => row.traffic?.figures.averageQueue ?? null, text: row => average(row.traffic?.figures.averageQueue ?? null) },
+  { label: 'People', value: row => trafficValue(row.traffic?.figures, 'averagePeople'), text: row => trafficText(trafficValue(row.traffic?.figures, 'averagePeople'), 'averagePeople') },
+  { label: 'People/m²', value: row => trafficValue(row.traffic?.figures, 'density'), text: row => trafficText(trafficValue(row.traffic?.figures, 'density'), 'density') },
+  { label: 'Queue', value: row => trafficValue(row.traffic?.figures, 'averageQueue'), text: row => trafficText(trafficValue(row.traffic?.figures, 'averageQueue'), 'averageQueue') },
+  { label: 'Longest wait', value: row => trafficValue(row.traffic?.figures, 'longestWait'), text: row => trafficText(trafficValue(row.traffic?.figures, 'longestWait'), 'longestWait') },
   { label: 'Busiest hour', value: row => row.traffic?.busiestHour ?? null, text: row => hourRange(row.traffic?.busiestHour ?? null) },
   { label: 'Events', value: row => row.summary.events.total, text: row => count(row.summary.events.total) },
   { label: 'Incidents', value: row => row.summary.incidents.total, text: row => count(row.summary.incidents.total) },

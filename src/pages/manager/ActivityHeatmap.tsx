@@ -10,7 +10,7 @@ import dash from './Dashboard.module.css';
 import { ManagerLayout } from '../../components/ManagerLayout';
 import { Dialog } from '../../components/Dialog';
 import type { CustomerTraffic, TrafficSource } from '../../api/analytics';
-import { average, useCustomerTraffic } from './useCustomerTraffic';
+import { trafficText, trafficValue, useCustomerTraffic, type TrafficMetric } from './useCustomerTraffic';
 import s from './ActivityHeatmap.module.css';
 
 type Zone = { zoneId: string; name: string; floorId: string; floor: string; polygon: string };
@@ -124,11 +124,13 @@ function heatScale(from: string, to: string) {
     };
   });
 }
-type Measure = 'records' | 'averagePeople' | 'averageQueue';
-const measures: Record<Measure, string> = { records: 'Issues', averagePeople: 'Customers', averageQueue: 'Queue' };
+type Measure = 'records' | TrafficMetric;
+const measures: Record<Measure, string> = { records: 'Issues', averagePeople: 'Customers', density: 'Density', averageQueue: 'Queue', longestWait: 'Wait' };
 const customerScales = {
   averagePeople: { unit: 'people on average', starts: [0, 4, 7, 10], labels: ['Under 4', '4–6.9', '7–9.9', '10+'] },
+  density: { unit: 'people/m²', starts: [0, 0.25, 0.5, 1], labels: ['Under 0.25/m²', '0.25–0.49/m²', '0.5–0.99/m²', '1+/m²'] },
   averageQueue: { unit: 'waiting on average', starts: [0, 2, 4, 6], labels: ['Under 2', '2–3.9', '4–5.9', '6+'] },
+  longestWait: { unit: 'longest wait', starts: [0, 2, 4, 6], labels: ['Under 2 min', '2–3.9 min', '4–5.9 min', '6+ min'] },
 };
 const total = (c: Cell, source: string) =>
   source === 'EVENTS' ? c.events : source === 'INCIDENTS' ? c.incidents : c.events + c.incidents;
@@ -407,7 +409,7 @@ function Legend({ scale }: { scale: { label: string; background: string }[] }) {
   );
 }
 
-/** Averages from the cameras. A zone or hour without measurements stays blank, never zero. */
+/** Figures from the cameras. A zone or hour without measurements stays blank, never zero. */
 function CustomerHeatmap({ traffic, measure, zones, floor, hour }: {
   traffic: ReturnType<typeof useCustomerTraffic>;
   measure: Exclude<Measure, 'records'>;
@@ -420,23 +422,23 @@ function CustomerHeatmap({ traffic, measure, zones, floor, hour }: {
   if (!data) return <p role="status">Loading heatmap…</p>;
   const { unit, starts, labels } = customerScales[measure];
   const scale = labels.map((text, i) => ({ label: text, background: levels[i + 1] }));
-  const measured = new Map<string, CustomerTraffic['zones'][number]>(data.zones.filter((z) => z.figures[measure] !== null).map((z) => [z.zoneId, z]));
-  const value = (z: Zone) => measured.get(z.zoneId)!.figures[measure]!;
+  const measured = new Map<string, CustomerTraffic['zones'][number]>(data.zones.filter((z) => trafficValue(z.figures, measure) !== null).map((z) => [z.zoneId, z]));
+  const value = (z: Zone) => trafficValue(measured.get(z.zoneId)!.figures, measure)!;
   const rows = zones.filter((z) => measured.has(z.zoneId)).sort((a, b) => value(b) - value(a));
-  const shown = shownHours(hours.filter((h) => rows.some((z) => measured.get(z.zoneId)!.hours[h].figures[measure] !== null)));
-  if (!rows.length) return <p role="status">No data</p>;
-  const cell = (name: string, value: number | null | undefined) => ({
-    measured: value != null,
-    text: value == null ? '' : average(value),
-    title: name + ' · ' + (value == null ? 'No data' : average(value) + ' ' + unit),
-    background: value == null ? levels[0] : scale[starts.filter((start) => value >= start).length - 1].background,
+  const shown = shownHours(hours.filter((h) => rows.some((z) => trafficValue(measured.get(z.zoneId)!.hours[h].figures, measure) !== null)));
+  if (!rows.length) return <p role="status">{measure === 'density' && data.zones.some((z) => z.figures.averagePeople !== null) ? 'No zone area entered' : 'No data'}</p>;
+  const cell = (name: string, value: number | null) => ({
+    measured: value !== null,
+    text: value === null ? '' : trafficText(value, measure).replace(' min', ''),
+    title: name + ' · ' + (value === null ? 'No data' : trafficText(value, measure) + ' ' + unit),
+    background: value === null ? levels[0] : scale[starts.filter((start) => value >= start).length - 1].background,
   });
   return (
     <>
       {floor ? (
         <FloorMap floor={floor} zones={zones} area={(z) => {
           const zone = measured.get(z.zoneId);
-          return cell(z.name, (hour ? zone?.hours[Number(hour)].figures : zone?.figures)?.[measure]);
+          return cell(z.name, trafficValue(hour ? zone?.hours[Number(hour)].figures : zone?.figures, measure));
         }} />
       ) : (
         <div className={s.scroll}>
@@ -447,7 +449,7 @@ function CustomerHeatmap({ traffic, measure, zones, floor, hour }: {
               <div className={s.line} key={z.zoneId}>
                 <strong>{z.name}</strong>
                 {shown.map((h) => {
-                  const { text, title, background } = cell(z.name + ' · ' + range(h), measured.get(z.zoneId)!.hours[h].figures[measure]);
+                  const { text, title, background } = cell(z.name + ' · ' + range(h), trafficValue(measured.get(z.zoneId)!.hours[h].figures, measure));
                   return <i key={h} role="img" aria-label={title} title={title} style={{ background }}>{text}</i>;
                 })}
               </div>

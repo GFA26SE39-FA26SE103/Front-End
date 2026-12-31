@@ -1,18 +1,18 @@
 import { useState } from 'react';
 import type { TrafficSource } from '../../api/analytics';
 import { Button, Card } from '../../components/ui';
-import { average, hourRange, type useCustomerTraffic } from './useCustomerTraffic';
+import { hourRange, trafficText, trafficValue, type useCustomerTraffic } from './useCustomerTraffic';
 import s from './Analytics.module.css';
 
-type Metric = 'averagePeople' | 'averageQueue';
+type Metric = 'averagePeople' | 'averageQueue' | 'longestWait';
 const sources: Record<TrafficSource, string> = { LIVE: 'Live camera', RECORDED: 'Demo video' };
-const metrics: Record<Metric, string> = { averagePeople: 'Average people', averageQueue: 'Average queue' };
+const metrics: Record<Metric, string> = { averagePeople: 'Average people', averageQueue: 'Average queue', longestWait: 'Longest wait' };
 
 export function CustomerTraffic({ traffic }: { traffic: ReturnType<typeof useCustomerTraffic> }) {
   const [metric, setMetric] = useState<Metric>('averagePeople');
   const { source, setSource, data, error, retry } = traffic;
-  const highest = Math.max(...(data?.hours ?? []).map(hour => hour.figures[metric] ?? 0));
-  const measured = data?.hours.some(hour => hour.figures[metric] !== null);
+  const highest = Math.max(...(data?.hours ?? []).map(hour => trafficValue(hour.figures, metric) ?? 0));
+  const measured = data?.hours.some(hour => trafficValue(hour.figures, metric) !== null);
 
   return <Card>
     <div className={s.sectionHeading}><h2>Customers by hour</h2><div className={s.chartControls}>
@@ -24,12 +24,12 @@ export function CustomerTraffic({ traffic }: { traffic: ReturnType<typeof useCus
     {data && !measured && <p className={s.chartEmpty}>No data</p>}
     {data && measured && <div className={s.chartScroll}><ol className={`${s.chart} ${s.hours}`} aria-label={`${metrics[metric]} by hour`}>
       {data.hours.map(({ hour, figures }) => {
-        const value = figures[metric];
-        const label = `${hourRange(hour)}: ${value === null ? 'No data' : average(value)}`;
+        const value = trafficValue(figures, metric);
+        const label = `${hourRange(hour)}: ${value === null ? 'No data' : trafficText(value, metric)}`;
         return <li key={hour} className={s.chartColumn} title={label} aria-label={label}>
           <div className={s.barTrack} aria-hidden="true">{value !== null && <>
             <div className={s.bar} style={{ height: `${100 * value / (highest || 1)}%` }} />
-            {value === highest && <span style={{ bottom: `${100 * value / (highest || 1)}%` }}>{average(value)}</span>}
+            {value === highest && <span style={{ bottom: `${100 * value / (highest || 1)}%` }}>{trafficText(value, metric)}</span>}
           </>}</div>
           <span className={s.tick} aria-hidden="true">{hour % 3 === 0 ? String(hour).padStart(2, '0') : ''}</span>
         </li>;

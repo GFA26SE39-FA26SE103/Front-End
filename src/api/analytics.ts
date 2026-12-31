@@ -19,8 +19,8 @@ export type AnalyticsOverview = { period: AnalyticsPeriod; summary: AnalyticsSum
 export type AnalyticsTrends = { period: AnalyticsPeriod; days: { date: string; summary: AnalyticsSummary }[] };
 export type AnalyticsZones = { period: AnalyticsPeriod; zones: { zoneId: string; zoneName: string; summary: AnalyticsSummary }[] };
 export type TrafficSource = 'LIVE' | 'RECORDED';
-/** Averages are null when nothing was measured; zero is a measured zero. */
-export type TrafficFigures = { observedSeconds: number; averagePeople: number | null; averageQueue: number | null };
+/** Null when nothing was measured; zero is a measured zero. Density is people per m², for single zones with an area only. */
+export type TrafficFigures = { observedSeconds: number; averagePeople: number | null; averageQueue: number | null; longestWaitSeconds: number | null; density: number | null };
 export type CustomerTraffic = {
   period: AnalyticsPeriod; source: TrafficSource; summary: TrafficFigures; busiestHour: number | null;
   hours: { hour: number; figures: TrafficFigures }[];

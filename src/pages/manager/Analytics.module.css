@@ -16,7 +16,7 @@
 .eventLink { color: inherit; text-decoration: none; }
 .eventLink:hover, .eventLink:focus-visible { color: var(--color-primary); text-decoration: underline; }
 .chartColumn { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: center; gap: 8px; }
-.barTrack > span { position: absolute; padding-bottom: 3px; text-align: center; font-size: 10px; color: var(--color-text-muted); }
+.barTrack > span { position: absolute; padding-bottom: 3px; text-align: center; white-space: nowrap; font-size: 10px; color: var(--color-text-muted); }
 .chartColumn:hover .bar { opacity: 1; }
 .tick { height: 16px; font-size: 10px; color: var(--color-text-muted); white-space: nowrap; }
 .statusLabel { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 12px; }

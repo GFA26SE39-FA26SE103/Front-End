@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ApiError } from '../../api/client';
-import { getCustomerTraffic, type CustomerTraffic, type TrafficSource } from '../../api/analytics';
+import { getCustomerTraffic, type CustomerTraffic, type TrafficFigures, type TrafficSource } from '../../api/analytics';
 import { observeRealtimeRefresh } from '../../realtime/refresh';
 
 type Result = { key: string; data?: CustomerTraffic; error?: string };
@@ -31,4 +31,11 @@ export function useCustomerTraffic(period?: { from: string; to: string; zoneId?:
 
 const clock = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 export const hourRange = (hour: number | null) => hour === null ? '—' : `${clock(hour)}–${clock(hour + 1)}`;
-export const average = (value: number | null) => value === null ? '—' : value.toFixed(1);
+export type TrafficMetric = 'averagePeople' | 'density' | 'averageQueue' | 'longestWait';
+/** Waits are shown in minutes. */
+export const trafficValue = (figures: TrafficFigures | undefined, metric: TrafficMetric) => {
+  const value = metric === 'longestWait' ? figures?.longestWaitSeconds : figures?.[metric];
+  return value == null ? null : metric === 'longestWait' ? Math.round(value / 6) / 10 : value;
+};
+export const trafficText = (value: number | null, metric: TrafficMetric) => value === null ? '—'
+  : metric === 'density' ? value.toFixed(2) : value.toFixed(1) + (metric === 'longestWait' ? ' min' : '');
