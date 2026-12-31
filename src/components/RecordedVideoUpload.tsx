@@ -44,7 +44,7 @@ export function RecordedVideoUpload({ cameraId, onCancel, onSaved, onBusy }: Pro
         </label>
         {error && <p className={s.error} role="alert">{error}</p>}
         <div className={s.actions}>
-          <Button variant="secondary" disabled={saving} onClick={onCancel}>Cancel upload</Button>
+          <Button variant="secondary" disabled={saving} onClick={onCancel}>Cancel</Button>
           <Button type="submit" disabled={saving}>{saving ? 'Uploading & validating…' : 'Save video source'}</Button>
         </div>
       </form>

@@ -256,7 +256,7 @@ export default function SlaPolicies() {
               <span>{draft.isEnabled ? 'Enabled' : 'Disabled'}</span></div>
             {([['responseTargetSec', 'Response target (seconds)'], ['resolutionTargetSec', 'Resolution target (seconds)'], ['offerTimeoutSec', 'Task offer expiry (seconds)'], ['warningPercent', 'Notify after (% of deadline window)']] as const)
               .map(([key, label]) => key === 'warningPercent' ? <label key={key}>{label}<input type="number" min="1" max="99" value={draft[key]} onChange={event => setDraft(d => ({ ...d, [key]: event.target.value }))} /></label> : <SlaDurationInput key={key} label={label.replace(' (seconds)', '')} value={draft[key]} onChange={value => setDraft(d => ({...d,[key]:value}))} />)}
-            {timingDirty && <span className={s.muted}>Unsaved deadline changes</span>}<Button disabled={busy || escalationDirty || specialtyDirty} onClick={() => void submit()}>{busy ? 'Saving…' : chosen.policy ? 'Save SLA' : 'Create SLA policy'}</Button>{chosen.policy && <small>Creates version {chosen.policy.version + 1}; existing work keeps its SLA snapshot.</small>}<Button variant="secondary" disabled={busy} onClick={()=>setDraft(toDraft(chosen.policy))}>Cancel deadline changes</Button>
+            {timingDirty && <span className={s.muted}>Unsaved deadline changes</span>}<Button disabled={busy || escalationDirty || specialtyDirty} onClick={() => void submit()}>{busy ? 'Saving…' : chosen.policy ? 'Save SLA' : 'Create SLA policy'}</Button>{chosen.policy && <small>Creates version {chosen.policy.version + 1}; existing work keeps its SLA snapshot.</small>}<Button variant="secondary" disabled={busy} aria-label="Cancel deadline changes" onClick={()=>setDraft(toDraft(chosen.policy))}>Cancel</Button>
           </fieldset>
           {chosen.policy ? <EscalationEditor key={`${chosen.policy.policyId}:${chosen.policy.version}`} policyId={chosen.policy.policyId} blocked={timingDirty || specialtyDirty || busy || childBusy || Boolean(refreshError)} onDirtyChange={setEscalationDirty} onBusyChange={setChildBusy}
             onSaved={async () => { setNotice('Escalation saved.'); await refreshAfterSave('Escalation'); }} />
@@ -296,7 +296,7 @@ function SpecialtyEditor({ rule, specialties, onSaved, blocked, onDirtyChange, o
         {chosen && !specialties.some(item => item.specialtyId === chosen) && <option value={chosen} disabled>Current specialty unavailable</option>}
         {specialties.map(item => <option key={item.specialtyId} value={item.specialtyId}>{item.name}</option>)}
       </select></label>
-      <Button variant="secondary" disabled={busy || blocked} onClick={() => void submit()}>{busy ? 'Saving…' : 'Save eligible staff'}</Button><Button variant="secondary" disabled={busy} onClick={()=>setChosen(baseline)}>Cancel staff changes</Button>
+      <Button variant="secondary" disabled={busy || blocked} onClick={() => void submit()}>{busy ? 'Saving…' : 'Save eligible staff'}</Button><Button variant="secondary" disabled={busy} aria-label="Cancel staff changes" onClick={()=>setChosen(baseline)}>Cancel</Button>
     </fieldset>
   </section>;
 }
@@ -343,7 +343,7 @@ function EscalationEditor({ policyId, onSaved, blocked, onDirtyChange, onBusyCha
         <span>{label}</span>
         {roles.map(role => <label key={role} className={s.check}><input type="checkbox" aria-label={`${label} ${role}`} checked={list.includes(role)} onChange={() => set(toggle(list, role))} />{role === 'OPERATOR' ? 'Operator' : 'Manager'}</label>)}
       </div>)}
-      <Button variant="secondary" disabled={busy || blocked} onClick={() => void submit()}>{busy ? 'Saving…' : 'Save escalation'}</Button><Button variant="secondary" disabled={busy} onClick={()=>{setWarning(escalation.warningRoles);setBreach(escalation.breachRoles);}}>Cancel escalation changes</Button>
+      <Button variant="secondary" disabled={busy || blocked} onClick={() => void submit()}>{busy ? 'Saving…' : 'Save escalation'}</Button><Button variant="secondary" disabled={busy} aria-label="Cancel escalation changes" onClick={()=>{setWarning(escalation.warningRoles);setBreach(escalation.breachRoles);}}>Cancel</Button>
     </fieldset>}
   </section>;
 }

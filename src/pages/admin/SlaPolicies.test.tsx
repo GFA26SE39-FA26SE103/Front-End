@@ -98,6 +98,7 @@ describe('SLA policy administration', () => {
     fireEvent.click(await screen.findByLabelText('Approaching deadline MANAGER'));
     expect(screen.getByRole('button', { name: 'Save SLA' })).toBeDisabled();
     expect(screen.getByLabelText('Approaching deadline MANAGER')).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Cancel escalation changes' })).toHaveTextContent(/^Cancel$/);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel escalation changes' }));
     expect(screen.getByRole('button', { name: 'Save SLA' })).toBeEnabled();
   });

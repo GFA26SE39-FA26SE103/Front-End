@@ -441,7 +441,7 @@ export default function StoreLayout() {
                     setActionMessage('');
                   }}
                 >
-                  {zoneEditing ? (initialZoneId ? 'Close editor' : 'Cancel drawing') : 'Add new zone'}
+                  {zoneEditing ? (initialZoneId ? 'Close editor' : 'Cancel') : 'Add new zone'}
                 </Button>
               </div>
             )}
