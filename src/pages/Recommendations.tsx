@@ -60,7 +60,7 @@ function factLine(evidence: HistoricalRecommendationEvidence) {
   const facts = [evidence.eventCount + ' ' + noun + (evidence.eventCount === 1 ? '' : 's')];
   if (a.criticalCount) facts.push(a.criticalCount + ' critical');
   if (a.longestMinutes !== null && a.longestMinutes >= 1) facts.push('Longest ' + a.longestMinutes + ' min');
-  if (a.trigger === 'SURGE') facts.push(a.previousWeek + ' → ' + a.recentWeek + ' weekly');
+  if (a.trigger === 'INCREASING' || a.trigger === 'SURGE') facts.push(a.previousWeek + ' → ' + a.recentWeek + ' weekly');
   if (a.trigger === 'CLUSTER') facts.push('Within 1 hour');
   if (a.trigger === 'FREQUENT') facts.push('Repeated within 7 days');
   if (a.repeatHour !== null) facts.push(hour(a.repeatHour) + '–' + hour(a.repeatHour + 1) + ' on ' + a.repeatDays + ' days');

@@ -20,7 +20,8 @@ export type HistoricalRecommendationEvidence = {
   dataScope?: 'LIVE' | 'RECORDED' | 'LEGACY';
   ruleVersion?: string | null;
   assessment?: {
-    trigger: 'CRITICAL' | 'PROLONGED' | 'CLUSTER' | 'SURGE' | 'REPEATED_HOUR' | 'FREQUENT' | 'MONITOR';
+    // The names after MONITOR are only on suggestions saved before the three-reason rule.
+    trigger: 'SERIOUS' | 'REPEATED' | 'INCREASING' | 'MONITOR' | 'CRITICAL' | 'PROLONGED' | 'CLUSTER' | 'SURGE' | 'REPEATED_HOUR' | 'FREQUENT';
     priority: 'HIGH' | 'MEDIUM' | 'LOW';
     criticalCount: number; longestMinutes: number | null;
     repeatHour: number | null; repeatDays: number; canPlanStaffing: boolean;

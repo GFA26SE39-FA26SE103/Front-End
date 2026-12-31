@@ -122,7 +122,7 @@ describe('D14 recommendation screens', () => {
       recommendationType: 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE',
       historicalEvidence: { from: '2026-11-01', to: '2026-11-12', zoneName: 'Checkout', dataScope: 'LIVE',
         eventTypeName: 'Long queue', source: 'EVENTS', localHour: 17, eventCount: 1, daysWithEvents: 1,
-        assessment: { trigger: 'PROLONGED', priority: 'HIGH', longestMinutes: 40, repeatHour: null, canPlanStaffing: false } } }));
+        assessment: { trigger: 'SERIOUS', priority: 'HIGH', longestMinutes: 40, repeatHour: null, canPlanStaffing: false } } }));
     view(`/manager/recommendations/${id}`);
     expect(await screen.findByText('High priority')).toBeVisible();
     expect(screen.getByText('1 event · Longest 40 min')).toBeVisible();
