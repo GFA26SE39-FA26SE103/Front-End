@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PlanStaffing, StaffingTargets } from './Staffing';
+import { addDays, weekStart } from './dates';
 
 const fetchApi = vi.hoisted(() => vi.fn());
 vi.mock('../../api/client', () => ({ apiFetch: fetchApi }));
@@ -55,71 +56,46 @@ it('edits a target in place and confirms cancellation in a dialog', async () => 
   expect(fetchApi).toHaveBeenLastCalledWith('/api/schedule/requirements/t', { method: 'DELETE' });
 });
 
-it('opens the schedule without rewriting a fulfilled target from Plan staffing', async () => {
-  fetchApi.mockResolvedValueOnce([{ zoneId: 'z', specialty: 'Floor Staff', zoneName: 'A', specialtyId: 'c', capacity: null, checkout: true }])
+const monday = () => addDays(weekStart(new Date()), 7);
+const options = [{ zoneId: 'z', specialty: 'Cashier', zoneName: 'A', specialtyId: 'c', capacity: 1, checkout: true },
+  { zoneId: 'z', specialty: 'Floor Staff', zoneName: 'A', specialtyId: 'f', capacity: null, checkout: true }];
+function load(requirements: unknown[] = []) {
+  fetchApi.mockResolvedValueOnce(options)
     .mockResolvedValueOnce([{ shiftId: 's', name: 'Evening', startTime: '18:00', endTime: '22:00', status: 'ACTIVE' }])
-    .mockImplementationOnce(async (path: string) => ({ requirements: [
-      { id: 't', recommendationId: 'r', shiftId: 's', workDate: new URL(path, 'http://localhost').searchParams.get('from'),
-        zoneId: 'z', specialtyId: 'c', requiredStaff: 2, published: 2, progress: 'FULFILLED' },
-    ] }));
-  render(<MemoryRouter><PlanStaffing id="r" zone="z" coverage hour={19} /><Path /></MemoryRouter>);
-  fireEvent.click(screen.getByText('Plan staffing'));
-  expect(await screen.findByText('Fulfilled')).toBeVisible();
-  expect(screen.getByLabelText(/Total staff/)).toBeDisabled();
-  fireEvent.click(screen.getByText('Open schedule'));
-  await screen.findByText(/^\?date=/);
-  expect(fetchApi).toHaveBeenCalledTimes(3);
-});
+    .mockResolvedValueOnce({ requirements });
+}
+// 18:30 in the store on the Wednesday and Friday of an earlier week.
+const records = [{ recordedAt: '2026-11-04T11:30:00Z' }, { recordedAt: '2026-11-06T11:30:00Z' }, { recordedAt: '2026-11-07T02:00:00Z' }];
 
-it('loads the approved total from Schedule and updates it instead of creating a duplicate', async () => {
-  fetchApi.mockResolvedValueOnce([{ zoneId: 'z', specialty: 'Floor Staff', zoneName: 'A', specialtyId: 'c', capacity: null, checkout: true }])
-    .mockResolvedValueOnce([{ shiftId: 's', name: 'Evening', startTime: '18:00', endTime: '22:00', status: 'ACTIVE' }])
-    .mockImplementationOnce(async (path: string) => ({ requirements: [
-      { id: 't', recommendationId: 'r', shiftId: 's', workDate: new URL(path, 'http://localhost').searchParams.get('from'),
-        zoneId: 'z', specialtyId: 'c', requiredStaff: 2 },
-    ] }));
-  render(<MemoryRouter><PlanStaffing id="r" zone="z" coverage hour={19} /><Path /></MemoryRouter>);
-  fireEvent.click(screen.getByText('Plan staffing'));
-  await screen.findByText('Update & open schedule');
-  expect(screen.getByLabelText(/Total staff/)).toHaveValue(2);
-  fireEvent.change(screen.getByLabelText(/Total staff/), { target: { value: '1' } });
-  fireEvent.click(screen.getByText('Update & open schedule'));
-  await waitFor(() => expect(fetchApi).toHaveBeenLastCalledWith('/api/schedule/requirements/t', {
-    method: 'PATCH', body: JSON.stringify({ requiredStaff: 1, expectedRequiredStaff: 2 }),
-  }));
-});
-
-it('defaults to queue support at a single cashier position', async () => {
-  fetchApi.mockResolvedValueOnce([{ zoneId: 'z', specialty: 'Cashier', zoneName: 'A', specialtyId: 'c', capacity: 1, checkout: true },
-    { zoneId: 'z', specialty: 'Floor Staff', zoneName: 'A', specialtyId: 'f', capacity: null, checkout: true }])
-    .mockResolvedValueOnce([{ shiftId: 's', name: 'Evening', startTime: '18:00', endTime: '22:00', status: 'ACTIVE' }])
-    .mockResolvedValueOnce({ requirements: [] });
-  render(<MemoryRouter><PlanStaffing id="r" zone="z" coverage hour={18} /><Path /></MemoryRouter>);
+it('puts the suggested role first and limits Cashiers to the counters', async () => {
+  load();
+  render(<MemoryRouter><PlanStaffing id="r" zone="z" coverage hour={18} role="Cashier" /></MemoryRouter>);
   fireEvent.click(screen.getByText('Plan staffing'));
   await screen.findByText(/Evening/);
-  expect(screen.getByLabelText(/Zone · Specialty/)).toHaveDisplayValue(/Floor Staff/);
-  expect(screen.queryByRole('option', { name: /Cashier/ })).not.toBeInTheDocument();
-  expect(screen.queryByText(/Floor staff help|Enable a counter/)).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Zone · Role')).toHaveDisplayValue('A · Cashier');
+  expect(screen.getByLabelText('Total Cashier per shift')).toHaveAttribute('max', '1');
+  fireEvent.change(screen.getByLabelText('Zone · Role'), { target: { value: '1' } });
+  expect(screen.getByLabelText('Total Floor Staff per shift')).not.toHaveAttribute('max');
 });
 
-it('approves only the selected total before opening the corresponding schedule', async () => {
-  fetchApi.mockResolvedValueOnce([{ zoneId: 'z', specialty: 'Cashier', zoneName: 'A', specialtyId: 'c', capacity: 2, checkout: true },
-    { zoneId: 'z', specialty: 'Floor Staff', zoneName: 'A', specialtyId: 'f', capacity: null, checkout: true }])
-    .mockResolvedValueOnce([{ shiftId: 's', name: 'Evening', startTime: '18:00', endTime: '22:00', status: 'ACTIVE' }])
-    .mockResolvedValueOnce({ requirements: [] })
-    .mockResolvedValueOnce('target');
-  render(<MemoryRouter><PlanStaffing id="r" zone="z" coverage hour={19} /><Path /></MemoryRouter>);
-  fireEvent.click(screen.getByText('Plan staffing'));
+it('plans the weekdays on which the problem happened in one request', async () => {
+  load();
+  fetchApi.mockResolvedValueOnce('target');
+  render(<MemoryRouter><PlanStaffing id="r" zone="z" coverage hour={18} records={records} startOpen /><Path /></MemoryRouter>);
   await screen.findByText(/Evening/);
-  const total = screen.getByLabelText(/Total staff/);
-  expect(screen.queryByRole('option', { name: /Cashier/ })).not.toBeInTheDocument();
-  expect(total).not.toHaveAttribute('max');
-  const workDate = (screen.getByLabelText('Date') as HTMLInputElement).value;
-  expect(fetchApi).toHaveBeenCalledTimes(3);
-  fireEvent.change(screen.getByLabelText(/Total staff/), { target: { value: '2' } });
+  const days = [2, 4].map(offset => addDays(monday(), offset));
+  expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2);
+  fireEvent.change(screen.getByLabelText(/^Total/), { target: { value: '2' } });
   fireEvent.click(screen.getByText('Approve & open schedule'));
-  await waitFor(() => expect(screen.getByText('?date=' + workDate)).toBeInTheDocument());
-  expect(fetchApi).toHaveBeenCalledTimes(4);
+  expect(await screen.findByText('?date=' + days[0])).toBeInTheDocument();
   expect(fetchApi.mock.calls[3][0]).toBe('/api/manager/recommendations/r/staffing');
-  expect(JSON.parse(fetchApi.mock.calls[3][1].body)).toEqual({ shiftId: 's', workDate, zoneId: 'z', specialtyId: 'f', requiredStaff: 2 });
+  expect(JSON.parse(fetchApi.mock.calls[3][1].body)).toEqual({ workDate: days[0], workDates: days, shiftId: 's', zoneId: 'z',
+    specialtyId: 'f', requiredStaff: 2 });
+});
+
+it('does not plan the same day, shift and role twice', async () => {
+  load([{ id: 't', recommendationId: 'other', shiftId: 's', workDate: addDays(monday(), 2), zoneId: 'z', specialtyId: 'f', requiredStaff: 1 }]);
+  render(<MemoryRouter><PlanStaffing id="r" zone="z" coverage hour={18} records={records.slice(0, 1)} startOpen /></MemoryRouter>);
+  expect(await screen.findByLabelText(/· planned/)).toBeDisabled();
+  expect(screen.getByText('Approve & open schedule')).toBeDisabled();
 });

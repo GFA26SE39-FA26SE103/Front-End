@@ -43,7 +43,17 @@ export type StaffingImpact = {
   before?: number | null; after?: number | null; reason?: string | null;
 };
 
+export type RecommendationAction = 'ADD_CASHIER' | 'ADD_FLOOR_STAFF' | 'REDIRECT_QUEUE' | 'CHECK_COUNTER' | 'CHANGE_LAYOUT'
+  | 'ARRANGE_MAINTENANCE' | 'CHECK_MORE_OFTEN' | 'OTHER';
+export type FollowUp = { action: RecommendationAction; reviewOn: string; status: 'WAITING' | 'IMPROVED' | 'STILL_HAPPENING' | 'INSUFFICIENT';
+  days: number; before?: number | null; after?: number | null };
+
 export type Recommendation = {
+  context?: { action: RecommendationAction; mainIssue?: { title: string; count: number } | null;
+    counter?: { unattended: number; known: number } | null; previous?: FollowUp | null } | null;
+  actions?: RecommendationAction[] | null;
+  actionPlan?: { action: RecommendationAction; reviewOn: string } | null;
+  followUp?: FollowUp | null;
   recommendationId: string;
   zoneId: string | null;
   eventId: string | null;
@@ -95,9 +105,10 @@ export function listRecommendations(workspace: RecommendationWorkspace, page: nu
 export const getRecommendation = (workspace: RecommendationWorkspace, id: string, signal: AbortSignal) =>
   apiFetch<Recommendation>(`${base(workspace)}/${encodeURIComponent(id)}`, { signal });
 
-export const decideRecommendation = (id: string, decision: RecommendationDecision, reason: string) =>
+export const decideRecommendation = (id: string, decision: RecommendationDecision, reason: string,
+  plan?: { action: RecommendationAction; reviewAfterDays?: number }) =>
   apiFetch<Recommendation>(`${base('manager')}/${encodeURIComponent(id)}/decision`, {
-    method: 'POST', body: JSON.stringify({ decision, reason: reason.trim() || null }),
+    method: 'POST', body: JSON.stringify({ decision, reason: reason.trim() || null, ...plan }),
   });
 
 export const generateHistoricalRecommendations = (query: AnalyticsQuery & { source: HistoricalRecommendationSource }, signal: AbortSignal) =>

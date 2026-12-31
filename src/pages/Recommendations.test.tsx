@@ -44,7 +44,7 @@ function view(initial: string) {
 }
 
 describe('D14 recommendation screens', () => {
-  it('shows the earlier outcome and proposed queue support before acceptance', async () => {
+  it('shows the earlier outcome before acceptance', async () => {
     signIn('MANAGER');
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ...row, eventId: null,
       recommendationType: 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE',
@@ -57,7 +57,6 @@ describe('D14 recommendation screens', () => {
     const previous = await screen.findByRole('table', { name: 'Previous intervention' });
     expect(previous).toHaveTextContent('3 (-62.5%)');
     expect(previous).toHaveTextContent('14 Dec 2026');
-    expect(screen.getByText(/Add Floor Staff to the shift covering 18:00/)).toBeVisible();
     expect(screen.queryByText('Plan staffing')).not.toBeInTheDocument();
   });
 
@@ -282,7 +281,7 @@ describe('D14 recommendation screens', () => {
     });
     view('/manager/recommendations?from=2026-11-01&to=2026-11-12');
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
-    expect(await screen.findByText(/AI suggestions unavailable/)).toBeInTheDocument();
+    expect(await screen.findByText(/Showing standard suggestions/)).toBeInTheDocument();
     expect(screen.queryByText(/cleared events used|analyzed ·|What happened|Suggestions use 2 or more/i)).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Activity summary' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Analyze activity' }));
@@ -304,6 +303,50 @@ describe('D14 recommendation screens', () => {
     expect(screen.getByText('Review site conditions')).toBeInTheDocument();
     expect(screen.getByText('Demo Manager')).toBeInTheDocument();
     expect(screen.queryByText(/available for Operator review/)).not.toBeInTheDocument();
+  });
+
+  const freezer = { ...row, eventId: null, recommendationType: 'REVIEW_HISTORICAL_INCIDENT_PREVENTION', guidance: null, zoneId: 'z1',
+    actions: ['ARRANGE_MAINTENANCE', 'CHECK_MORE_OFTEN', 'OTHER'],
+    context: { action: 'ARRANGE_MAINTENANCE', mainIssue: { title: 'Freezer alarm', count: 6 },
+      previous: { action: 'CHECK_MORE_OFTEN', reviewOn: '2026-11-01', status: 'STILL_HAPPENING', days: 14, before: 7, after: 6 } },
+    historicalEvidence: { from: '2026-11-01', to: '2026-11-12', timeZone: 'Asia/Ho_Chi_Minh', zoneName: 'Frozen Foods',
+      eventTypeName: 'Equipment', source: 'INCIDENTS', localHour: null, eventCount: 7, daysWithEvents: 6, periodDays: 12, evidenceVersion: 'historical-pattern-v1' } };
+
+  it('accepts a concrete action with a review date and shows what is being followed', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, options) => json(options?.method === 'POST'
+      ? { ...freezer, status: 'ACCEPTED', actionPlan: { action: 'ARRANGE_MAINTENANCE', reviewOn: '2026-11-20' },
+        followUp: { action: 'ARRANGE_MAINTENANCE', reviewOn: '2026-11-20', status: 'WAITING', days: 0 } } : freezer));
+    view(`/manager/recommendations/${id}`);
+    expect(await screen.findByText('Freezer alarm')).toBeVisible();
+    expect(screen.getByText(/7 → 6 records/)).toHaveTextContent('Last time: Check the area more often');
+    await userEvent.click(screen.getByRole('radio', { name: /Accept suggestion/ }));
+    expect(screen.getByLabelText('What will you do?')).toHaveDisplayValue('Arrange maintenance');
+    await userEvent.selectOptions(screen.getByLabelText('Check the result after'), '1 week');
+    await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+    expect(await screen.findByText('In progress')).toBeVisible();
+    expect(screen.getByText('20 Nov 2026')).toBeVisible();
+    const post = fetch.mock.calls.find(([, options]) => options?.method === 'POST');
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ decision: 'ACCEPTED', reason: null, action: 'ARRANGE_MAINTENANCE', reviewAfterDays: 7 });
+  });
+
+  it('asks what will be done when the Manager chooses another action', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json(freezer));
+    view(`/manager/recommendations/${id}`);
+    await userEvent.click(await screen.findByRole('radio', { name: /Accept suggestion/ }));
+    await userEvent.selectOptions(screen.getByLabelText('What will you do?'), 'Something else');
+    await userEvent.click(screen.getByRole('button', { name: 'Save decision' }));
+    expect(screen.getByText('Describe what you will do.')).toBeVisible();
+  });
+
+  it('compares records before and after and leads to another suggestion when nothing changed', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json({ ...freezer, status: 'ACCEPTED',
+      actionPlan: { action: 'ARRANGE_MAINTENANCE', reviewOn: '2026-11-20' },
+      followUp: { action: 'ARRANGE_MAINTENANCE', reviewOn: '2026-11-20', status: 'STILL_HAPPENING', days: 14, before: 7, after: 6 } }));
+    view(`/manager/recommendations/${id}`);
+    expect(await screen.findByText('Still happening')).toBeVisible();
+    expect(screen.getByText('Incidents · 14 days before').parentElement).toHaveTextContent('7');
+    expect(screen.getByText('Incidents · 14 days after').parentElement).toHaveTextContent('6');
+    expect(screen.getByRole('link', { name: 'Find another suggestion' })).toHaveAttribute('href', '/manager/recommendations?zoneId=z1');
   });
 
   it('requires a nonblank reason for defer and updates the displayed status', async () => {
@@ -538,7 +581,6 @@ describe('D14 recommendation screens', () => {
     expect(screen.getByText('Choose or enter a reason to save.')).toBeVisible();
     await userEvent.type(screen.getByLabelText(/Reason/), 'Already addressed');
     expect(save).toBeEnabled();
-    expect(screen.getByText('Record your review. Tasks and schedules stay unchanged.')).toBeInTheDocument();
   });
 
   it('shows every problem group in plain sentences and opens its records without expanding the page', async () => {

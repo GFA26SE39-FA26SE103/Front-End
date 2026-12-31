@@ -11,7 +11,7 @@ import { loadSession } from '../auth/session';
 import { listEventZones, getOperationalEvent } from '../api/operationalEvents';
 import { decideRecommendation, analyzeRecommendations, getRecommendation, listRecommendations,
   type HistoricalGenerationResult, type HistoricalAnalysisSummary, type HistoricalSourceRecord, type HistoricalRecommendationSource,
-  type HistoricalRecommendationEvidence, type Recommendation, type RecommendationDecision, type RecommendationStatus, type RecommendationWorkspace } from '../api/recommendations';
+  type FollowUp, type RecommendationAction, type HistoricalRecommendationEvidence, type Recommendation, type RecommendationDecision, type RecommendationStatus, type RecommendationWorkspace } from '../api/recommendations';
 import { ManagerLayout } from '../components/ManagerLayout';
 import { OperatorLayout } from '../components/OperatorLayout';
 import { Icon } from '../components/Icon';
@@ -29,8 +29,17 @@ const noRecommendation: Record<string, string> = {
   NO_RECURRING_PATTERN: 'No action suggested for this period.',
   EVIDENCE_CHANGED: 'Records changed. Analyze again before reviewing.',
   NO_SUPPORTED_RECOMMENDATION: 'No supported suggestion for these records.',
-  AI_UNAVAILABLE: 'AI suggestions unavailable. Your data summary is still available below.',
+  ALL_DECLINED: 'No new suggestions for this period.',
+  AI_UNAVAILABLE: 'AI is unavailable. Showing standard suggestions.',
 };
+const actionLabels: Record<RecommendationAction, string> = {
+  ADD_CASHIER: 'Schedule a Cashier', ADD_FLOOR_STAFF: 'Schedule Floor Staff', REDIRECT_QUEUE: 'Guide customers to another checkout',
+  CHECK_COUNTER: 'Check the counter', CHANGE_LAYOUT: 'Rearrange the area', ARRANGE_MAINTENANCE: 'Arrange maintenance',
+  CHECK_MORE_OFTEN: 'Check the area more often', OTHER: 'Something else',
+};
+const isStaffing = (action?: RecommendationAction) => action === 'ADD_CASHIER' || action === 'ADD_FLOOR_STAFF';
+const dayText = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDateString('en-GB',
+  { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const date = (value: string | null) => value ? new Date(value).toLocaleString('en-GB', {
   timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'medium',
 }) : '—';
@@ -316,7 +325,8 @@ function ManagerRecommendations() {
         {item.historicalEvidence && <p className={s.basis}>{factLine(item.historicalEvidence)}</p>}
         {item.activePlan ? <p className={s.suggestionText}>
           {new Date(item.activePlan.workDate + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })} · {item.activePlan.role} × {item.activePlan.target}
-        </p> : <><QueueSupport item={item} /><p className={s.suggestionText}>{concise(item.description)}</p></>}
+        </p> : <><strong className={s.queuePlan}>{item.title}</strong><p className={s.suggestionText}>{concise(item.description)}</p></>}
+        <MainIssue item={item} />
         <div className={s.cardActions}>
         {item.activePlan && <PlanLink plan={item.activePlan} />}
         <Link className={nav.action} state={returnState} to={`/manager/recommendations/${encodeURIComponent(item.recommendationId)}`}>{item.status === 'ACCEPTED' ? 'View recommendation' : 'Review recommendation'}</Link>
@@ -388,14 +398,46 @@ function Detail({ workspace, id }: { workspace: RecommendationWorkspace; id: str
   </Layout>;
 }
 
-function QueueSupport({ item }: { item: Recommendation }) {
-  const evidence = item.historicalEvidence;
-  if (item.recommendationType !== 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE' || evidence?.dataScope !== 'LIVE'
-    || evidence.assessment?.canPlanStaffing === false || item.activePlan || item.impacts?.length || item.status === 'DISMISSED'
-    || /(?:add|assign|schedule) (?:extra )?floor staff/i.test(item.description)) return null;
-  const start = evidence.assessment?.repeatHour ?? evidence.localHour;
-  if (start == null) return null;
-  return <strong className={s.queuePlan}>Add Floor Staff to the shift covering {hour(start)}–{hour(start + 1)} for queue support</strong>;
+function MainIssue({ item }: { item: Recommendation }) {
+  const issue = item.context?.mainIssue;
+  const previous = item.context?.previous;
+  return <>
+    {issue && !item.description.includes(issue.title) && <p className={s.basis}>Most reported: <strong>{issue.title}</strong> · {issue.count} of {item.historicalEvidence?.eventCount}</p>}
+    {previous && <p className={s.basis}>Last time: <strong>{actionLabels[previous.action]}</strong> · {previous.before} → {previous.after} records</p>}
+  </>;
+}
+
+const followUpLabels: Record<FollowUp['status'], string> = {
+  WAITING: 'In progress', IMPROVED: 'Improved', STILL_HAPPENING: 'Still happening', INSUFFICIENT: 'Insufficient data',
+};
+
+function FollowUpStatus({ status }: { status: FollowUp['status'] }) {
+  return <Chip tone={status === 'IMPROVED' ? 'success' : status === 'STILL_HAPPENING' ? 'warning' : status === 'WAITING' ? 'primary' : 'neutral'}>
+    {followUpLabels[status]}</Chip>;
+}
+
+function FollowUpResult({ item, follow }: { item: Recommendation; follow: FollowUp }) {
+  const noun = item.historicalEvidence?.source === 'INCIDENTS' ? 'Incidents' : 'Events';
+  const span = `${follow.days} ${follow.days === 1 ? 'day' : 'days'}`;
+  const again = new URLSearchParams(item.zoneId ? { zoneId: item.zoneId } : {});
+  return <section className={s.staffEvidence}>
+    <h4>{actionLabels[follow.action]}</h4>
+    <dl>
+      <div><dt>Review on</dt><dd>{dayText(follow.reviewOn)}</dd></div>
+      {follow.before != null && <div><dt>{noun} · {span} before</dt><dd>{follow.before}</dd></div>}
+      {follow.after != null && <div><dt>{noun} · {span} after</dt><dd>{follow.after}</dd></div>}
+    </dl>
+    {follow.status === 'STILL_HAPPENING' && <Link to={`/manager/recommendations?${again}`}>Find another suggestion</Link>}
+  </section>;
+}
+
+/** One result for a plan that covers several days, using the same 20% limits as each day. */
+function overall(impacts: Recommendation['impacts']) {
+  const measured = impacts?.filter(row => row.before != null && row.after != null) ?? [];
+  if (measured.length < 2) return measured[0]?.status ?? impacts?.[0]?.status;
+  const total = (key: 'before' | 'after') => measured.reduce((sum, row) => sum + row[key]!, 0);
+  const before = total('before'), after = total('after');
+  return after <= before * 0.8 ? 'IMPROVED' : after >= before * 1.2 ? 'WORSENED' : 'STABLE';
 }
 
 const impactLabels: Record<string, string> = {
@@ -426,7 +468,8 @@ function Result({ item }: { item?: Recommendation }) {
 
 function outcome(item: Recommendation) {
   if (item.activePlan || item.status !== 'ACCEPTED') return null;
-  const status = item.impacts?.[0]?.status;
+  if (item.followUp) return <FollowUpStatus status={item.followUp.status} />;
+  const status = overall(item.impacts);
   if (!status || !['IMPROVED', 'STABLE', 'WORSENED', 'INSUFFICIENT'].includes(status)) return null;
   return <Chip tone={status === 'IMPROVED' ? 'success' : status === 'WORSENED' ? 'warning' : 'neutral'}>{impactLabels[status]}</Chip>;
 }
@@ -475,6 +518,7 @@ function StaffingEvidence({ item, checkout }: { item: Recommendation; checkout: 
       <div><dt>Average scheduled</dt><dd>{scheduled ? staff.meanScheduledStaff + ' staff' : 'No schedule found'}</dd></div>
       <div><dt>Average checked in</dt><dd>{staff.meanCheckedInStaff == null ? 'Unknown' : staff.meanCheckedInStaff + ' staff'}</dd></div>
       {staff.sampleSize > 0 && <div><dt>Attendance verified</dt><dd>{verified} of {staff.sampleSize} {staff.sampleSize === 1 ? 'event' : 'events'}</dd></div>}
+      {item.context?.counter && <div><dt>No one at the counter</dt><dd>{item.context.counter.unattended} of {item.context.counter.known} {item.context.counter.known === 1 ? 'event' : 'events'}</dd></div>}
       {checkout && <div><dt>Cashier positions at analysis</dt><dd>{staff.enabledCountersNow}</dd></div>}
     </dl>
     {traffic && (traffic.adjacentZone ? <>
@@ -495,6 +539,7 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
     || 'Name unavailable';
   const historical = value.eventId === null && ['REVIEW_HISTORICAL_CHECKOUT_COVERAGE', 'INSPECT_HISTORICAL_CONGESTION', 'REVIEW_HISTORICAL_INCIDENT_PREVENTION'].includes(value.recommendationType);
   const pendingReview = !historical && (value.status === 'AVAILABLE' || value.status === 'DEFERRED');
+  const [planNow, setPlanNow] = useState(false);
   const canPlan = value.historicalEvidence?.assessment?.canPlanStaffing !== false;
   const accepted = workspace === 'manager' && value.status === 'ACCEPTED';
   const plan = workspace === 'manager' ? value.activePlan : null;
@@ -506,9 +551,11 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
       </div>
         <div className={s.actions}>
           {plan ? <><PlanStatus plan={plan} /><PlanLink plan={plan} /></> : outcome(value) ?? <Status status={value.status} />}
-          {!plan && accepted && !value.impacts?.length && (canPlan && value.zoneId && value.historicalEvidence?.dataScope === 'LIVE'
+          {!plan && accepted && !value.impacts?.length && (!value.actionPlan || isStaffing(value.actionPlan.action)) && (canPlan && value.zoneId && value.historicalEvidence?.dataScope === 'LIVE'
             && (goesToSchedule || value.recommendationType === 'INSPECT_HISTORICAL_CONGESTION')
-            ? <PlanStaffing id={value.recommendationId} zone={value.zoneId} coverage={goesToSchedule} hour={value.historicalEvidence.assessment?.repeatHour ?? value.historicalEvidence.localHour} />
+            ? <PlanStaffing id={value.recommendationId} zone={value.zoneId} coverage={goesToSchedule}
+                role={value.actionPlan?.action === 'ADD_CASHIER' ? 'Cashier' : 'Floor Staff'} records={value.historicalRecords} startOpen={planNow}
+                hour={value.historicalEvidence.assessment?.repeatHour ?? value.historicalEvidence.localHour} />
             : goesToSchedule
               ? <Link to="/manager/schedule" className={s.scheduleLink}>Open Schedule <span aria-hidden="true">→</span></Link>
               : <p className={s.reviewCopy} role="status">Arrange the next steps with your team.</p>)}
@@ -524,8 +571,9 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
         <Card className={s.reviewCard}>
           <div className={s.sectionHeading}><span className={s.sectionIcon}><Icon name="nav-recommendation" size={20} /></span><h3>{value.historicalEvidence ? value.title : 'Suggested next step'}</h3></div>
           <StaffingResults item={value} previous />
-          <QueueSupport item={value} />
           <p className={s.actionDescription}>{value.description}</p>
+          <MainIssue item={value} />
+          {value.followUp && <FollowUpResult item={value} follow={value.followUp} />}
           <StaffingResults item={value} />
           <StaffingEvidence item={value} checkout={value.recommendationType === 'REVIEW_HISTORICAL_CHECKOUT_COVERAGE'} />
           {value.historicalEvidence && <HistoricalEvidenceCard evidence={value.historicalEvidence} records={value.historicalRecords} />}
@@ -572,7 +620,9 @@ function RecommendationReview({ workspace, value, onSaved }: { workspace: Recomm
         </Card>
       </div>
       {!accepted && !plan && <aside className={s.reviewSidebar} aria-label="Manager review">
-        {workspace === 'manager' && onSaved && (value.status === 'AVAILABLE' || value.status === 'DEFERRED') && <DecisionForm item={value} onSaved={onSaved} />}
+        {workspace === 'manager' && onSaved && (value.status === 'AVAILABLE' || value.status === 'DEFERRED') && <DecisionForm item={value} onSaved={saved => {
+          setPlanNow(isStaffing(saved.actionPlan?.action)); onSaved(saved);
+        }} />}
         {workspace === 'manager' && value.status === 'DISMISSED' && <Card><p role="status">Your decision has been recorded. This suggestion was not accepted.</p></Card>}
       </aside>}
     </div>
@@ -610,10 +660,13 @@ function DecisionForm({ item, onSaved }: { item: Recommendation; onSaved: (item:
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [action, setAction] = useState<RecommendationAction | undefined>(item.context?.action ?? undefined);
+  const [reviewAfter, setReviewAfter] = useState('14');
+  const accepting = decision === 'ACCEPTED' && !!item.actions?.length && !!action;
   const reasonField = useRef<HTMLTextAreaElement>(null);
   const [missing, setMissing] = useState(false);
   const choices = decision === 'DEFERRED' ? ['Need more data', 'Discuss with team'] : ['Already resolved', 'Not applicable'];
-  const needsReason = decision === 'DEFERRED' || decision === 'DISMISSED';
+  const needsReason = decision === 'DEFERRED' || decision === 'DISMISSED' || (accepting && action === 'OTHER');
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !decision) return;
@@ -624,7 +677,8 @@ function DecisionForm({ item, onSaved }: { item: Recommendation; onSaved: (item:
     }
     setBusy(true); setError('');
     try {
-      const saved = await decideRecommendation(item.recommendationId, decision, reason);
+      const saved = await decideRecommendation(item.recommendationId, decision, reason,
+        accepting ? { action, ...(isStaffing(action) ? {} : { reviewAfterDays: Number(reviewAfter) }) } : undefined);
       setDecision(''); setReason(''); onSaved(saved);
     } catch (error: unknown) {
       setError(error instanceof ApiError && error.code === 'RECOMMENDATION_EVIDENCE_UNAVAILABLE'
@@ -635,7 +689,6 @@ function DecisionForm({ item, onSaved }: { item: Recommendation; onSaved: (item:
     } finally { setBusy(false); }
   }
   return <Card className={s.reviewCard}><h3>Manager decision</h3>
-    <p className={s.muted}>Record your review. Tasks and schedules stay unchanged.</p>
     {item.status === 'DEFERRED' && <p className={s.notice} role="status">Saved for later review.</p>}
     <form className={s.form} noValidate onSubmit={event => void submit(event)}>
       <fieldset className={s.decisions} disabled={busy}><legend>Your decision</legend>
@@ -648,20 +701,30 @@ function DecisionForm({ item, onSaved }: { item: Recommendation; onSaved: (item:
               setDecision(key as RecommendationDecision); setError(''); setMissing(false);
             }} /><span><strong>{label}</strong></span></label>)}
       </fieldset>
-      {needsReason && <div className={s.quickReasons}>{choices.map(choice =>
+      {accepting && <>
+        <label className={s.field}>What will you do?<select value={action} disabled={busy}
+          onChange={event => { setAction(event.target.value as RecommendationAction); setMissing(false); }}>
+          {item.actions!.map(key => <option key={key} value={key}>{actionLabels[key]}</option>)}
+        </select></label>
+        {!isStaffing(action) && <label className={s.field}>Check the result after<select value={reviewAfter} disabled={busy}
+          onChange={event => setReviewAfter(event.target.value)}>
+          <option value="7">1 week</option><option value="14">2 weeks</option><option value="30">30 days</option>
+        </select></label>}
+      </>}
+      {needsReason && !accepting && <div className={s.quickReasons}>{choices.map(choice =>
         <button key={choice} type="button" disabled={busy} aria-pressed={reason === choice}
           onClick={() => { setReason(choice); setMissing(false); }}>{choice}</button>)}</div>}
-      <label className={s.field}>Reason {needsReason ? '(required)' : '(optional)'}
+      <label className={s.field}>{accepting ? 'Details' : 'Reason'} {needsReason ? '(required)' : '(optional)'}
         <textarea ref={reasonField} value={reason} aria-invalid={missing} aria-describedby={missing ? 'missing-reason' : undefined}
-          placeholder={needsReason ? 'Choose a reason above or type your own' : undefined}
+          placeholder={needsReason && !accepting ? 'Choose a reason above or type your own' : undefined}
           onChange={event => { setReason(event.target.value); setMissing(false); }} maxLength={2000} required={needsReason} disabled={busy} rows={3} />
       </label>
-      {missing && <p className={s.error} id="missing-reason" role="alert">Choose or enter a reason to save.</p>}
+      {missing && <p className={s.error} id="missing-reason" role="alert">{accepting ? 'Describe what you will do.' : 'Choose or enter a reason to save.'}</p>}
       {error && <><p className={s.error} role="alert">{error}</p>{item.historicalEvidence && <Link to={`${path('manager')}?${new URLSearchParams({
         from: item.historicalEvidence.from, to: item.historicalEvidence.to, ...(item.zoneId ? { zoneId: item.zoneId } : {}),
         source: item.historicalEvidence.source ?? 'EVENTS', dataScope: item.historicalEvidence.dataScope === 'RECORDED' ? 'RECORDED' : 'LIVE',
       }).toString()}`}>Update analysis</Link>}</>}
-      <Button type="submit" disabled={busy || !decision}>{busy ? 'Saving…' : 'Save decision'}</Button>
+      <Button type="submit" disabled={busy || !decision}>{busy ? 'Saving…' : accepting && isStaffing(action) ? 'Accept & plan staffing' : 'Save decision'}</Button>
     </form>
   </Card>;
 }

@@ -539,12 +539,16 @@ function AssignmentDialog({ shiftId, workDate, title, now, deadline, zones, cove
 
   const replacing = published && showReplacement;
   const targetZone = zones.find(zone => zone.zoneId === (replacing ? assignment.zones[0]?.zoneId : zoneId));
+  // An approved target asks for a role, so people with that role come first.
+  const needed = replacing ? [] : (coverage as RosterGroup['coverage'][]).find(zone => zone?.zoneId === zoneId)?.roles
+    ?.filter(role => role.planned < role.requiredStaff).map(role => role.specialty) ?? [];
+  const fits = (option: StaffOption) => !needed.length || needed.includes(option.specialtyName ?? '');
   const outsideCheckout = targetZone && targetZone.zoneType !== 'CHECKOUT';
   const sorted = (options ?? []).filter((option) => !replacing || option.userId !== assignment.userId)
     .map(option => outsideCheckout && option.eligible && (option.specialtyCode === 'SPC-01' || option.specialtyCode === 'CASHIER')
       ? { ...option, eligible: false, problems: ['Cashiers can only be assigned to checkout zones.'] }
       : option)
-    .sort((a, b) => Number(b.eligible) - Number(a.eligible) || a.fullName.localeCompare(b.fullName));
+    .sort((a, b) => Number(b.eligible) - Number(a.eligible) || Number(fits(b)) - Number(fits(a)) || a.fullName.localeCompare(b.fullName));
   const chosen = sorted.find((o) => o.userId === userId);
   const canSave = replacing ? chosen?.eligible && userId !== assignment.userId && reason.trim().length > 0
     : showStaff ? chosen?.eligible : !(assignment?.checkoutOnly && outsideCheckout);
@@ -669,7 +673,7 @@ function AssignmentDialog({ shiftId, workDate, title, now, deadline, zones, cove
                   {o.specialtyName === null && <span className={s.optionNote}> · No specialty assigned</span>}
                   {o.specialtyName && <span className={s.optionNote}> · {o.specialtyName}</span>}
                   {o.eligible
-                    ? <span className={s.optionNote}> · {o.weeklyHoursAfter} / 48 h · {o.weeklyHoursAfter <= 40 ? 'recommended' : 'high workload'}</span>
+                    ? <span className={s.optionNote}> · {o.weeklyHoursAfter} / 48 h{o.weeklyHoursAfter > 40 ? ' · high workload' : fits(o) ? ' · recommended' : ''}</span>
                     : <span className={s.optionProblem} style={{ display: 'block' }}>{assignmentBlocker(o)}</span>}
                 </span>
               </label>

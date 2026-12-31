@@ -5,3 +5,9 @@
 .row b { margin-left: auto; }
 .short { color: var(--color-warning, #d99016); }
 .met { color: var(--color-success, #10996a); }
+.days { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; padding: 0; border: 0; font-size: 13px; }
+.days legend { margin-bottom: 6px; font-weight: 600; }
+.days label { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--color-border); border-radius: 7px; }
+.days label:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary-tint); }
+.days label:has(input:disabled) { opacity: .5; }
+.days input { margin: 0; accent-color: var(--color-primary); }
