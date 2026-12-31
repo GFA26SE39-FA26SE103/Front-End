@@ -130,12 +130,12 @@
 }
 .grid {
   display: grid;
-  grid-template-columns: minmax(128px, max-content) repeat(var(--hours), 26px);
-  gap: 4px;
+  grid-template-columns: minmax(128px, max-content) repeat(var(--hours), var(--cell));
+  gap: 5px;
   width: max-content;
   align-items: center;
   text-align: center;
-  font-size: 12px;
+  font-size: 13px;
 }
 .grid span {
   color: var(--color-text-muted);
@@ -156,9 +156,9 @@
 }
 .grid button,
 .grid i {
-  width: 26px;
-  height: 26px;
-  border-radius: 4px;
+  width: var(--cell);
+  height: var(--cell);
+  border-radius: 6px;
 }
 .grid button,
 .map button {
@@ -167,6 +167,7 @@
   cursor: pointer;
 }
 .matrix {
+  --cell: clamp(26px, 2.8cqi, 36px);
   width: fit-content;
   max-width: 100%;
   margin-inline: auto;
