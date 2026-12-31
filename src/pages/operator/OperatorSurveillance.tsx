@@ -120,8 +120,8 @@ export default function OperatorSurveillance() {
           <div className={s.cameraIdentity}><strong>{cameraName(camera)}</strong>{cameraCode(camera) && <small>{cameraCode(camera)}</small>}</div>
           <div className={s.tileActions}>
             <Chip tone={healthTone(camera)}>{healthLabel(camera)}</Chip>
-            <Button variant="secondary" aria-label={`${expanded===camera.cameraId?'Restore':'Expand'} ${cameraName(camera)}`} aria-pressed={expanded===camera.cameraId} onClick={()=>setZoom(expanded===camera.cameraId?null:camera.cameraId)}>{expanded===camera.cameraId?'Restore':'Expand'}</Button>
             {expanded===camera.cameraId && <DetailLink className={s.monitoringLink} to={`/operator/cameras/${encodeURIComponent(camera.cameraId)}`}>Open monitoring</DetailLink>}
+            <Button variant="secondary" icon={expanded===camera.cameraId?'close':undefined} aria-label={`${expanded===camera.cameraId?'Close':'Expand'} ${cameraName(camera)}`} onClick={()=>setZoom(expanded===camera.cameraId?null:camera.cameraId)}>{expanded===camera.cameraId?'Close':'Expand'}</Button>
           </div>
         </div>
         {(eventActivity || incidentActivity) && <div className={s.cameraActivity}>
@@ -135,6 +135,7 @@ export default function OperatorSurveillance() {
         <div className={s.player}><CameraLivePreview cameraId={camera.cameraId} enabled={visible} pollInterval={2000}/>{expanded!==camera.cameraId&&<button type="button" className={s.openTile} aria-label={`View ${cameraName(camera)}`} onClick={()=>setZoom(camera.cameraId)}/>}</div>
       </section>;})}
     </div>
+    {expanded && <div className={s.backdrop} data-testid="camera-backdrop" aria-hidden onClick={()=>setZoom(null)}/>}
     {pageCount>1&&<nav className={s.pagination} aria-label="Camera pages"><Button variant="secondary" disabled={safePage===0} onClick={()=>changeView(floor,safePage-1)}>Previous</Button><span>{safePage+1} / {pageCount}</span><Button variant="secondary" disabled={safePage+1===pageCount} onClick={()=>changeView(floor,safePage+1)}>Next</Button></nav>}
   </div></OperatorLayout>;
 }

@@ -85,6 +85,19 @@ describe('Surveillance',()=>{
   fireEvent.keyDown(window,{key:'Escape'});
   expect(screen.getByRole('button',{name:'Expand Camera 1'})).toBeInTheDocument();
  });
+ it.each([
+  ['the Close button',()=>fireEvent.click(screen.getByRole('button',{name:'Close Camera 1'}))],
+  ['Escape',()=>fireEvent.keyDown(window,{key:'Escape'})],
+  ['a click outside',()=>fireEvent.click(screen.getByTestId('camera-backdrop'))],
+ ])('closes the enlarged camera with %s',async(_,close)=>{
+  vi.mocked(listCameras).mockResolvedValue([camera(1),camera(2)]);
+  render(<MemoryRouter><OperatorSurveillance/></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button',{name:'View Camera 1'}));
+  expect(screen.getByRole('button',{name:'Close Camera 1'})).toBeInTheDocument();
+  close();
+  expect(screen.queryByTestId('camera-backdrop')).not.toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Expand Camera 1'})).toBeInTheDocument();
+ });
  it('opens monitoring from the expanded tile and restores floor and page on return',async()=>{
   vi.mocked(listCameras).mockResolvedValue(Array.from({length:13},(_,i)=>camera(i+1)));
   function MonitoringDestination(){const {state}=useLocation();return <Link to={state.detailOrigin}>Back to surveillance</Link>;}
