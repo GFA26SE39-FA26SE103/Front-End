@@ -4,7 +4,6 @@ import { DetailLink } from '../manager/DetailNavigation';
 import { listCameras, type CameraRecord } from '../../api/cameras';
 import { listIncidents } from '../../api/incidents';
 import { listOperationalEvents } from '../../api/operationalEvents';
-import { listTasks } from '../../api/tasks';
 import type { FloorRecord } from '../../api/floors';
 import { CAMERA_HEALTH_POLL_MS } from '../../api/setup';
 import { OperatorLayout } from '../../components/OperatorLayout';
@@ -21,18 +20,10 @@ const ACTIVITY_LIST_LIMIT = 200;
 const EVENT_PAGE_SIZE = 100;
 const loadEvents = (signal: AbortSignal) => listOperationalEvents({ status: 'ACTIVE', pageSize: EVENT_PAGE_SIZE }, signal);
 const loadIncidents = (signal: AbortSignal) => listIncidents('open', signal);
-const loadWork = async (signal: AbortSignal) => {
-  const [assignment, verification] = await Promise.all([
-    listTasks({ needsAssignment: true }, signal), listTasks({ status: 'SUBMITTED' }, signal),
-  ]);
-  return { assignment, verification };
-};
-const countLabel = (count: number | undefined, error: string) => error ? 'Unavailable' : count == null ? '…' : `${count}${count >= ACTIVITY_LIST_LIMIT ? '+' : ''}`;
 export function gridColumns(count: number) { return Math.max(1, Math.ceil(Math.sqrt(Math.min(count, CAMERAS_PER_PAGE)))); }
 export default function OperatorSurveillance() {
   const events = useTaskPolling(loadEvents, false, 'events');
   const incidents = useTaskPolling(loadIncidents, false, 'incidents');
-  const work = useTaskPolling(loadWork, false, true);
   const [floors, setFloors] = useState<FloorRecord[]>([]);
   const [cameras, setCameras] = useState<CameraRecord[]>([]);
   const [params, setParams] = useSearchParams();
@@ -102,7 +93,7 @@ export default function OperatorSurveillance() {
     const previous = cameraIncidents.get(incident.detection.cameraId);
     cameraIncidents.set(incident.detection.cameraId, { count: (previous?.count ?? 0) + 1, incidentId: incident.incidentId });
   }
-  const activityFailures = [[events.error, 'events'], [incidents.error, 'incidents'], [work.error, 'tasks']].filter(([error]) => error).map(([, label]) => label);
+  const activityFailures = [[events.error, 'events'], [incidents.error, 'incidents']].filter(([error]) => error).map(([, label]) => label);
   const incompleteMarkers = (!events.error && !!events.data && events.data.totalCount > events.data.items.length)
     || (!incidents.error && (incidents.data?.length ?? 0) >= ACTIVITY_LIST_LIMIT);
   const expanded=zoom && displayed.some(c=>c.cameraId===zoom)?zoom:null;
@@ -113,13 +104,7 @@ export default function OperatorSurveillance() {
     return ()=>window.removeEventListener('keydown',close);
   },[expanded]);
   return <OperatorLayout title="Surveillance"><div className={s.workspace}>
-    <nav className={s.workLinks} aria-label="Work to review">
-      <span>Across all floors</span>
-      <DetailLink to="/operator/tasks?attention=assignment">Needs assignment · {countLabel(work.data?.assignment.length, work.error)}</DetailLink>
-      <DetailLink to="/operator/tasks?status=SUBMITTED">Pending verification · {countLabel(work.data?.verification.length, work.error)}</DetailLink>
-      <DetailLink to="/operator/incidents?state=open">Open incidents · {countLabel(incidents.data?.length, incidents.error)}</DetailLink>
-    </nav>
-    {activityFailures.length > 0 && <p role="alert" className={s.activityNote}>Activity unavailable: {activityFailures.join(', ')}. <Button variant="secondary" onClick={() => { events.refresh(); incidents.refresh(); work.refresh(); }}>Retry activity</Button></p>}
+    {activityFailures.length > 0 && <p role="alert" className={s.activityNote}>Activity unavailable: {activityFailures.join(', ')}. <Button variant="secondary" onClick={() => { events.refresh(); incidents.refresh(); }}>Retry activity</Button></p>}
     {!events.data && !events.error && <p role="status" className={s.activityNote}>Loading camera activity…</p>}
     {incompleteMarkers && <p className={s.activityNote}>Camera markers may be incomplete: based on the latest {EVENT_PAGE_SIZE} active events and {ACTIVITY_LIST_LIMIT} open incidents.</p>}
     <div className={s.toolbar}><label>Floor <select value={floor} onChange={e=>changeView(e.target.value,0)}><option value="">All floors</option>{floors.map(f=><option key={f.floorId} value={f.floorId}>{f.name}</option>)}</select></label><span>{filtered.length} active cameras</span></div>

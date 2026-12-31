@@ -6,13 +6,11 @@ import { loadStoreFloors } from './operatorData';
 import OperatorSurveillance, { gridColumns } from './OperatorSurveillance';
 import { listIncidents, type IncidentRow } from '../../api/incidents';
 import { listOperationalEvents, type OperationalEvent } from '../../api/operationalEvents';
-import { listTasks } from '../../api/tasks';
 const realtime = vi.hoisted(() => ({ listeners: new Set<(event: string) => void>() }));
 vi.mock('../../realtime/operations', () => ({ REALTIME_RECONCILE_MS: 30000, isRealtimeConnected: () => true,
  subscribeRealtime: (listener: (event: string) => void) => { realtime.listeners.add(listener); return () => realtime.listeners.delete(listener); } }));
 vi.mock('../../api/incidents', () => ({ listIncidents: vi.fn() }));
 vi.mock('../../api/operationalEvents', () => ({ listOperationalEvents: vi.fn() }));
-vi.mock('../../api/tasks', () => ({ listTasks: vi.fn() }));
 vi.mock('../../api/cameras',()=>({listCameras:vi.fn()}));
 vi.mock('./operatorData',()=>({loadStoreFloors:vi.fn(),healthLabel:()=> 'Healthy',healthTone:()=> 'success',messageOf:()=> 'Could not refresh cameras.'}));
 vi.mock('../../components/OperatorLayout',()=>({OperatorLayout:({children}:{children:React.ReactNode})=><div>{children}</div>}));
@@ -29,7 +27,7 @@ const event: OperationalEvent = { eventId: 'event-1', sourceCode: 'EVT-1', event
 const eventPage = (items: OperationalEvent[] = [], totalCount = items.length) => ({ items, totalCount, page: 1, pageSize: 100, generatedAt: '', timeZone: 'UTC' });
 describe('Surveillance',()=>{
  beforeEach(()=>{vi.clearAllMocks();
-  vi.mocked(listTasks).mockResolvedValue([]); vi.mocked(listIncidents).mockResolvedValue([]); vi.mocked(listOperationalEvents).mockResolvedValue(eventPage());
+  vi.mocked(listIncidents).mockResolvedValue([]); vi.mocked(listOperationalEvents).mockResolvedValue(eventPage());
   vi.mocked(loadStoreFloors).mockResolvedValue({stores:[],floors:[{floorId:'floor-1',name:'Retail',supermarketId:'s',floorNumber:1,status:'ACTIVE',mapAssetUrl:null,mapWidth:null,mapHeight:null}]});});
  it('links current activity to the exact source camera without inferring staff reports from a shared zone', async () => {
   vi.mocked(listCameras).mockResolvedValue([camera(1), camera(2), camera(3)]);
@@ -40,21 +38,11 @@ describe('Surveillance',()=>{
   await waitFor(() => expect(first.getByRole('link', { name: '1 active event' })).toHaveAttribute('href', '/operator/events/event-1'));
   expect(within(screen.getByRole('region', { name: 'Camera 2' })).getByRole('link', { name: '1 open incident' })).toHaveAttribute('href', '/operator/incidents/incident-1');
   expect(within(screen.getByRole('region', { name: 'Camera 3' })).queryByRole('link')).not.toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Open incidents · 2' })).toHaveAttribute('href', '/operator/incidents?state=open');
-  expect(screen.getByRole('link', { name: 'Needs assignment · 0' })).toHaveAttribute('href', '/operator/tasks?attention=assignment');
-  expect(screen.getByRole('link', { name: 'Pending verification · 0' })).toHaveAttribute('href', '/operator/tasks?status=SUBMITTED');
+  expect(screen.queryByRole('navigation', { name: 'Work to review' })).not.toBeInTheDocument();
   expect(listOperationalEvents).toHaveBeenCalledTimes(1);
   expect(listIncidents).toHaveBeenCalledTimes(1);
-  expect(listTasks).toHaveBeenCalledTimes(2);
  });
- it('keeps work counts store-wide when filtering a floor', async () => {
-  vi.mocked(listCameras).mockResolvedValue([camera(1)]);
-  vi.mocked(listIncidents).mockResolvedValue([incident]);
-  render(<MemoryRouter initialEntries={['/operator/surveillance?floorId=floor-1']}><OperatorSurveillance /></MemoryRouter>);
-  expect(await screen.findByRole('link', { name: 'Open incidents · 1' })).toBeInTheDocument();
-  expect(screen.getByText('Across all floors')).toBeInTheDocument();
- });
- it('does not turn a failed activity request into a zero count or stale camera marker', async () => {
+ it('does not turn a failed activity request into a stale camera marker', async () => {
   vi.mocked(listCameras).mockResolvedValue([camera(1)]);
   vi.mocked(listOperationalEvents).mockResolvedValue(eventPage([event]));
   render(<MemoryRouter><OperatorSurveillance /></MemoryRouter>);
@@ -63,22 +51,20 @@ describe('Surveillance',()=>{
   vi.mocked(listIncidents).mockRejectedValue(new Error('Offline'));
   await act(async () => { realtime.listeners.forEach(listener => listener('resync')); });
   expect(await screen.findByRole('button', { name: 'Retry activity' })).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Open incidents · Unavailable' })).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: '1 active event' })).not.toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Needs assignment · 0' })).toBeInTheDocument();
  });
  it('discloses capped results rather than claiming complete camera coverage', async () => {
-  vi.mocked(listCameras).mockResolvedValue([camera(1)]);
+  vi.mocked(listCameras).mockResolvedValue([camera(1), camera(2)]);
   vi.mocked(listOperationalEvents).mockResolvedValue(eventPage([event], 101));
   vi.mocked(listIncidents).mockResolvedValue(Array.from({ length: 200 }, (_, i) => ({ ...incident, incidentId: String(i) })));
   render(<MemoryRouter><OperatorSurveillance /></MemoryRouter>);
-  expect(await screen.findByRole('link', { name: 'Open incidents · 200+' })).toBeInTheDocument();
+  expect(await screen.findByRole('link', { name: '200 open incidents' })).toBeInTheDocument();
   expect(screen.getByText(/Camera markers may be incomplete/)).toBeInTheDocument();
  });
  it('refreshes activity from push without replacing the existing video player', async () => {
   vi.mocked(listCameras).mockResolvedValue([camera(1), camera(2)]);
   render(<MemoryRouter><OperatorSurveillance /></MemoryRouter>);
-  await screen.findByRole('link', { name: 'Open incidents · 0' });
+  await waitFor(() => expect(screen.getAllByTestId('camera-player')).toHaveLength(2));
   const player = screen.getAllByTestId('camera-player')[0];
   vi.mocked(listOperationalEvents).mockResolvedValue(eventPage([event]));
   vi.mocked(listIncidents).mockResolvedValue([incident]);
