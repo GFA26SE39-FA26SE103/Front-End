@@ -1,10 +1,10 @@
 import { observeRealtimeRefresh } from '../../realtime/refresh';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../../api/client';
 import { getFloorMap } from '../../api/floors';
 import { PdfPage } from '../../components/FloorPlanSurface';
-import { addDays, isoDate, parseDate, weekStart } from './dates';
+import { addDays, isoDate, parseDate } from './dates';
 import { Card } from '../../components/ui';
 import dash from './Dashboard.module.css';
 import { ManagerLayout } from '../../components/ManagerLayout';
@@ -17,6 +17,12 @@ type Zone = { zoneId: string; name: string; floorId: string; floor: string; poly
 type Cell = { zoneId: string; date: string; hour: number; events: number; incidents: number };
 type Activity = { period: Period; zones: Zone[]; cells: Cell[] };
 const hours = Array.from({ length: 24 }, (_, i) => i);
+/** Opening hours, widened when something was recorded outside them. */
+function shownHours(active: number[]) {
+  const first = Math.min(8, ...active), last = Math.max(21, ...active);
+  return hours.slice(first, last + 1);
+}
+const columns = (shown: number[]) => ({ '--hours': shown.length }) as CSSProperties;
 const label = (hour: number) => String(hour).padStart(2, '0');
 
 function FloorBackground({ floorId }: { floorId: string }) {
@@ -50,7 +56,7 @@ function periodLabel({ from, to }: Dates) {
   return periodFormat.formatRange(new Date(from), new Date(to));
 }
 
-type Span = '7 days' | 'Day' | 'Week' | 'Month' | 'Custom';
+type Span = 'Day' | '7 days' | 'Month' | 'Custom';
 type Dates = { from: string; to: string };
 const rowFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 function calendarDates(span: Span, anchor: string): Dates {
@@ -60,10 +66,6 @@ function calendarDates(span: Span, anchor: string): Dates {
     return { from: isoDate(new Date(y, m, 1)), to: isoDate(new Date(y, m + 1, 0)) };
   }
   if (span === '7 days') return { from: addDays(anchor, -6), to: anchor };
-  if (span === 'Week') {
-    const from = weekStart(date);
-    return { from, to: addDays(from, 6) };
-  }
   return { from: anchor, to: anchor };
 }
 
@@ -123,7 +125,7 @@ function heatScale(from: string, to: string) {
   });
 }
 type Measure = 'records' | 'averagePeople' | 'averageQueue';
-const measures: Record<Measure, string> = { records: 'Records', averagePeople: 'Customers', averageQueue: 'Queue' };
+const measures: Record<Measure, string> = { records: 'Issues', averagePeople: 'Customers', averageQueue: 'Queue' };
 const customerScales = {
   averagePeople: { unit: 'people on average', starts: [0, 4, 7, 10], labels: ['Under 4', '4–6.9', '7–9.9', '10+'] },
   averageQueue: { unit: 'waiting on average', starts: [0, 2, 4, 6], labels: ['Under 2', '2–3.9', '4–5.9', '6+'] },
@@ -186,7 +188,7 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
   const today = current?.period ? new Intl.DateTimeFormat('en-CA', {
     timeZone: current.period.timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
   }).format(new Date(current.period.generatedAt)) : '';
-  const dates = span === 'Custom' ? filters : calendarDates(span, filters.from || today || '2000-01-01');
+  const dates = span === 'Custom' ? filters : calendarDates(span, filters.to || today || '2000-01-01');
   const map = mode === 'map';
   const zones = current?.zones ?? [];
   const floor =
@@ -207,18 +209,19 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
   const rows =
     mode === 'day'
       ? dateRows(dates)
-      : (preview ? ranked.slice(0, 5) : filtered).map((z) => ({ name: z.name, id: z.zoneId }));
+      : (preview ? ranked.slice(0, 5) : ranked).map((z) => ({ name: z.name, id: z.zoneId }));
   const scale = mode === 'day' ? heatScale(dates.from, dates.from) : heatScale(current?.period?.from ?? '2000-01-01', current?.period?.to ?? '2000-01-01');
   const color = (n: number) => scale.filter((band) => band.start <= n).at(-1)?.background;
   const count = [...sums.values()].reduce((a, b) => a + b, 0);
-  const metric = filters.source === 'BOTH' ? 'records' : filters.source.toLowerCase();
+  const shown = shownHours(cells.filter((c) => total(c, filters.source) > 0).map((c) => c.hour));
+  const metric = filters.source === 'BOTH' ? 'issues' : filters.source.toLowerCase();
   const unit = (n: number) => n + ' ' + (n === 1 ? metric.slice(0, -1) : metric);
   return (
     <div className={s.page}>
       <Card className={s.card}>
         {!preview && current && (
           <FiltersBar
-            map={map} traffic={measure === 'records' ? undefined : traffic} zones={zones} filters={filters} floor={floor || ''} dates={dates} today={today} span={span}
+            map={map} zones={zones} filters={filters} floor={floor || ''} dates={dates} today={today} span={span}
             onChange={apply}
             onPeriod={(next, anchor, custom) => {
               const target = custom ?? calendarDates(next, anchor ?? today);
@@ -232,6 +235,16 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
             }}
           />
         )}
+        {!preview && (
+          <div className={s.tabs} role="group" aria-label="Measure">
+            {(Object.keys(measures) as Measure[]).map(key => (
+              <button key={key} aria-pressed={measure === key} onClick={() => {
+                setMeasure(key);
+                if (key !== 'records' && mode === 'day') change('zone');
+              }}>{measures[key]}</button>
+            ))}
+          </div>
+        )}
         <div className={s.bar}>
           {preview ? (
             <>
@@ -243,21 +256,15 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
             </>
           ) : (
             <>
-              <div className={`${s.modes} ${s.measure}`} role="group" aria-label="Measure">
-                {(Object.keys(measures) as Measure[]).map(key => (
-                  <button key={key} aria-pressed={measure === key} onClick={() => {
-                    setMeasure(key);
-                    if (key !== 'records' && mode === 'day') change('zone');
-                  }}>{measures[key]}</button>
-                ))}
-              </div>
-              <div className={s.modes}>
-                {Object.entries({ zone: 'Zone × Hour', day: 'Day × Hour', map: 'Floor map' }).filter(([key]) => key !== 'day' || (measure === 'records' && dates.from !== dates.to)).map(([key, name]) => (
+              <strong className={s.viewBy} id="view-by">View by</strong>
+              <div className={s.modes} role="group" aria-labelledby="view-by">
+                {Object.entries({ zone: 'Zone', day: 'Day', map: 'Floor map' }).filter(([key]) => key !== 'day' || (measure === 'records' && dates.from !== dates.to)).map(([key, name]) => (
                   <button key={key} aria-pressed={mode === key} onClick={() => change(key)}>
                     {name}
                   </button>
                 ))}
               </div>
+              {data && measure === 'records' && <span>{unit(count)}{span !== 'Day' && dates.to > today ? ' · Through ' + rowFormat.format(new Date(today)) : ''}</span>}
               {map && (
                 <select aria-label="Hour" value={hour} onChange={(e) => setHour(e.target.value)}>
                   <option value="">All hours</option>
@@ -268,7 +275,18 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
                   ))}
                 </select>
               )}
-              {data && measure === 'records' && <span>{unit(count)}{span !== 'Day' && dates.to > today ? ' · Through ' + rowFormat.format(new Date(today)) : ''}</span>}
+              {measure === 'records' ? (
+                <select aria-label="Issue type" value={filters.source} onChange={e => apply({ ...filters, source: e.target.value })}>
+                  <option value="BOTH">All issues</option>
+                  <option value="EVENTS">Events</option>
+                  <option value="INCIDENTS">Incidents</option>
+                </select>
+              ) : (
+                <select aria-label="Source" value={traffic.source} onChange={e => traffic.setSource(e.target.value as TrafficSource)}>
+                  <option value="LIVE">Live camera</option>
+                  <option value="RECORDED">Demo video</option>
+                </select>
+              )}
             </>
           )}
         </div>
@@ -292,15 +310,15 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
               }} />
             ) : (
               <div className={s.scroll}>
-                <div className={s.grid}>
+                <div className={s.grid} style={columns(shown)}>
                   <span>{mode === 'day' ? 'Date' : 'Zone'}</span>
-                  {hours.map((h) => (
+                  {shown.map((h) => (
                     <span key={h}>{label(h)}</span>
                   ))}
                   {rows.map((row) => (
                     <div className={s.line} key={row.id}>
                       <strong>{row.name}</strong>
-                      {hours.map((h) => {
+                      {shown.map((h) => {
                         if (mode === 'day' && row.id > today) return <i key={h} className={s.future} aria-hidden="true" />;
                         const n = counts.get(row.id + '-' + h) ?? 0;
                         const title = row.name + ' · ' + range(h) + ' · ' + unit(n);
@@ -371,7 +389,7 @@ function FloorMap({ floor, zones, area }: {
           })}
         </div>
       </div>
-      {zones.some((z) => !bounds(z)) && <p>Some zones have no map position. Use Zone × Hour.</p>}
+      {zones.some((z) => !bounds(z)) && <p>Some zones have no map position. View them by Zone.</p>}
     </>
   );
 }
@@ -403,7 +421,9 @@ function CustomerHeatmap({ traffic, measure, zones, floor, hour }: {
   const { unit, starts, labels } = customerScales[measure];
   const scale = labels.map((text, i) => ({ label: text, background: levels[i + 1] }));
   const measured = new Map<string, CustomerTraffic['zones'][number]>(data.zones.filter((z) => z.figures[measure] !== null).map((z) => [z.zoneId, z]));
-  const rows = zones.filter((z) => measured.has(z.zoneId));
+  const value = (z: Zone) => measured.get(z.zoneId)!.figures[measure]!;
+  const rows = zones.filter((z) => measured.has(z.zoneId)).sort((a, b) => value(b) - value(a));
+  const shown = shownHours(hours.filter((h) => rows.some((z) => measured.get(z.zoneId)!.hours[h].figures[measure] !== null)));
   if (!rows.length) return <p role="status">No data</p>;
   const cell = (name: string, value: number | null | undefined) => ({
     measured: value != null,
@@ -420,13 +440,13 @@ function CustomerHeatmap({ traffic, measure, zones, floor, hour }: {
         }} />
       ) : (
         <div className={s.scroll}>
-          <div className={`${s.grid} ${s.averages}`}>
+          <div className={`${s.grid} ${s.averages}`} style={columns(shown)}>
             <span>Zone</span>
-            {hours.map((h) => <span key={h}>{label(h)}</span>)}
+            {shown.map((h) => <span key={h}>{label(h)}</span>)}
             {rows.map((z) => (
               <div className={s.line} key={z.zoneId}>
                 <strong>{z.name}</strong>
-                {hours.map((h) => {
+                {shown.map((h) => {
                   const { text, title, background } = cell(z.name + ' · ' + range(h), measured.get(z.zoneId)!.hours[h].figures[measure]);
                   return <i key={h} role="img" aria-label={title} title={title} style={{ background }}>{text}</i>;
                 })}
@@ -440,12 +460,11 @@ function CustomerHeatmap({ traffic, measure, zones, floor, hour }: {
   );
 }
 
-function FiltersBar({ zones, filters, floor, map, traffic, span, dates, today, onPeriod, onChange }: {
+function FiltersBar({ zones, filters, floor, map, span, dates, today, onPeriod, onChange }: {
   zones: Zone[];
   filters: Filters;
   floor: string;
   map: boolean;
-  traffic?: ReturnType<typeof useCustomerTraffic>;
   span: Span;
   dates: Dates;
   today: string;
@@ -457,11 +476,11 @@ function FiltersBar({ zones, filters, floor, map, traffic, span, dates, today, o
   const title = span === 'Month'
     ? parseDate(dates.from).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
     : periodLabel(dates);
-  const shortcut = span === 'Day' ? 'Today' : span === 'Week' ? 'This week' : 'This month';
+  const shortcut = span === 'Day' ? 'Today' : span === '7 days' ? 'Last 7 days' : 'This month';
   return (
     <div className={s.toolbar}>
-      <div className={s.modes}>
-        {(['7 days', 'Day', 'Week', 'Month', 'Custom'] as const).map(option => (
+      <div className={s.modes} role="group" aria-label="Period">
+        {(['Day', '7 days', 'Month', 'Custom'] as const).map(option => (
           <button key={option} aria-pressed={span === option} onClick={() => {
             if (option !== span) onPeriod(option, undefined, option === 'Custom' ? { from: dates.from, to: current ? today : dates.to } : undefined);
           }}>{option}</button>
@@ -469,15 +488,13 @@ function FiltersBar({ zones, filters, floor, map, traffic, span, dates, today, o
       </div>
       {span === 'Custom' ? (
         <CustomDates dates={dates} today={today} onValid={value => onPeriod('Custom', undefined, value)} />
-      ) : span === '7 days' ? (
-        <div className={s.navigator}><strong>{title}</strong></div>
       ) : (
         <div className={s.navigator}>
           <button aria-label={'Previous ' + span.toLowerCase()} disabled={dates.from <= '2000-01-01'}
             onClick={() => onPeriod(span, addDays(dates.from, -1))}>‹</button>
           <strong>{title}</strong>
           <button aria-label={'Next ' + span.toLowerCase()} disabled={current}
-            onClick={() => onPeriod(span, addDays(dates.to, 1))}>›</button>
+            onClick={() => onPeriod(span, addDays(dates.to, span === '7 days' ? 7 : 1))}>›</button>
           <button disabled={current} onClick={() => onPeriod(span)}>{shortcut}</button>
         </div>
       )}
@@ -490,18 +507,6 @@ function FiltersBar({ zones, filters, floor, map, traffic, span, dates, today, o
           <option value="">All zones</option>
           {zones.filter(z => !floor || floor === z.floorId).map(z => <option key={z.zoneId} value={z.zoneId}>{z.name}</option>)}
         </select>
-        {traffic ? (
-          <select aria-label="Source" value={traffic.source} onChange={e => traffic.setSource(e.target.value as TrafficSource)}>
-            <option value="LIVE">Live camera</option>
-            <option value="RECORDED">Demo video</option>
-          </select>
-        ) : (
-          <select aria-label="Record type" value={filters.source} onChange={e => onChange({ ...filters, source: e.target.value })}>
-            <option value="BOTH">All records</option>
-            <option value="EVENTS">Events</option>
-            <option value="INCIDENTS">Incidents</option>
-          </select>
-        )}
       </div>
     </div>
   );
@@ -575,9 +580,9 @@ function Breakdown({
         </select>
       )}
       {failed ? (
-        <button onClick={reload}>Retry records</button>
+        <button onClick={reload}>Retry</button>
       ) : !data ? (
-        <p>Loading records…</p>
+        <p>Loading issues…</p>
       ) : (
         <>
           {Object.entries(data.counts)
@@ -590,7 +595,7 @@ function Breakdown({
             ))}
           <details>
             <summary>
-              View records ({data.records.length}
+              View issues ({data.records.length}
               {Object.values(data.counts).reduce((a, b) => a + b, 0) > 100 ? ' latest' : ''})
             </summary>
             {data.records.map((r) => (

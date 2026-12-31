@@ -24,6 +24,7 @@ const quiet = (): AnalyticsSummary => { const value = summary(); value.incidents
 const period: AnalyticsPeriod = { from: '2026-10-31', to: '2026-11-06', timeZone: 'Asia/Ho_Chi_Minh',
   fromUtc: '2026-10-30T17:00:00Z', toUtcExclusive: '2026-11-06T17:00:00Z', generatedAt: '2026-11-06T07:00:00Z', zoneId: null };
 let empty = false;
+let extra: object[] = [];
 let fail: string;
 let stats: AnalyticsSummary;
 let calls: { url: URL; headers: Headers; signal: AbortSignal | null | undefined }[];
@@ -34,6 +35,7 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
   empty = false;
+  extra = [];
   fail = '';
   stats = summary();
   calls = [];
@@ -72,10 +74,10 @@ beforeEach(() => {
     if (url.pathname.endsWith('/floors/f/map')) return new Response(new Blob(['map'], {type:'image/png'}));
     if (url.pathname.endsWith('/records')) return json({ counts:{Queue:3}, records:[{id:'e1',isEvent:true,typeName:'Queue',recordedAt:period.generatedAt}] });
     const preset = url.searchParams.get('preset');
-    if (preset) metadata.from = preset === 'Day' ? period.to : preset === 'Week' ? '2026-11-02' : '2026-11-01';
+    if (preset) metadata.from = preset === 'Day' ? period.to : '2026-11-01';
     if (url.pathname.endsWith('/heatmap')) return json({ period:metadata,
-      zones: [{ zoneId: 'checkout', name: 'Checkout', floorId: 'f', floor: 'First', polygon: '[{"X":0,"Y":0},{"X":1,"Y":0},{"X":0.5,"Y":1}]' }],
-      cells: empty ? [] : [{ zoneId: 'checkout', date: '2026-11-02', weekday: 0, hour: 18, events: 3, incidents: 1 }],
+      zones: [...(extra.length ? [{ zoneId: 'entrance', name: 'Entrance', floorId: 'f', floor: 'First', polygon: '' }] : []), { zoneId: 'checkout', name: 'Checkout', floorId: 'f', floor: 'First', polygon: '[{"X":0,"Y":0},{"X":1,"Y":0},{"X":0.5,"Y":1}]' }],
+      cells: empty ? [] : [{ zoneId: 'checkout', date: '2026-11-02', weekday: 0, hour: 18, events: 3, incidents: 1 }, ...extra],
     });
     if (url.pathname.endsWith('/overview')) return json({ period: metadata, summary: stats });
     if (url.pathname.endsWith('/trends')) return json({ period: metadata, days: [{ date: metadata.from, summary: stats }] });
@@ -94,6 +96,7 @@ afterEach(() => {
 });
 
 function show() { return render(<MemoryRouter><Analytics /></MemoryRouter>); }
+const viewBy = (name: string) => fireEvent.click(within(screen.getByRole('group', { name: 'View by' })).getByText(name));
 function choosePeriod(value: string) { fireEvent.change(screen.getByLabelText('Period'), { target: { value } }); }
 function chooseDates(from: string, to: string) {
   choosePeriod('custom');
@@ -120,15 +123,15 @@ describe('Manager analytics', () => {
 
   it('switches the heatmap to measured customers and queues without showing gaps as zero', async () => {
     render(<MemoryRouter><Heatmap /></MemoryRouter>);
-    await screen.findByTitle('Checkout · 18:00–19:00 · 4 records');
+    await screen.findByTitle('Checkout · 18:00–19:00 · 4 issues');
     expect(trafficCalls).toHaveLength(0);
-    fireEvent.click(screen.getByText('Day × Hour'));
+    viewBy('Day');
     fireEvent.click(screen.getByRole('button', { name: 'Customers' }));
     expect(await screen.findByTitle('Checkout · 18:00–19:00 · 8.4 people on average')).toHaveTextContent('8.4');
     expect(trafficCalls[0].searchParams.get('from')).toBe(period.from);
     expect(screen.getByTitle('Checkout · 09:00–10:00 · 0.0 people on average')).toHaveTextContent('0.0');
     expect(screen.getByTitle('Checkout · 10:00–11:00 · No data')).toHaveTextContent('');
-    expect(screen.queryByText('Day × Hour')).toBeNull();
+    expect(within(screen.getByRole('group', { name: 'View by' })).queryByText('Day')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Queue' }));
     expect(screen.getByTitle('Checkout · 18:00–19:00 · 2.0 waiting on average')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Floor map' }));
@@ -137,8 +140,18 @@ describe('Manager analytics', () => {
     expect(screen.getByTitle('Checkout · No data')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'RECORDED' } });
     expect(await screen.findByText('No data')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Records' }));
-    expect(screen.getByLabelText('Record type')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Issues' }));
+    expect(screen.getByLabelText('Issue type')).toBeInTheDocument();
+  });
+
+  it('shows opening hours, widens them for earlier issues and puts the busiest zone first', async () => {
+    extra = [{ zoneId: 'entrance', date: '2026-11-03', weekday: 1, hour: 6, events: 1, incidents: 0 }];
+    render(<MemoryRouter><Heatmap /></MemoryRouter>);
+    const busiest = await screen.findByTitle('Checkout · 06:00–07:00 · 0 issues');
+    expect(busiest.compareDocumentPosition(screen.getByTitle('Entrance · 06:00–07:00 · 1 issue'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.queryByTitle(/05:00–06:00/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Issue type'), { target: { value: 'INCIDENTS' } });
+    expect(screen.queryByTitle(/07:00–08:00/)).toBeNull();
   });
 
   it('shows an empty grid and updates it on a SignalR event without changing the view', async () => {
@@ -149,14 +162,14 @@ describe('Manager analytics', () => {
       return () => { listeners.delete(listener); };
     });
     const page = render(<MemoryRouter><Heatmap /></MemoryRouter>);
-    expect(await screen.findByTitle('Checkout · 23:00–24:00 · 0 records')).toBeDisabled();
+    expect(await screen.findByTitle('Checkout · 21:00–22:00 · 0 issues')).toBeDisabled();
     fireEvent.click(screen.getByRole('button', {name:'Floor map'}));
-    expect(screen.getByTitle('Checkout · 0 records')).toBeDisabled();
-    fireEvent.click(screen.getByText('Day × Hour'));
-    expect(screen.getByTitle('Tue 3 Nov · 00:00–01:00 · 0 records')).toBeDisabled();
+    expect(screen.getByTitle('Checkout · 0 issues')).toBeDisabled();
+    viewBy('Day');
+    expect(screen.getByTitle('Tue 3 Nov · 08:00–09:00 · 0 issues')).toBeDisabled();
     empty = false;
     listeners.forEach(listener => listener('events'));
-    expect(await screen.findByTitle('Mon 2 Nov · 18:00–19:00 · 4 records')).toBeEnabled();
+    expect(await screen.findByTitle('Mon 2 Nov · 18:00–19:00 · 4 issues')).toBeEnabled();
     page.unmount();
     expect(listeners.size).toBe(0);
   });
@@ -167,25 +180,27 @@ describe('Manager analytics', () => {
     expect(await screen.findByText('7 days')).toHaveAttribute('aria-pressed','true');
     expect(calls[0].url.search).toBe('');
     expect(screen.getByText(/31 Oct.*6 Nov 2026/)).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Week'));
-    await waitFor(() => expect(calls.some(c => c.url.searchParams.get('preset') === 'Week')).toBe(true));
-    fireEvent.click(screen.getByLabelText('Previous week'));
-    await screen.findByText(/26 Oct.*1 Nov 2026/);
-    fireEvent.click(screen.getByLabelText('Next week'));
+    expect(screen.getByLabelText('Next 7 days')).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('Previous 7 days'));
+    await screen.findByText(/24.*30 Oct 2026/);
+    await waitFor(() => expect(calls.at(-1)!.url.search).toBe('?from=2026-10-24&to=2026-10-30'));
+    fireEvent.click(screen.getByLabelText('Next 7 days'));
+    expect(await screen.findByText(/31 Oct.*6 Nov 2026/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Next 7 days')).toBeDisabled();
     fireEvent.click(screen.getByText('Month'));
     fireEvent.click(screen.getByLabelText('Previous month'));
     await screen.findByText('October 2026');
-    fireEvent.click(screen.getByText('Day'));
-    expect(screen.queryByText('Day × Hour')).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Period' })).getByText('Day'));
+    expect(within(screen.getByRole('group', { name: 'View by' })).queryByText('Day')).toBeNull();
     fireEvent.click(screen.getByLabelText('Previous day'));
     expect(await screen.findByText('5 Nov 2026')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Custom'));
     fireEvent.change(screen.getByLabelText('From'), {target:{value:'2026-10-19'}});
-    fireEvent.click(screen.getByText('Day × Hour'));
+    viewBy('Day');
     expect(await screen.findByText('Mon 19 Oct')).toBeInTheDocument();
     expect(screen.getByText('Mon 26 Oct')).toBeInTheDocument();
-    fireEvent.click(screen.getByTitle('Mon 2 Nov · 18:00–19:00 · 4 records'));
-    await screen.findByText(/View records/);
+    fireEvent.click(screen.getByTitle('Mon 2 Nov · 18:00–19:00 · 4 issues'));
+    await screen.findByText(/View issues/);
     const params = calls.find(c => c.url.pathname.endsWith('/records'))!.url.searchParams;
     expect(params.get('from')).toBe('2026-11-02');
     expect(params.get('to')).toBe('2026-11-02');
@@ -193,15 +208,15 @@ describe('Manager analytics', () => {
 
   it('shows counts by zone, weekday and floor and links to the selected source', async () => {
     render(<MemoryRouter><Heatmap /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole('button', { name: 'Checkout · 18:00–19:00 · 4 records' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Checkout · 18:00–19:00 · 4 issues' }));
     expect(screen.getByText(/Get AI recommendations/)).toHaveAttribute('href', expect.stringContaining('source=BOTH&zoneId=checkout'));
-    fireEvent.click(await screen.findByText(/View records/));
+    fireEvent.click(await screen.findByText(/View issues/));
     expect(screen.getByRole('link',{name:/Queue/})).toHaveAttribute('href','/manager/events/e1');
     fireEvent.click(screen.getByLabelText('Close dialog'));
-    fireEvent.click(screen.getByText('Day × Hour'));
-    expect(screen.getByRole('button', { name: 'Mon 2 Nov · 18:00–19:00 · 4 records' })).toBeEnabled();
+    viewBy('Day');
+    expect(screen.getByRole('button', { name: 'Mon 2 Nov · 18:00–19:00 · 4 issues' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button',{name:'Floor map'}));
-    fireEvent.change(screen.getByLabelText('Record type'), { target: { value: 'INCIDENTS' } });
+    fireEvent.change(screen.getByLabelText('Issue type'), { target: { value: 'INCIDENTS' } });
     expect(await screen.findByTitle('Checkout · 1 incident')).toHaveStyle({ backgroundColor: '#86dab0' });
     const image = await screen.findByAltText('Floor plan');
     expect(screen.getByTitle('Checkout · 1 incident').style.clipPath).toBe('polygon(0% 0%, 100% 0%, 50% 100%)');

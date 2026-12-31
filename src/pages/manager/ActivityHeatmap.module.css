@@ -49,9 +49,7 @@
   align-items: center;
   gap: 10px 16px;
   font-size: 13px;
-  border-bottom: 1px solid var(--color-border);
-  padding-bottom: 14px;
-  margin-bottom: 14px;
+  margin-bottom: 8px;
 }
 .navigator {
   display: flex;
@@ -62,7 +60,7 @@
 .navigator span { flex-basis: 100%; }
 .filters {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   width: 100%;
   max-width: 500px;
@@ -80,8 +78,6 @@
   .toolbar .modes button { flex: 1; padding-inline: 5px; }
 }
 @container (max-width: 440px) {
-  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .filters select:last-child { grid-column: 1 / -1; }
   .navigator strong { flex: 1; }
 }
 .navigator strong { min-width: 132px; text-align: center; }
@@ -134,7 +130,7 @@
 }
 .grid {
   display: grid;
-  grid-template-columns: minmax(128px, 1fr) repeat(24, minmax(29px, 0.25fr));
+  grid-template-columns: minmax(128px, 1fr) repeat(var(--hours), minmax(29px, 0.25fr));
   gap: 4px;
   align-items: center;
   text-align: center;
@@ -187,8 +183,26 @@
   color: #171c25;
   font-variant-numeric: tabular-nums;
 }
-.modes.measure {
-  margin-right: 0;
+.tabs {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: 14px;
+}
+.tabs button {
+  padding: 8px 2px 10px;
+  margin-bottom: -1px;
+  border-bottom: 3px solid transparent;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.tabs button[aria-pressed='true'] {
+  border-bottom-color: var(--color-primary);
+  color: var(--color-primary);
+}
+.viewBy {
+  font-size: 13px;
 }
 .legend {
   margin-top: 14px;
