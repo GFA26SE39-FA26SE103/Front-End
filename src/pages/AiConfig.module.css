@@ -80,7 +80,7 @@
 .sub { font-size: 13px; color: var(--color-text-muted); margin-top: 8px; }
 .section { display: flex; align-items: center; gap: 8px; margin: 24px 0 12px; font-size: 15px; font-weight: 600; }
 .ruleTable { display: flex; flex-direction: column; border: 1px solid var(--color-border); border-radius: 8px; overflow-x: auto; margin-bottom: 20px; }
-.ruleTable > div { display: grid; grid-template-columns: minmax(128px, 1.35fr) repeat(2, minmax(80px, 1fr)) repeat(2, minmax(56px, .55fr)) minmax(95px, .8fr) minmax(145px, 1.25fr); gap: 10px; align-items: center; min-width: 720px; padding: 14px; font-size: 13px; }
+.ruleTable > div { display: grid; grid-template-columns: minmax(128px, 1.35fr) repeat(2, minmax(80px, 1fr)) repeat(2, minmax(56px, .55fr)) minmax(140px, .9fr) minmax(130px, 1fr); gap: 10px; align-items: center; min-width: 720px; padding: 14px; font-size: 13px; }
 .ruleTable > div + div { border-top: 1px solid var(--color-border); }
 .ruleTable > .ruleHeadRow { background: var(--color-surface-2); font-size: 12px; color: var(--color-text-muted); }
 .selectedRule { background: var(--color-primary-tint); }

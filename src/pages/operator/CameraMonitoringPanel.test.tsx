@@ -51,19 +51,18 @@ describe('live monitoring and incidents', () => {
     expect(screen.getByText('No reading')).toBeInTheDocument();
     expect(screen.queryByLabelText(/Queue length 0 people/)).not.toBeInTheDocument();
   });
-  it.each([
-    { peopleCount: 3, areaM2: 20, isStale: false, expected: /0[.,]15 people\/m²/ },
-    { peopleCount: 0, areaM2: 20, isStale: false, expected: /0 people\/m²/ },
-    { peopleCount: 3, areaM2: null, isStale: false, expected: /Unavailable/ },
-    { peopleCount: null, areaM2: 20, isStale: false, expected: /Unavailable/ },
-    { peopleCount: 3, areaM2: 0, isStale: false, expected: /Unavailable/ },
-    { peopleCount: 3, areaM2: 20, isStale: true, expected: /Unavailable/ },
-  ])('shows advisory density from count/area without changing the trigger: %j', ({ peopleCount, areaM2, isStale, expected }) => {
+  it('shows Congestion as people per m² with the count and area behind it', () => {
     const zone = state.runtime!.zones[0];
-    const rule = { ...zone.rules[0], mode: 'PEOPLE_COUNT', metricValue: peopleCount };
-    render(<CameraMonitoringPanel state={{ ...state, runtime: { ...state.runtime!, isStale, zones: [{ ...zone, peopleCount, areaM2, rules: [rule] }] } }} />);
-    expect(screen.getByText(/Crowd density \(estimate\)/)).toHaveTextContent(expected);
-    expect(screen.getByText('Warning').closest('p')).toHaveTextContent('Warning · 1 ≤ x < 2');
+    const rule = { ...zone.rules[0], mode: 'CROWD_DENSITY', unit: 'PEOPLE_PER_M2', metricValue: .6667 };
+    const panel = (isStale: boolean) => <CameraMonitoringPanel workspace="operator" state={{ ...state,
+      runtime: { ...state.runtime!, isStale, zones: [{ ...zone, peopleCount: 4, areaM2: 6, rules: [rule] }] } }} />;
+    const { rerender } = render(panel(false));
+    expect(screen.getByLabelText(/Crowd density 0[.,]67 people\/m²/)).toBeVisible();
+    expect(screen.getByText('4 people in 6 m²')).toBeVisible();
+    expect(screen.getByText('Warning').closest('p')).toHaveTextContent('Warning · 1 ≤ people/m² < 2');
+    rerender(panel(true));
+    expect(screen.getByText('No reading')).toBeVisible();
+    expect(screen.queryByText('4 people in 6 m²')).toBeNull();
   });
 
   it('shows two people in a measured zone, hides the stalled count and displays the next reading', () => {
@@ -210,16 +209,7 @@ describe('live monitoring and incidents', () => {
     expect(screen.getByText(/20s cooldown remaining/)).toBeInTheDocument();
     expect(screen.getByText(/Waiting for the reading to stay above the threshold/)).toBeInTheDocument();
   });
-  it('shows estimated density on the operator camera for a live people count', () => {
-    const zone = state.runtime!.zones[0];
-    const rule = { ...zone.rules[0], mode: 'PEOPLE_COUNT', metricValue: 3 };
-    render(<CameraMonitoringPanel workspace="operator" state={{ ...state, runtime: {
-      ...state.runtime!, isStale: false, zones: [{ ...zone, peopleCount: 3, areaM2: 20, rules: [rule] }],
-    } }} />);
-    expect(screen.getByText(/Crowd density/)).toHaveTextContent(/0[.,]15 people[/]m²/);
-  });
-
-  it('keeps operator thresholds in people and marks stale density unavailable without the incident feed', () => {
+  it('keeps operator thresholds in people without the incident feed', () => {
     const incident = { incidentId: 'i', zoneId: 'z', zoneName: 'Frozen', incidentCode: 'LONG_QUEUE', incidentName: 'Long queue', triggerCameraId: null, triggerCameraName: null, status: 'OPEN', title: 'Queue incident', createdAt: '2026-11-05T10:00:00Z', updatedAt: '2026-11-05T10:01:00Z', closedAt: null, slaPolicyId: null, slaPriorityCode: null, slaPolicyVersion: null, responseDeadlineAt: null, resolutionDeadlineAt: null, mitigatedAt: null, metricValue: 4, measurementMode: 'QUEUE_LENGTH', thresholdUnit: 'PEOPLE', videoSourceType: 'LIVE', isDemo: false };
     const zone = state.runtime!.zones[0];
     const rule = { ...zone.rules[0], mode: 'PEOPLE_COUNT', incidentId: incident.incidentId,
@@ -228,7 +218,6 @@ describe('live monitoring and incidents', () => {
       ...state, runtime: { ...state.runtime!, isStale: true, zones: [{ ...zone, areaM2: null, rules: [rule] }] },
       feed: { ...state.feed!, items: [incident], hasMore: true }, feedError: 'Feed unavailable',
     }} />);
-    expect(screen.getByText(/Crowd density/)).toHaveTextContent('Unavailable');
     expect(screen.queryByText(/open incident|Queue incident|Feed unavailable|newest incidents/i)).not.toBeInTheDocument();
     expect(screen.getByText('No reading')).toBeVisible();
     expect(screen.getByText('Warning').closest('p')).toHaveTextContent('Warning · 2 ≤ people < 4');

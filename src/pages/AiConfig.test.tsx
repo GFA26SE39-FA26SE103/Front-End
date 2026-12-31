@@ -20,7 +20,6 @@ let failLoad: boolean;
 let multipleFloors: boolean;
 let requests: string[];
 let crowdCatalog: boolean;
-let densityCatalog: boolean;
 let checkoutCatalog: boolean;
 let checkoutZone: boolean;
 let checkoutSupported: boolean;
@@ -28,7 +27,7 @@ let reviewedAreaM2: number | null;
 let criticalTaskType: string | null;
 let incidentCatalog: Record<string, unknown>[];
 const hazard = (code = 'SPILL_BROKEN_EQUIPMENT', status = 'ACTIVE') => ({ incidentTypeId: code, code, name: code === 'PATHWAY_OBSTRUCTION' ? 'Pathway obstruction' : 'Spill / broken equipment', sourceType: 'AI_DETECTION', status, supported: true });
-const crowdType = { ...type, eventTypeId: 'crowd', code: 'CONGESTION', name: 'Overcrowding / Congestion', measurementType: 'PEOPLE_COUNT', supported: true, thresholdUnit: 'PEOPLE', defaultWarningThreshold: 3, defaultCriticalThreshold: 5, unsupportedReason: null, measurementOptions: [{ mode: 'PEOPLE_COUNT', unit: 'PEOPLE', supported: true, reason: null }] };
+const crowdType = { ...type, eventTypeId: 'crowd', code: 'CONGESTION', name: 'Overcrowding / Congestion', measurementType: 'CROWD_DENSITY', supported: true, thresholdUnit: 'PEOPLE_PER_M2', defaultWarningThreshold: 2, defaultCriticalThreshold: 3, unsupportedReason: null, measurementOptions: [{ mode: 'CROWD_DENSITY', unit: 'PEOPLE_PER_M2', supported: true, reason: null, defaultWarning: 2, defaultCritical: 3 }] };
 function HistoryBack() { const navigate = useNavigate(); return <button onClick={() => navigate(-1)}>Browser back</button>; }
 const show = (path = '/admin/ai-config?zoneId=zone-1') => render(<MemoryRouter initialEntries={[path]}><HistoryBack /><AiConfig /></MemoryRouter>);
 async function create() { show(); fireEvent.click(await screen.findByRole('button', { name: 'Create configuration' }, { timeout: 3000 })); await screen.findByLabelText('Add a rule'); }
@@ -44,7 +43,7 @@ describe('API-backed monitoring configuration', () => {
     incidentCatalog = [];
     failDelete = false;
     cameraBlocker = undefined;
-    config = null; writes = []; requests = []; failSave = false; ready = true; failLoad = false; multipleFloors = false; crowdCatalog = false; densityCatalog = false; checkoutCatalog = false; checkoutZone = true; checkoutSupported = false; reviewedAreaM2 = null; criticalTaskType = null;
+    config = null; writes = []; requests = []; failSave = false; ready = true; failLoad = false; multipleFloors = false; crowdCatalog = false; checkoutCatalog = false; checkoutZone = true; checkoutSupported = false; reviewedAreaM2 = null; criticalTaskType = null;
     URL.createObjectURL = vi.fn(() => 'blob:zone-confidence'); URL.revokeObjectURL = vi.fn();
     saveSession({ accessToken: 'admin-token', expiresAt: '2099-01-01T00:00:00Z', user: { userId: 'admin', email: 'admin@example.test', fullName: 'Admin', roleId: 'role', role: 'ADMIN', status: 'ACTIVE' } }, true);
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -73,10 +72,7 @@ describe('API-backed monitoring configuration', () => {
       if (path.endsWith('/checkout-runtime')) return json({
         state: 'NOT_ACTIVE', queueCount: null, staffedCounterCount: null, queuePerStaffedCounter: null, maxWaitSeconds: null, counters: [],
       });
-      if (path === '/api/operational-event-types/monitoring') return json(densityCatalog
-        ? [{ ...crowdType, measurementOptions: [...crowdType.measurementOptions,
-          { mode: 'CROWD_DENSITY', unit: 'PEOPLE_PER_M2', supported: true, reason: null, defaultWarning: 2, defaultCritical: 3 }] }]
-        : crowdCatalog ? [crowdType] : [type]);
+      if (path === '/api/operational-event-types/monitoring') return json(crowdCatalog ? [crowdType] : [type]);
       if (path === '/api/operational-event-types/type-1/task-types') return json({ taskTypeIds: ['task-1'] });
       if (path === '/api/task-types') return json([{ taskTypeId: 'task-1', code: 'TT-01', name: 'Open Additional Checkout' }]);
       if (path.includes('/rule-1/response-policies')) {
@@ -266,12 +262,12 @@ describe('API-backed monitoring configuration', () => {
     expect(within(review).queryByText(/Create task/)).toBeNull();
   });
 
-  it('offers Congestion when the catalogue only supports people count', async () => {
+  it('offers Congestion by density', async () => {
     checkoutZone = false; crowdCatalog = true;
     await create();
     const selector = screen.getByLabelText('Add a rule');
     expect(selector).toBeEnabled();
-    expect(within(selector).getByRole('option', { name: /Congestion/ })).toHaveValue('crowd:PEOPLE_COUNT');
+    expect(within(selector).getByRole('option', { name: /Congestion/ })).toHaveValue('crowd:CROWD_DENSITY');
     expect(writes).toHaveLength(0);
   });
 
@@ -350,61 +346,48 @@ describe('API-backed monitoring configuration', () => {
     expect(writes).toHaveLength(0);
   });
 
-  it('blocks a legacy density trigger without converting its thresholds', async () => {
-    checkoutZone = false; densityCatalog = true;
-    config = { ...savedConfig(), rules: [{ ...savedConfig().rules[0], eventTypeId: 'crowd', eventCode: crowdType.code,
-      thresholdUnit: 'PEOPLE_PER_M2', warningThreshold: .6, warningExitThreshold: .5, criticalThreshold: 1, criticalExitThreshold: .9, clearDurationSec: 5 }] };
+  it('asks for new thresholds when a saved Congestion rule counts people', async () => {
+    checkoutZone = false; crowdCatalog = true;
+    config = { ...savedConfig(), rules: [{ ...savedConfig().rules[0], eventTypeId: 'crowd', eventCode: crowdType.code }] };
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'Review configuration' }));
     expect(await screen.findByRole('button', { name: 'Activate configuration' })).toBeDisabled();
+    expect(screen.getByText('Needs update')).toBeInTheDocument();
+    expect(screen.getByText(/Congestion is measured in people\/m²/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Edit configuration' }));
-    expect(screen.getByLabelText('Overcrowding / Congestion warning')).toHaveValue(.6);
+    const label = 'Overcrowding / Congestion';
+    for (const field of [' warning', ' warning exit', ' critical', ' critical exit']) expect(screen.getByLabelText(label + field)).toHaveValue(null);
+    for (const [field, value] of [[' warning', '0.6'], [' warning exit', '0.5'], [' critical', '1'], [' critical exit', '0.9']]) {
+      fireEvent.change(screen.getByLabelText(label + field), { target: { value } });
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Replace density-based rules with people-count rules before saving.');
-    expect(writes).toHaveLength(0);
+    await screen.findByText('Configuration saved as Draft. Review it before activating.');
+    expect(writes[0].body.rules).toEqual([expect.objectContaining({ thresholdUnit: 'PEOPLE_PER_M2', warningThreshold: .6, warningExitThreshold: .5, criticalThreshold: 1, criticalExitThreshold: .9 })]);
   });
 
-  it('offers only people count and saves Congestion with people thresholds', async () => {
-    checkoutZone = false; densityCatalog = true;
+  it('saves a new Congestion rule with people per m² thresholds', async () => {
+    checkoutZone = false; crowdCatalog = true;
     await create();
-    const choices = within(screen.getByLabelText('Add a rule')).getAllByRole('option', { name: /Congestion/ });
-    expect(choices).toHaveLength(1);
-    expect(choices[0]).toHaveValue('crowd:PEOPLE_COUNT');
-    chooseRule('crowd:PEOPLE_COUNT');
+    expect(within(screen.getByLabelText('Add a rule')).getAllByRole('option', { name: /Congestion/ })).toHaveLength(1);
+    chooseRule('crowd:CROWD_DENSITY');
     const label = 'Overcrowding / Congestion';
-    fireEvent.change(screen.getByLabelText(label + ' warning exit'), { target: { value: '2' } });
-    fireEvent.change(screen.getByLabelText(label + ' critical exit'), { target: { value: '4' } });
+    fireEvent.change(screen.getByLabelText(label + ' warning exit'), { target: { value: '1.5' } });
+    fireEvent.change(screen.getByLabelText(label + ' critical exit'), { target: { value: '2.5' } });
     fireEvent.change(screen.getByLabelText(label + ' clear duration'), { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
     await screen.findByText('Configuration saved as Draft. Review it before activating.');
-    expect(writes[0].body.rules).toEqual([expect.objectContaining({ thresholdUnit: 'PEOPLE', warningThreshold: 3, criticalThreshold: 5, clearDurationSec: 5 })]);
+    expect(writes[0].body.rules).toEqual([expect.objectContaining({ thresholdUnit: 'PEOPLE_PER_M2', warningThreshold: 2, criticalThreshold: 3, clearDurationSec: 5 })]);
   });
 
-  it('shows a legacy density rule as unsupported instead of converting it implicitly', async () => {
+  it('keeps saved density thresholds and links to the zone area when it is missing', async () => {
     checkoutZone = false; crowdCatalog = true;
-    config = { ...savedConfig(), rules: [{ ...savedConfig().rules[0], eventTypeId: 'crowd', eventCode: crowdType.code, thresholdUnit: 'PEOPLE_PER_M2', warningThreshold: 2, criticalThreshold: 3, parametersJson: '{"custom":7}' }] };
-    show(); fireEvent.click(await screen.findByRole('button', { name: 'Edit configuration' }));
-    expect(screen.queryByLabelText('Overcrowding / Congestion unit')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Overcrowding / Congestion enabled')).toBeEnabled();
-    const toggle = screen.getByRole('switch', { name: 'Overcrowding / Congestion enabled' });
-    expect(toggle).toHaveAttribute('type', 'button');
-    expect(toggle).toBeChecked();
-    fireEvent.click(toggle);
-    expect(toggle).not.toBeChecked();
-    expect(screen.getByLabelText('Overcrowding / Congestion enabled')).toBeDisabled();
-    expect(screen.getByText('Density-based trigger')).toBeInTheDocument();
-    expect(screen.queryByLabelText('New people-count warning')).not.toBeInTheDocument();
-    expect(writes).toHaveLength(0);
-  });
-
-  it('keeps the measurement and thresholds of a previously saved people-count rule', async () => {
-    checkoutZone = false; densityCatalog = true;
-    config = { ...savedConfig(), rules: [{ ...savedConfig().rules[0], eventTypeId: 'crowd', eventCode: crowdType.code }] };
-    show(); fireEvent.click(await screen.findByRole('button', { name: 'Edit configuration' }));
-    expect(screen.getByLabelText('Overcrowding / Congestion warning')).toHaveValue(3);
-    expect(screen.queryByLabelText('Overcrowding / Congestion measurement')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Overcrowding / Congestion unit')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Overcrowding / Congestion warning')).toHaveValue(3);
+    config = { ...savedConfig(), rules: [{ ...savedConfig().rules[0], eventTypeId: 'crowd', eventCode: crowdType.code,
+      thresholdUnit: 'PEOPLE_PER_M2', warningThreshold: .6, warningExitThreshold: .5, criticalThreshold: 1, criticalExitThreshold: .9 }] };
+    show();
+    expect(await screen.findByRole('link', { name: 'Enter it in Store layout' })).toHaveAttribute('href', expect.stringContaining('zoneId=zone-1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit configuration' }));
+    expect(screen.getByLabelText('Overcrowding / Congestion warning')).toHaveValue(.6);
+    expect(screen.getByLabelText('Overcrowding / Congestion critical exit')).toHaveValue(.9);
     expect(writes).toHaveLength(0);
   });
 

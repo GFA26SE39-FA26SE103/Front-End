@@ -10,7 +10,7 @@ const reasons: Record<string, string> = {
   QUEUE_DWELL_PENDING: 'Waiting for someone to stay in the queue area for 5 seconds.',
   COOLDOWN: 'Event cooldown.', RULE_RUNTIME_UNSUPPORTED: 'This rule measurement is not supported yet.',
   MEASUREMENT_SOURCE_AMBIGUOUS: 'Zone has multiple active cameras. Select one active measurement mapping in Store layout.',
-  DENSITY_AREA_REQUIRED: 'Enter the measured zone area in Store layout before activating crowd density.',
+  DENSITY_AREA_REQUIRED: 'Enter the zone area in Store layout.',
   DENSITY_SINGLE_ROI_REQUIRED: 'Use one active ROI covering the measured zone area.',
   MONITORING_SCHEMA_NOT_READY: 'Monitoring is unavailable. Contact your administrator.',
   CAMERA_NOT_ACTIVE: 'Camera is not active.', CAMERA_STREAM_UNAVAILABLE: 'Camera stream is unavailable.',
@@ -28,7 +28,7 @@ const hazardReasons: Record<string, string> = {
   SUSTAIN_PENDING: 'Verifying hazard', RECOVERY_PENDING: 'Waiting for hazard to clear',
 };
 const queueModes = new Set(['QUEUE_LENGTH', 'CHECKOUT_QUEUE_LENGTH']);
-const densityDisplay = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
+const densityDisplay = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const seconds = (value: number) => (value / 1000).toFixed(1).replace(/\.0$/, '');
 const date = (value: string) => new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short' });
 const time = (value: string) => new Date(value).toLocaleTimeString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
@@ -36,7 +36,7 @@ const slaTone = (priority: string | null): Tone => priority === 'CRITICAL' ? 'da
 const levelLabel = (level?: string | null) => level === 'CRITICAL' ? 'Critical' : level === 'WARNING' ? 'Warning' : level ?? 'Below thresholds';
 const levelTone = (level?: string | null): Tone => level === 'CRITICAL' ? 'danger' : level === 'WARNING' ? 'warning' : 'neutral';
 const unitLabel = (unit: string | null) => unit === 'PEOPLE' ? 'people' : unit;
-const metricName = (mode: string) => mode === 'PEOPLE_COUNT' ? 'People in ROI' : queueModes.has(mode) ? 'Queue length' : mode.replaceAll('_', ' ');
+const metricName = (mode: string) => mode === 'PEOPLE_COUNT' ? 'People in ROI' : mode === 'CROWD_DENSITY' ? 'Crowd density' : queueModes.has(mode) ? 'Queue length' : mode.replaceAll('_', ' ');
 export type CoveredZone = { zoneId: string; name: string; coverage?: { label: string; tone: Tone } };
 export function CameraMonitoringPanel({ state, workspace = 'admin', eventsBase, tasksBase, incidentsBase, zones, zonesNote }: {
   state: CameraMonitoringState; workspace?: LiveWorkspace; eventsBase?: string; tasksBase?: string; incidentsBase?: string; zones?: CoveredZone[]; zonesNote?: string;
@@ -63,7 +63,7 @@ export function CameraMonitoringPanel({ state, workspace = 'admin', eventsBase, 
       const task = eventTasks?.[event.eventId];
       return <article key={event.eventId} className={s.incident} aria-label={`${event.eventTypeName} event`}>
         <div className={s.cardHead}><strong>{event.eventTypeName}</strong><Chip tone={levelTone(event.priority)}>{levelLabel(event.priority)}</Chip></div>
-        <p>{event.zoneName} · {event.metricValue} {queueModes.has(event.measurementType) || event.measurementType === 'PEOPLE_COUNT' ? 'people' : ''} · since {time(event.detectedAt)}</p>
+        <p>{event.zoneName} · {event.measurementType === 'CROWD_DENSITY' ? `${densityDisplay.format(event.metricValue)} people/m²` : `${event.metricValue} ${queueModes.has(event.measurementType) || event.measurementType === 'PEOPLE_COUNT' ? 'people' : ''}`} · since {time(event.detectedAt)}</p>
         {task ? <p className={task.needsAssignment ? s.needsAction : s.muted}>{task.label}</p>
           : eventTasks && <p className={s.muted}>{eventTasksLoading ? 'Loading task status…' : 'Task status unavailable'}</p>}
         {!task && !eventTasks && <p className={s.muted}>{event.taskCount ? `${event.taskCount} task${event.taskCount > 1 ? 's' : ''}` : 'No task yet'}</p>}
@@ -79,12 +79,7 @@ export function CameraMonitoringPanel({ state, workspace = 'admin', eventsBase, 
     {zoneCards.map(card => {
       const zone = runtime?.zones.find(item => item.zoneId === card.zoneId);
       const configured = !!zone && zone.configurationStatus !== 'NOT_CONFIGURED';
-      const count = zone?.peopleCount;
-      const area = zone?.areaM2;
-      const density = live && zone?.configurationStatus === 'ACTIVE' && !zone.issueCode
-        && typeof count === 'number' && Number.isFinite(count) && Number.isInteger(count) && count >= 0
-        && typeof area === 'number' && Number.isFinite(area) && area >= .01 && area <= 9999999999.99
-        ? count / area : null;
+      const count = live && zone?.configurationStatus === 'ACTIVE' && !zone.issueCode ? zone.peopleCount : null;
       const warming = live && zone?.issueCode === WARMUP;
       const stuck = warming && !!stuckZoneIds?.includes(card.zoneId);
       const zoneNote = zone?.issueCode && zone.issueCode !== runtimeReason
@@ -97,9 +92,8 @@ export function CameraMonitoringPanel({ state, workspace = 'admin', eventsBase, 
         </span></div>
         {!configured ? <p className={s.muted}>{!operator ? 'AI monitoring is not configured for this zone.' : !runtime ? loading ? 'Loading zone readings…' : 'Zone readings unavailable.' : runtimeError || runtime.isStale ? 'Zone readings unavailable.' : 'AI monitoring is not configured for this zone.'}</p> : <>
           {zoneNote && <p>{zoneNote}</p>}
-          {zone.rules.some(rule => rule.mode === 'PEOPLE_COUNT') && <p className={s.muted}>
-            Crowd density (estimate): {density === null ? 'Unavailable' : `${densityDisplay.format(density)} people/m²`}
-          </p>}
+          {count != null && zone.areaM2 != null && zone.rules.some(rule => rule.mode === 'CROWD_DENSITY')
+            && <p className={s.muted}>{count} {count === 1 ? 'person' : 'people'} in {zone.areaM2} m²</p>}
           {zone.rules.map(rule => {
             if (hazardModes.has(rule.mode)) {
               const detectorLive = live && zone.configurationStatus === 'ACTIVE';
