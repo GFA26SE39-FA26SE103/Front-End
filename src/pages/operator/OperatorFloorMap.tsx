@@ -137,22 +137,22 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
     ? `/admin/live-cameras/${encodeURIComponent(cameraId)}`
     : `/operator/cameras/${encodeURIComponent(cameraId)}`;
 
+  const actions = (
+    <div className={s.headerControls}>
+      <select aria-label="Floor" value={selectedFloorId ?? ''} disabled={!floors?.length} onChange={event => {
+        setSelectedZoneId(null);
+        setParams(view === 'heatmap' ? { floor: event.target.value, view } : { floor: event.target.value });
+      }}>
+        {!floors?.length && <option value="">{loading ? 'Loading floors…' : 'No floors configured'}</option>}
+        {(floors ?? []).map(floor => <option key={floor.floorId} value={floor.floorId}>{floor.name || `Floor ${floor.floorNumber}`}</option>)}
+      </select>
+      {canShowHeat && <Segmented value={view} onChange={setView}
+        options={[{ value: 'coverage', label: 'Coverage' }, { value: 'heatmap', label: 'Heatmap' }]} />}
+    </div>
+  );
 
   const content = (
     <div className={s.workspace}>
-      <header className={s.floorToolbar}>
-        <label>Floor
-          <select value={selectedFloorId ?? ''} disabled={!floors?.length} onChange={event => {
-            setSelectedZoneId(null);
-            setParams(view === 'heatmap' ? { floor: event.target.value, view } : { floor: event.target.value });
-          }}>
-            {!floors?.length && <option value="">{loading ? 'Loading floors…' : 'No floors configured'}</option>}
-            {(floors ?? []).map(floor => <option key={floor.floorId} value={floor.floorId}>{floor.name || `Floor ${floor.floorNumber}`}</option>)}
-          </select>
-        </label>
-        {canShowHeat && <Segmented value={view} onChange={setView}
-          options={[{ value: 'coverage', label: 'Coverage' }, { value: 'heatmap', label: 'Heatmap' }]} />}
-      </header>
       <div className={s.mapWorkspace}>
       <section className={s.center}>
         <div className={s.board}>
@@ -301,7 +301,7 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
 
   if (workspace === 'admin') {
     return (
-      <AdminLayout title="Live floor map">
+      <AdminLayout title="Live floor map" actions={actions}>
         <div className={s.adminWorkspace}>{content}</div>
       </AdminLayout>
     );
@@ -309,13 +309,13 @@ export default function OperatorFloorMap({ workspace = 'operator' }: { workspace
 
   if (workspace === 'manager') {
     return (
-      <ManagerLayout title="Floor map">
+      <ManagerLayout title="Floor map" actions={actions}>
         <div className={s.adminWorkspace}>{content}</div>
       </ManagerLayout>
     );
   }
 
-  return <OperatorLayout title="Floor map">{content}</OperatorLayout>;
+  return <OperatorLayout title="Floor map" actions={actions}>{content}</OperatorLayout>;
 }
 
 const levelText = (level?: keyof typeof CROWD_LEVEL_LABEL | null) => (level ? CROWD_LEVEL_LABEL[level] : '—');

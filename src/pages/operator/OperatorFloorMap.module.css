@@ -282,9 +282,6 @@
 
 
 .workspace { display: flex; flex-direction: column; flex: 1; width: 100%; min-width: 0; min-height: 0; }
-.floorToolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--color-border); background: var(--color-surface); }
-.floorToolbar label { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--color-text-muted); }
-.floorToolbar select { min-width: 220px; max-width: 100%; padding: 9px 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text); font: inherit; }
 .mapWorkspace { display: flex; flex: 1; min-height: 0; min-width: 0; }
 .coverageLegend { display: flex; flex-wrap: wrap; gap: 10px 18px; padding: 16px 4px; color: var(--color-text-muted); font-size: 11px; }
 .coverageLegend > span { font-weight: 600; }
@@ -292,3 +289,7 @@
 .swatch { flex: 0 0 10px; border-radius: 2px; }
 @media (max-width: 1050px) { .right { width: 250px; flex-basis: 250px; } .center { padding: 16px; } .board { padding: 10px; } }
 @media (max-width: 750px) { .workspace { overflow: auto; } .mapWorkspace { flex-direction: column; flex: none; } .right { width: auto; flex-basis: auto; border-left: 0; border-top: 1px solid var(--color-border); } .center { overflow: visible; } }
+
+.headerControls { display: flex; align-items: center; gap: 12px; }
+.headerControls select { max-width: 240px; padding: 6px 10px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text); font-size: 13px; }
+.headerControls select:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
