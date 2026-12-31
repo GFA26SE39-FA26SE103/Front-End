@@ -66,25 +66,25 @@ export function AccountMenu() {
   </div>;
 }
 
-export function SidebarAccount() {
+export function SidebarAccount({ collapsed = false }: { collapsed?: boolean }) {
   const navigate = useNavigate();
   const user = loadSession()?.user;
   return <div className={s.sidebar}>
     <div className={s.profile}>
-      <span className={s.avatar}><Icon name="header-user" size={18} /></span>
-      <div className={s.profileText}>
+      <span className={s.avatar} title={collapsed ? user?.fullName || 'Account' : undefined}><Icon name="header-user" size={18} /></span>
+      {!collapsed && <div className={s.profileText}>
         <p className={s.name} title={user?.fullName}>{user?.fullName || 'Account'}</p>
         {user?.email && <p className={s.email} title={user.email}>{user.email}</p>}
-      </div>
+      </div>}
     </div>
-    <button type="button" className={s.sidebarLogout} onClick={() => {
+    <button type="button" className={s.sidebarLogout} aria-label="Logout" title={collapsed ? 'Logout' : undefined} onClick={() => {
       clearSession();
       navigate('/login', { replace: true });
     }}>
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <path d="M6 14H3.33A1.33 1.33 0 0 1 2 12.67V3.33A1.33 1.33 0 0 1 3.33 2H6M10.67 11.33 14 8l-3.33-3.33M14 8H6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      Logout
+      {!collapsed && 'Logout'}
     </button>
   </div>;
 }

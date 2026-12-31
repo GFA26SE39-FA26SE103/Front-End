@@ -1,13 +1,10 @@
-import { Fragment, type ReactNode } from 'react';
-import { NavLink } from 'react-router-dom';
-import { Icon } from './Icon';
-import { BrandMark } from './BrandMark';
-import { SidebarAccount } from './AccountMenu';
+import type { ReactNode } from 'react';
+import { Sidebar, type SidebarItem } from './Sidebar';
 import { ThemeToggle } from './ThemeToggle';
 import { NotificationBadge, NotificationToasts } from './NotificationToasts';
 import s from './AdminLayout.module.css';
 
-const NAV = [
+const NAV: SidebarItem[] = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: 'nav-grid', activeIcon: 'nav-grid-active', group: null },
   { to: '/admin/cameras', label: 'Cameras', icon: 'nav-camera', activeIcon: 'nav-camera-active', group: 'SETUP' },
   { to: '/admin/store-layout', label: 'Store layout', icon: 'nav-pin', activeIcon: 'nav-pin-active', group: null },
@@ -19,41 +16,13 @@ const NAV = [
   { to: '/admin/audit-logs', label: 'Audit Logs', icon: 'nav-file', group: null },
   { to: '/admin/settings', label: 'Global settings', icon: 'nav-sliders', group: null },
   { to: '/admin/live-floor-map', label: 'Floor map', icon: 'layers', group: '' },
-  { to: '/admin/notifications', label: 'Notifications', icon: 'nav-bell', activeIcon: 'nav-bell-active', group: null },
+  { to: '/admin/notifications', label: 'Notifications', icon: 'nav-bell', activeIcon: 'nav-bell-active', group: null, badge: <NotificationBadge /> },
 ];
 
 export function AdminLayout({ title, subtitle, actions, children }: { title: string; subtitle?: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <div className={s.shell}>
-      <nav className={s.nav} aria-label="Admin">
-        <div className={s.brand}>
-          <BrandMark size={26} />
-          <p>
-            <span>SUPERMARKET</span>
-            <span>OPS</span>
-          </p>
-        </div>
-        <p className={s.section}>ADMIN</p>
-        <div className={s.navItems}>
-        {NAV.map((item) => (
-          <Fragment key={item.to}>
-          {item.group ? <p className={s.groupTitle}>{item.group}</p> : item.group === '' ? <div className={s.navDivider} /> : null}
-          <NavLink key={item.to} to={item.to} className={({ isActive }) => `${s.link} ${isActive ? s.active : ''}`}>
-            {({ isActive }) => (
-              <>
-                <Icon name={isActive && item.activeIcon ? item.activeIcon : item.icon} size={16} />
-                {item.label}
-                {item.to === '/admin/notifications' && <NotificationBadge />}
-              </>
-            )}
-          </NavLink>
-          </Fragment>
-        ))}
-        </div>
-        <div className={s.navFooter}>
-          <SidebarAccount />
-        </div>
-      </nav>
+      <Sidebar label="Admin" items={NAV} />
       <div className={s.main}>
         <header className={s.header}>
           <div>

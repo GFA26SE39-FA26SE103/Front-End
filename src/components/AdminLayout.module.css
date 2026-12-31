@@ -37,7 +37,6 @@
   font-weight: 600;
   letter-spacing: 0.9px;
   color: var(--color-text-dim);
-  margin-bottom: 10px;
 }
 
 .link {
@@ -117,3 +116,22 @@
 .navItems { display: flex; flex-direction: column; gap: 4px; flex: 1; min-height: 0; overflow-y: auto; }
 .groupTitle { margin: 14px 8px 4px; color: var(--color-text-muted); font-size: 10px; font-weight: 600; letter-spacing: .6px; }
 .navDivider { border-top: 1px solid var(--color-border); margin: 12px 6px 4px; }
+
+.sectionRow { display: flex; align-items: center; justify-content: space-between; min-height: 20px; margin-bottom: 4px; }
+.collapseToggle { display: grid; place-items: center; width: 28px; height: 28px; margin: -4px 0 -4px auto; border-radius: 7px; background: transparent; color: var(--color-text-muted); }
+.collapseToggle:hover { background: var(--color-surface-2); color: var(--color-text); }
+.collapseToggle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.link { position: relative; }
+.linkBadge { display: flex; margin-left: auto; }
+
+.collapsed { width: 64px; padding-inline: 10px; }
+.collapsed .brand { justify-content: center; padding: 0; }
+.collapsed .sectionRow { margin-bottom: 10px; }
+.collapsed .collapseToggle { margin-inline: auto; }
+.collapsed .navItems { scrollbar-width: thin; }
+.collapsed .link { justify-content: center; }
+/* Hidden visually, still read out by screen readers. */
+.collapsed .linkLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.collapsed .linkBadge { position: absolute; top: 0; right: 0; transform: scale(.8); transform-origin: top right; }
+.collapsed .groupTitle { height: 0; margin: 8px 6px 4px; overflow: hidden; border-top: 1px solid var(--color-border); font-size: 0; }
+.collapsed .navFooter { padding-inline: 0; }
