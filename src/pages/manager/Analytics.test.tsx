@@ -124,22 +124,28 @@ describe('Manager analytics', () => {
 
   it('switches the heatmap to measured customers and queues without showing gaps as zero', async () => {
     render(<MemoryRouter><Heatmap /></MemoryRouter>);
-    await screen.findByTitle('Checkout · 18:00–19:00 · 4 issues');
+    await screen.findByLabelText('Checkout · 18:00–19:00 · 4 issues');
     expect(trafficCalls).toHaveLength(0);
     viewBy('Day');
     fireEvent.click(screen.getByRole('button', { name: 'Customers' }));
-    expect(await screen.findByTitle('Checkout · 18:00–19:00 · 8.4 people on average')).toHaveTextContent('8.4');
+    expect(await screen.findByLabelText('Checkout · 18:00–19:00 · 8.4 people on average')).toBeInTheDocument();
     expect(trafficCalls[0].searchParams.get('from')).toBe(period.from);
-    expect(screen.getByTitle('Checkout · 09:00–10:00 · 0.0 people on average')).toHaveTextContent('0.0');
-    expect(screen.getByTitle('Checkout · 10:00–11:00 · No data')).toHaveTextContent('');
+    expect(screen.getByLabelText('Checkout · 09:00–10:00 · 0.0 people on average')).toBeInTheDocument();
+    expect(screen.getByLabelText('Checkout · 10:00–11:00 · No data')).toBeInTheDocument();
+    const busy = screen.getByLabelText('Checkout · 18:00–19:00 · 8.4 people on average');
+    expect(busy).toBeEmptyDOMElement();
+    fireEvent.mouseOver(busy);
+    expect(screen.getByText('Checkout · 18:00–19:00 · 8.4 people on average')).toBeInTheDocument();
+    fireEvent.mouseLeave(busy.closest('[class*=matrix]')!);
+    expect(screen.queryByText('Checkout · 18:00–19:00 · 8.4 people on average')).toBeNull();
     expect(within(screen.getByRole('group', { name: 'View by' })).queryByText('Day')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Queue' }));
-    expect(screen.getByTitle('Checkout · 18:00–19:00 · 2.0 waiting on average')).toBeInTheDocument();
+    expect(screen.getByLabelText('Checkout · 18:00–19:00 · 2.0 waiting on average')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Wait' }));
-    expect(screen.getByTitle('Checkout · 18:00–19:00 · 4.5 min longest wait')).toHaveTextContent('4.5');
-    expect(screen.getByTitle('Checkout · 10:00–11:00 · No data')).toHaveTextContent('');
+    expect(screen.getByLabelText('Checkout · 18:00–19:00 · 4.5 min longest wait')).toBeInTheDocument();
+    expect(screen.getByLabelText('Checkout · 10:00–11:00 · No data')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Density' }));
-    expect(screen.getByTitle('Checkout · 18:00–19:00 · 0.84 people/m²')).toHaveTextContent('0.84');
+    expect(screen.getByLabelText('Checkout · 18:00–19:00 · 0.84 people/m²')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Queue' }));
     fireEvent.click(screen.getByRole('button', { name: 'Floor map' }));
     expect(screen.getByTitle('Checkout · 2.0 waiting on average')).toBeInTheDocument();
@@ -156,11 +162,11 @@ describe('Manager analytics', () => {
   it('shows opening hours, widens them for earlier issues and puts the busiest zone first', async () => {
     extra = [{ zoneId: 'entrance', date: '2026-11-03', weekday: 1, hour: 6, events: 1, incidents: 0 }];
     render(<MemoryRouter><Heatmap /></MemoryRouter>);
-    const busiest = await screen.findByTitle('Checkout · 06:00–07:00 · 0 issues');
-    expect(busiest.compareDocumentPosition(screen.getByTitle('Entrance · 06:00–07:00 · 1 issue'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(screen.queryByTitle(/05:00–06:00/)).toBeNull();
+    const busiest = await screen.findByLabelText('Checkout · 06:00–07:00 · 0 issues');
+    expect(busiest.compareDocumentPosition(screen.getByLabelText('Entrance · 06:00–07:00 · 1 issue'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.queryByLabelText(/05:00–06:00/)).toBeNull();
     fireEvent.change(screen.getByLabelText('Issue type'), { target: { value: 'INCIDENTS' } });
-    expect(screen.queryByTitle(/07:00–08:00/)).toBeNull();
+    expect(screen.queryByLabelText(/07:00–08:00/)).toBeNull();
   });
 
   it('shows an empty grid and updates it on a SignalR event without changing the view', async () => {
@@ -171,14 +177,14 @@ describe('Manager analytics', () => {
       return () => { listeners.delete(listener); };
     });
     const page = render(<MemoryRouter><Heatmap /></MemoryRouter>);
-    expect(await screen.findByTitle('Checkout · 21:00–22:00 · 0 issues')).toBeDisabled();
+    expect(await screen.findByLabelText('Checkout · 21:00–22:00 · 0 issues')).toBeDisabled();
     fireEvent.click(screen.getByRole('button', {name:'Floor map'}));
     expect(screen.getByTitle('Checkout · 0 issues')).toBeDisabled();
     viewBy('Day');
-    expect(screen.getByTitle('Tue 3 Nov · 08:00–09:00 · 0 issues')).toBeDisabled();
+    expect(screen.getByLabelText('Tue 3 Nov · 08:00–09:00 · 0 issues')).toBeDisabled();
     empty = false;
     listeners.forEach(listener => listener('events'));
-    expect(await screen.findByTitle('Mon 2 Nov · 18:00–19:00 · 4 issues')).toBeEnabled();
+    expect(await screen.findByLabelText('Mon 2 Nov · 18:00–19:00 · 4 issues')).toBeEnabled();
     page.unmount();
     expect(listeners.size).toBe(0);
   });
@@ -208,7 +214,7 @@ describe('Manager analytics', () => {
     viewBy('Day');
     expect(await screen.findByText('Mon 19 Oct')).toBeInTheDocument();
     expect(screen.getByText('Mon 26 Oct')).toBeInTheDocument();
-    fireEvent.click(screen.getByTitle('Mon 2 Nov · 18:00–19:00 · 4 issues'));
+    fireEvent.click(screen.getByLabelText('Mon 2 Nov · 18:00–19:00 · 4 issues'));
     await screen.findByText(/View issues/);
     const params = calls.find(c => c.url.pathname.endsWith('/records'))!.url.searchParams;
     expect(params.get('from')).toBe('2026-11-02');

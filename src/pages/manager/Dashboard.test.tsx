@@ -42,7 +42,7 @@ it('keeps the dashboard scroll position when expanding and collapsing recent iss
   const toggle = await screen.findByRole('button', { name: /Recent open issues/ });
   expect(await screen.findByText('Area 4')).toBeInTheDocument();
   expect(screen.queryByText('Area 5')).not.toBeInTheDocument();
-  expect(screen.getByTitle('Area 0 · 08:00–09:00 · 0 issues')).toBeDisabled();
+  expect(screen.getByLabelText('Area 0 · 08:00–09:00 · 0 issues')).toBeDisabled();
   expect(screen.getByText(/View heatmap/)).toHaveAttribute('href','/manager/heatmap');
   const main = screen.getByRole('main');
   main.scrollTop = 540;

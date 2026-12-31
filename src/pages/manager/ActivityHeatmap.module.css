@@ -130,8 +130,9 @@
 }
 .grid {
   display: grid;
-  grid-template-columns: minmax(128px, 1fr) repeat(var(--hours), minmax(29px, 0.25fr));
+  grid-template-columns: minmax(128px, max-content) repeat(var(--hours), 26px);
   gap: 4px;
+  width: max-content;
   align-items: center;
   text-align: center;
   font-size: 12px;
@@ -154,35 +155,39 @@
   display: contents;
 }
 .grid button,
-.map button {
-  height: 30px;
-  padding: 0;
-  border-radius: 5px;
-  border: 0;
-  font-weight: 600;
-  color: #171c25;
-  cursor: pointer;
-  font-variant-numeric: tabular-nums;
+.grid i {
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
 }
+.grid button,
+.map button {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+.matrix {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
+.foot {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.foot strong { min-height: 20px; text-align: center; }
+.foot .legend { margin: 0; }
 .grid button:disabled,
 .map button:disabled {
   cursor: default;
-  color: var(--color-text-muted);
 }
 .grid button:enabled:hover,
 .map button:enabled:hover {
   outline: 2px solid var(--color-text);
 }
-.averages i {
-  display: grid;
-  place-items: center;
-  height: 30px;
-  border-radius: 5px;
-  font-style: normal;
-  font-weight: 600;
-  color: #171c25;
-  font-variant-numeric: tabular-nums;
-}
+.grid i:not(.future):hover { outline: 2px solid var(--color-text); }
 .tabs {
   display: flex;
   gap: 24px;
@@ -218,7 +223,7 @@
 }
 .legend i {
   width: 14px;
-  height: 12px;
+  height: 14px;
   border-radius: 3px;
 }
 .map {
@@ -289,7 +294,7 @@
   display: block;
   font-size: 1.25em;
 }
-.future { height: 30px; border-radius: 5px; border: 1px dashed var(--color-border); opacity: .5; }
+.future { border: 1px dashed var(--color-border); opacity: .5; }
 dialog.drawer {
   margin: 0 0 0 auto;
   max-height: 100dvh;

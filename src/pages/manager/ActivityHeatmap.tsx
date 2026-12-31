@@ -311,8 +311,7 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
                   onClick: n ? () => select({ zones: [z], hour: hour ? Number(hour) : undefined }) : undefined };
               }} />
             ) : (
-              <div className={s.scroll}>
-                <div className={s.grid} style={columns(shown)}>
+              <HeatGrid shown={shown} scale={scale}>
                   <span>{mode === 'day' ? 'Date' : 'Zone'}</span>
                   {shown.map((h) => (
                     <span key={h}>{label(h)}</span>
@@ -327,9 +326,9 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
                         return (
                           <button
                             key={h}
+                            data-cell
                             disabled={!n}
                             aria-label={title}
-                            title={title}
                             style={{ background: color(n) }}
                             onClick={() => {
                               const day = mode === 'day' ? row.id : undefined;
@@ -345,17 +344,14 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
                                 zones: ranked.filter((z) => matches.some((c) => c.zoneId === z.zoneId)),
                               });
                             }}
-                          >
-                            {n || ''}
-                          </button>
+                          />
                         );
                       })}
                     </div>
                   ))}
-                </div>
-              </div>
+              </HeatGrid>
             )}
-            {count > 0 && <Legend scale={scale} />}
+            {map && count > 0 && <Legend scale={scale} />}
           </>
         )}
       </Card>
@@ -393,6 +389,24 @@ function FloorMap({ floor, zones, area }: {
       </div>
       {zones.some((z) => !bounds(z)) && <p>Some zones have no map position. View them by Zone.</p>}
     </>
+  );
+}
+
+/** Squares carry color only. The figure of the pointed or focused square is written under the grid. */
+function HeatGrid({ shown, scale, children }: { shown: number[]; scale: { label: string; background: string }[]; children: ReactNode }) {
+  const [detail, setDetail] = useState('');
+  const show = (target: EventTarget) => setDetail((target as Element).closest('[data-cell]')?.getAttribute('aria-label') ?? '');
+  return (
+    <div className={s.matrix} onMouseOver={(e) => show(e.target)} onMouseLeave={() => setDetail('')}
+      onFocus={(e) => show(e.target)} onBlur={() => setDetail('')}>
+      <div className={s.scroll}>
+        <div className={s.grid} style={columns(shown)}>{children}</div>
+      </div>
+      <div className={s.foot}>
+        <Legend scale={scale} />
+        <strong aria-hidden="true">{detail}</strong>
+      </div>
+    </div>
   );
 }
 
@@ -441,23 +455,21 @@ function CustomerHeatmap({ traffic, measure, zones, floor, hour }: {
           return cell(z.name, trafficValue(hour ? zone?.hours[Number(hour)].figures : zone?.figures, measure));
         }} />
       ) : (
-        <div className={s.scroll}>
-          <div className={`${s.grid} ${s.averages}`} style={columns(shown)}>
+        <HeatGrid shown={shown} scale={scale}>
             <span>Zone</span>
             {shown.map((h) => <span key={h}>{label(h)}</span>)}
             {rows.map((z) => (
               <div className={s.line} key={z.zoneId}>
                 <strong>{z.name}</strong>
                 {shown.map((h) => {
-                  const { text, title, background } = cell(z.name + ' · ' + range(h), trafficValue(measured.get(z.zoneId)!.hours[h].figures, measure));
-                  return <i key={h} role="img" aria-label={title} title={title} style={{ background }}>{text}</i>;
+                  const { title, background } = cell(z.name + ' · ' + range(h), trafficValue(measured.get(z.zoneId)!.hours[h].figures, measure));
+                  return <i key={h} data-cell role="img" aria-label={title} style={{ background }} />;
                 })}
               </div>
             ))}
-          </div>
-        </div>
+        </HeatGrid>
       )}
-      <Legend scale={scale} />
+      {floor && <Legend scale={scale} />}
     </>
   );
 }
