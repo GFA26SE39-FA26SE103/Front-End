@@ -170,7 +170,7 @@ export default function IncidentTypes() {
   const types = cameraEvents ? eventTypes : staff?.types;
   const policies = staff?.policies ?? [];
   const loadError = cameraEvents ? eventLoadError : staffLoadError;
-  const visible = (types ?? []).filter(type => `${type.code} ${type.name}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const visible = (types ?? []).filter(type => type.name.toLowerCase().includes(query.trim().toLowerCase()));
   const { items, pager } = useTablePage(visible ?? []);
   const chosen = types?.find(type => typeId(type) === selected);
   function switchCategory(next: Category) {
@@ -305,7 +305,7 @@ export default function IncidentTypes() {
       <div className={s.toolbar}>
         {tabs}
         <div className={s.actions}>
-          <SearchBox value={query} onChange={value => { setQuery(value); pager.onChange(1); }} placeholder="Search code or name" width={190} />
+          <SearchBox value={query} onChange={value => { setQuery(value); pager.onChange(1); }} placeholder="Search name" width={190} />
           <Button disabled={busy || !types} onClick={() => openEditor()}>
             {cameraEvents ? 'Add operational event type' : 'Add incident type'}
           </Button>
@@ -315,19 +315,17 @@ export default function IncidentTypes() {
       {!types && !loadError && <p className={s.muted}>Loading catalogue…</p>}
       <div className={s.tableWrap}>
         <table className={s.table} aria-label={cameraEvents ? 'Operational event types' : 'Staff incident types'}>
-          <thead><tr><th scope="col">Type</th>{cameraEvents && <th scope="col">Measurement</th>}
+          <thead><tr><th scope="col">Type</th>
             <th scope="col">SLA policy</th>
             <th scope="col" className={s.status}>Status</th>
             <th scope="col" className={s.action}>Action</th>
           </tr></thead>
           <tbody>{items.map(type => {
-            const isEvent = 'eventTypeId' in type;
             const active = type.status === 'ACTIVE';
             return <tr key={typeId(type)} aria-busy={updatingType === typeId(type)}>
               <td><button type="button" className={s.name} onClick={() => setSelected(typeId(type))}>
                 {type.name}
               </button></td>
-              {isEvent && <td className={s.muted}>{type.measurementType}</td>}
               <td><PolicyLink type={type} policies={policies} /></td>
               <td className={s.status}>
                 <Badge tone={active ? 'success' : 'neutral'}>{active ? 'Active' : 'Inactive'}</Badge>
@@ -352,8 +350,7 @@ export default function IncidentTypes() {
     {chosen && <Card className={s.drawer}>
       <CardHeader title={chosen.name} />
       {chosen.description && <p className={s.help}>{chosen.description}</p>}
-      {'eventTypeId' in chosen ? <p className={s.help}>Measurement: {displayStatus(chosen.measurementType ?? 'Not specified')}</p>
-        : <p className={s.help}>Before photo: {chosen.requiresBeforePhoto ? 'Required' : 'Not required'}</p>}
+      {'incidentTypeId' in chosen && <p className={s.help}>Before photo: {chosen.requiresBeforePhoto ? 'Required' : 'Not required'}</p>}
       {chosen.code === FALLEN_PERSON && fall && <p className={s.help}>Fall detection: {chosen.status === 'ACTIVE' ? 'On' : 'Off'} · lying {fall.sustainSeconds} s · clear {fall.clearSeconds} s · confidence {fall.minConfidencePercent}%</p>}
       <p className={s.help}><PolicyLink type={chosen} policies={policies} /></p>
       <TaskMappingPanel key={typeId(chosen)} id={typeId(chosen)} scope={cameraEvents ? 'operational-event-types' : 'incident-types'} fixed={chosen.code === FALLEN_PERSON} onBusyChange={setBusy} />

@@ -102,7 +102,7 @@ it('pages each catalogue independently and resets to the first page on search', 
     expect(screen.getByText(`${label} 11`)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
   }
-  fireEvent.change(screen.getByPlaceholderText('Search code or name'), { target: { value: 'Task 02' } });
+  fireEvent.change(screen.getByPlaceholderText('Search name'), { target: { value: 'Task 02' } });
   expect(screen.getByText('Page 1 of 1')).toBeVisible();
   expect(screen.getByText('Task 02')).toBeVisible();
 });
@@ -143,7 +143,9 @@ it('lets the admin add, edit and deactivate the objects sent to the obstruction 
   });
   render(<MemoryRouter><IncidentTypes /></MemoryRouter>);
   fireEvent.click(screen.getByRole('tab', { name: 'Obstruction objects' }));
-  expect(await screen.findByRole('cell', { name: 'cardboard box' })).toBeVisible();
+  expect(await screen.findByRole('cell', { name: 'Cardboard box' })).toBeVisible();
+  expect(screen.queryByRole('columnheader', { name: 'Detection prompt' })).not.toBeInTheDocument();
+  expect(screen.queryByText('cardboard box')).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: 'Add object' }));
   let form = within(screen.getByRole('dialog'));
@@ -151,13 +153,13 @@ it('lets the admin add, edit and deactivate the objects sent to the obstruction 
   expect(form.getByRole('button', { name: 'Create' })).toBeDisabled();
   fireEvent.change(form.getByLabelText('Detection prompt (English)'), { target: { value: ' step ladder ' } });
   fireEvent.click(form.getByRole('button', { name: 'Create' }));
-  expect(await screen.findByRole('cell', { name: 'step ladder' })).toBeVisible();
+  expect(await screen.findByRole('cell', { name: 'Ladder' })).toBeVisible();
 
   fireEvent.click(screen.getByRole('button', { name: 'Edit Cardboard box' }));
   form = within(screen.getByRole('dialog'));
   fireEvent.change(form.getByLabelText('Detection prompt (English)'), { target: { value: 'carton' } });
   fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
-  expect(await screen.findByRole('cell', { name: 'carton' })).toBeVisible();
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
   fireEvent.click(screen.getByRole('button', { name: 'Deactivate Cardboard box' }));
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Deactivate' }));
@@ -243,7 +245,7 @@ it('routes the camera event and missing staff incident policy to their own SLA t
 
   fireEvent.click(screen.getByRole('button', { name: /^Checkout Capacity Issue/ }));
   expect(screen.getByRole('heading', { name: 'Checkout Capacity Issue' })).toBeInTheDocument();
-  expect(screen.getByText('Measurement: Checkout capacity')).toBeInTheDocument();
+  expect(screen.queryByText(/Measurement|CHECKOUT_CAPACITY/i)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
   expect(screen.queryByRole('heading', { name: 'Checkout Capacity Issue' })).not.toBeInTheDocument();
 });

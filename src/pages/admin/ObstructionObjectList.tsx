@@ -25,7 +25,7 @@ export function ObstructionObjectList({ tabs }: { tabs: ReactNode }) {
     return () => controller.abort();
   }, [attempt]);
 
-  const visible = rows?.filter(row => `${row.name} ${row.prompt}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const visible = rows?.filter(row => row.name.toLowerCase().includes(query.trim().toLowerCase()));
   const { items, pager } = useTablePage(visible ?? []);
   const draft = editor?.draft;
   const action = draft?.status === 'ACTIVE' ? 'Activate' : 'Deactivate';
@@ -60,7 +60,7 @@ export function ObstructionObjectList({ tabs }: { tabs: ReactNode }) {
     <div className={s.toolbar}>
       {tabs}
       <div className={s.actions}>
-        <SearchBox value={query} onChange={value => { setQuery(value); pager.onChange(1); }} placeholder="Search name or prompt" width={190} />
+        <SearchBox value={query} onChange={value => { setQuery(value); pager.onChange(1); }} placeholder="Search name" width={190} />
         <Button disabled={!rows || busy} onClick={() => open()}>Add object</Button>
       </div>
     </div>
@@ -69,13 +69,12 @@ export function ObstructionObjectList({ tabs }: { tabs: ReactNode }) {
     }}>Retry</Button></div> : <p role="status">Loading obstruction objects…</p>)}
     {rows && <div className={s.tableWrap}>
       <table className={s.table} aria-label="Obstruction objects">
-        <thead><tr><th>Object</th><th>Detection prompt</th><th className={s.status}>Status</th><th>Action</th></tr></thead>
+        <thead><tr><th>Object</th><th className={s.status}>Status</th><th>Action</th></tr></thead>
         <tbody>{items.map(row => {
           const active = row.status === 'ACTIVE';
           const label = active ? 'Deactivate' : 'Activate';
           return <tr key={row.obstructionObjectId}>
             <td><button className={s.name} type="button" onClick={() => open(row)}>{row.name}</button></td>
-            <td>{row.prompt}</td>
             <td className={s.status}><Badge tone={active ? 'success' : 'neutral'}>{active ? 'Active' : 'Inactive'}</Badge></td>
             <td className={s.action}><div className={s.rowActions}>
               <Button variant="secondary" aria-label={`Edit ${row.name}`} onClick={() => open(row)}>Edit</Button>

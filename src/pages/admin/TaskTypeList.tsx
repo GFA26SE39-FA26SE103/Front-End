@@ -29,7 +29,7 @@ export function TaskTypeList({ tabs }: { tabs: ReactNode }) {
     return () => controller.abort();
   }, [attempt]);
 
-  const visible = rows?.filter(row => `${row.code} ${row.name}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const visible = rows?.filter(row => row.name.toLowerCase().includes(query.trim().toLowerCase()));
   const { items, pager } = useTablePage(visible ?? []);
   const names = new Map(specialties.map(item => [item.specialtyId, item.name]));
   const draft = editor?.draft;
@@ -64,7 +64,7 @@ export function TaskTypeList({ tabs }: { tabs: ReactNode }) {
     <div className={s.toolbar}>
       {tabs}
       <div className={s.actions}>
-        <SearchBox value={query} onChange={value => { setQuery(value); pager.onChange(1); }} placeholder="Search code or name" width={190} />
+        <SearchBox value={query} onChange={value => { setQuery(value); pager.onChange(1); }} placeholder="Search name" width={190} />
         <Button disabled={!rows || busy} onClick={() => open()}>Add task type</Button>
       </div>
     </div>
