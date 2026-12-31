@@ -142,9 +142,9 @@ describe('Manager analytics', () => {
     const busy = screen.getByLabelText('Checkout · 18:00–19:00 · 8 people on average');
     expect(busy).toBeEmptyDOMElement();
     fireEvent.mouseOver(busy);
-    expect(screen.getByText('Checkout · 18:00–19:00 · 8 people on average')).toBeInTheDocument();
+    expect(screen.getByText('18:00–19:00 · 8 people on average')).toBeInTheDocument();
     fireEvent.mouseLeave(busy.closest('[class*=matrix]')!);
-    expect(screen.queryByText('Checkout · 18:00–19:00 · 8 people on average')).toBeNull();
+    expect(screen.queryByText('18:00–19:00 · 8 people on average')).toBeNull();
     expect(within(screen.getByRole('group', { name: 'View by' })).queryByText('Day')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Queue' }));
     expect(screen.getByLabelText('Checkout · 18:00–19:00 · 2.0 waiting on average')).toBeInTheDocument();
@@ -174,6 +174,23 @@ describe('Manager analytics', () => {
     expect(screen.queryByLabelText(/05:00–06:00/)).toBeNull();
     fireEvent.change(screen.getByLabelText('Issue type'), { target: { value: 'INCIDENTS' } });
     expect(screen.queryByLabelText(/07:00–08:00/)).toBeNull();
+  });
+
+  it('folds zones without issues and shows them on request', async () => {
+    extra = [{ zoneId: 'entrance', date: '2026-11-03', weekday: 1, hour: 9, events: 0, incidents: 0 }];
+    render(<MemoryRouter><Heatmap /></MemoryRouter>);
+    const issue = await screen.findByLabelText('Checkout · 18:00–19:00 · 4 issues');
+    expect(screen.queryByLabelText('Entrance · 09:00–10:00 · 0 issues')).toBeNull();
+    fireEvent.focus(issue);
+    expect(screen.getByText('18:00–19:00 · 4 issues')).toBeInTheDocument();
+    fireEvent.blur(issue);
+    expect(screen.queryByText('18:00–19:00 · 4 issues')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 more zone' }));
+    expect(screen.getByLabelText('Entrance · 09:00–10:00 · 0 issues')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer zones' }));
+    expect(screen.queryByLabelText('Entrance · 09:00–10:00 · 0 issues')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Zone'), { target: { value: 'entrance' } });
+    expect(screen.getByLabelText('Entrance · 09:00–10:00 · 0 issues')).toBeInTheDocument();
   });
 
   it('shows an empty grid and updates it on a SignalR event without changing the view', async () => {

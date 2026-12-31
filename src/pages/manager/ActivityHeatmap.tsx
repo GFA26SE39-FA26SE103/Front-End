@@ -182,6 +182,7 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
   const [picked, select] = useState<Picked>();
   const [span, setSpan] = useState<Span>('7 days');
   const [measure, setMeasure] = useState<Measure>('records');
+  const [allZones, setAllZones] = useState(false);
   const query = preview || (span === '7 days' && !filters.from) ? '' : filters.from ? '?' + new URLSearchParams({ from: filters.from, to: filters.to }) : '?preset=' + span;
   const { data, failed, reload } = useActivity<Activity>('/api/manager/analytics/heatmap' + query);
   const traffic = useCustomerTraffic(measure === 'records' ? undefined : data?.period);
@@ -208,10 +209,13 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
   }
   const sum = (z: Zone) => sums.get(z.zoneId) ?? 0;
   const ranked = [...filtered].sort((a, b) => sum(b) - sum(a));
+  // Zones without issues fold away, unless nothing was recorded at all.
+  const active = ranked.filter((z) => sum(z) > 0);
+  const quiet = !preview && mode === 'zone' && active.length ? ranked.length - active.length : 0;
   const rows =
     mode === 'day'
       ? dateRows(dates)
-      : (preview ? ranked.slice(0, 5) : ranked).map((z) => ({ name: z.name, id: z.zoneId }));
+      : (preview ? ranked.slice(0, 5) : quiet && !allZones ? active : ranked).map((z) => ({ name: z.name, id: z.zoneId }));
   const scale = mode === 'day' ? heatScale(dates.from, dates.from) : heatScale(current?.period?.from ?? '2000-01-01', current?.period?.to ?? '2000-01-01');
   const color = (n: number) => scale.filter((band) => band.start <= n).at(-1)?.background;
   const count = [...sums.values()].reduce((a, b) => a + b, 0);
@@ -304,6 +308,7 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
           <CustomerHeatmap key={floor} traffic={traffic} measure={measure} zones={filtered} floor={map ? floor : undefined} hour={hour} />
         ) : (
           <>
+            {map && count > 0 && <Legend scale={scale} />}
             {map ? (
               <FloorMap floor={floor} zones={filtered} area={(z) => {
                 const n = sum(z);
@@ -311,7 +316,11 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
                   onClick: n ? () => select({ zones: [z], hour: hour ? Number(hour) : undefined }) : undefined };
               }} />
             ) : (
-              <HeatGrid shown={shown} scale={scale}>
+              <HeatGrid shown={shown} scale={scale} more={quiet > 0 && (
+                <button className={s.more} aria-expanded={allZones} onClick={() => setAllZones(!allZones)}>
+                  {allZones ? 'Show fewer zones' : `Show ${quiet} more ${quiet === 1 ? 'zone' : 'zones'}`}
+                </button>
+              )}>
                   <span>{mode === 'day' ? 'Date' : 'Zone'}</span>
                   {shown.map((h) => (
                     <span key={h}>{label(h)}</span>
@@ -351,7 +360,6 @@ export function ActivityHeatmap({ preview = false }: { preview?: boolean }) {
                   ))}
               </HeatGrid>
             )}
-            {map && count > 0 && <Legend scale={scale} />}
           </>
         )}
       </Card>
@@ -392,20 +400,29 @@ function FloorMap({ floor, zones, area }: {
   );
 }
 
-/** Squares carry color only. The figure of the pointed or focused square is written under the grid. */
-function HeatGrid({ shown, scale, children }: { shown: number[]; scale: { label: string; background: string }[]; children: ReactNode }) {
-  const [detail, setDetail] = useState('');
-  const show = (target: EventTarget) => setDetail((target as Element).closest('[data-cell]')?.getAttribute('aria-label') ?? '');
+/** Squares carry color only. The figure of the pointed or focused square floats beside it. */
+function HeatGrid({ shown, scale, more, children }: { shown: number[]; scale: { label: string; background: string }[]; more?: ReactNode; children: ReactNode }) {
+  const [tip, setTip] = useState<{ name: string; figure: string; style: CSSProperties }>();
+  const hide = () => setTip(undefined);
+  const show = (target: EventTarget, grid: HTMLElement) => {
+    const cell = (target as Element).closest('[data-cell]');
+    if (!cell) return hide();
+    const [name, ...figure] = cell.getAttribute('aria-label')!.split(' · ');
+    const box = cell.getBoundingClientRect(), frame = grid.getBoundingClientRect();
+    // Stay inside the grid sideways, and go under the square when the page header is close above it.
+    const left = Math.max(130, Math.min(box.left + box.width / 2 - frame.left, frame.width - 130));
+    const below = box.top < 150;
+    setTip({ name, figure: figure.join(' · '), style: { left, top: (below ? box.bottom + 8 : box.top - 8) - frame.top, transform: `translate(-50%, ${below ? '0' : '-100%'})` } });
+  };
   return (
-    <div className={s.matrix} onMouseOver={(e) => show(e.target)} onMouseLeave={() => setDetail('')}
-      onFocus={(e) => show(e.target)} onBlur={() => setDetail('')}>
-      <div className={s.scroll}>
+    <div className={s.matrix} onMouseOver={(e) => show(e.target, e.currentTarget)} onMouseLeave={hide}
+      onFocus={(e) => show(e.target, e.currentTarget)} onBlur={hide}>
+      <Legend scale={scale} />
+      <div className={s.scroll} onScroll={hide}>
         <div className={s.grid} style={columns(shown)}>{children}</div>
       </div>
-      <div className={s.foot}>
-        <Legend scale={scale} />
-        <strong aria-hidden="true">{detail}</strong>
-      </div>
+      {more}
+      {tip && <div className={s.tip} style={tip.style} aria-hidden="true"><strong>{tip.name}</strong><span>{tip.figure}</span></div>}
     </div>
   );
 }
@@ -455,6 +472,7 @@ function CustomerHeatmap({ traffic, measure, zones, floor, hour }: {
   });
   return (
     <>
+      {floor && <Legend scale={scale} />}
       {floor ? (
         <FloorMap floor={floor} zones={zones} area={(z) => {
           const zone = measured.get(z.zoneId);
@@ -475,7 +493,6 @@ function CustomerHeatmap({ traffic, measure, zones, floor, hour }: {
             ))}
         </HeatGrid>
       )}
-      {floor && <Legend scale={scale} />}
     </>
   );
 }
